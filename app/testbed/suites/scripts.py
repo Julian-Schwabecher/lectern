@@ -727,6 +727,7 @@ def release_upstream(box: Box, models: str) -> None:
 
 
 def tools_installer(box: Box, swift: str = "") -> list:
+    box.env["LECTERN_ARCH"] = "arm64"   # an Intel Mac has no use for FluidAudio
     script = copy_script(box, "install-agents.sh")
     box.write("repo/patches/fluidaudio-cohere-serve.patch", (REPO / "patches/fluidaudio-cohere-serve.patch").read_text())
     stub(box, "swift", swift or "mkdir -p .build/release; print -r -- \"#!/bin/zsh -f\nprint 'models: $(<models)'\" > .build/release/fluidaudiocli; chmod +x .build/release/fluidaudiocli")
@@ -759,12 +760,8 @@ def tools_old_build(box: Box):
     expect(not box.run([box.root / CLI]).stdout.endswith(" 0\n"), "the program is still the one without --serve")
 
 
-@case("install", "tools-built-by-build-sh")
-def tools_by_build(box: Box):
-    "build.sh gives the speech tool the --serve the draft needs too, when it is the one that has to build it."
-    release_upstream(box, "2.0-nano")
-    tools_installer(box, "mkdir -p .build/release; grep -c -- --serve " + SERVE_SOURCE + " > .build/release/fluidaudiocli; chmod +x .build/release/fluidaudiocli")
-    git(box, box.root, "clone", "-q", "https://github.com/FluidInference/FluidAudio", "repo/vendor/FluidAudio")
+def builder(box: Box) -> list:
+    """app/build.sh in the sandbox, with stand-ins for the compiler and for codesign."""
     repo = box.root / "repo"
     script = copy_script(box, "app/build.sh")
     copy_script(box, "app/sign.sh")
@@ -775,8 +772,63 @@ def tools_by_build(box: Box):
     (repo / "app/build/sparkle-2.11.0/Sparkle.framework").mkdir(parents=True)
     stub(box, "swiftc", 'touch "${@[$(( ${@[(i)-o]} + 1 ))]}"')
     stub(box, "codesign")
-    box.run(["/bin/zsh", script, "--build-only"])
-    expect(int((repo / "app/build/Lectern.app/Contents/MacOS/fluidaudiocli").read_text()) > 0, "the speech tool in the app is without --serve")
+    return ["/bin/zsh", script]
+
+
+@case("install", "tools-built-by-build-sh")
+def tools_by_build(box: Box):
+    "build.sh gives the speech tool the --serve the draft needs too, when it is the one that has to build it."
+    release_upstream(box, "2.0-nano")
+    tools_installer(box, "mkdir -p .build/release; grep -c -- --serve " + SERVE_SOURCE + " > .build/release/fluidaudiocli; chmod +x .build/release/fluidaudiocli")
+    git(box, box.root, "clone", "-q", "https://github.com/FluidInference/FluidAudio", "repo/vendor/FluidAudio")
+    box.run([*builder(box), "--build-only"], env={"LECTERN_ARCH": "arm64"})
+    expect(int((box.root / "repo/app/build/Lectern.app/Contents/MacOS/fluidaudiocli").read_text()) > 0, "the speech tool in the app is without --serve")
+
+
+@case("install", "build-for-each-mac")
+def build_each(box: Box):
+    "The two versions are built side by side, each for its own processor and with its own update feed, and only the one for Apple Silicon has FluidAudio."
+    command, repo = builder(box), box.root / "repo"
+    box.write("repo/intel_engine.py", "# speech on an Intel Mac\n")
+    box.write(CLI, "the speech tool").chmod(0o755)
+    made = {}
+    for arch, folder in (("arm64", "app/build"), ("x86_64", "app/build/intel")):
+        box.run([*command, "--build-only"], env={"LECTERN_ARCH": arch})
+        made[arch] = repo / folder / "Lectern.app/Contents"
+        targets = [re.search(r" -target (\S+) .* -o \S+/(\w+)|-o \S+/(\w+)", c)[1] for c in stub_calls(box) if c.startswith("swiftc ")]
+        same(targets, [f"{arch}-apple-macos14.0"] * 2, f"what Lectern and embed are compiled for, for {arch}")
+        (box.calls_dir / "stubs.log").unlink()
+    files = {arch: box.files(contents) for arch, contents in made.items()}
+    same(sorted(set(files["arm64"]) ^ set(files["x86_64"])), ["MacOS/fluidaudiocli"], "files that only one of them has")
+    expect("Resources/Pipeline/intel_engine.py" in files["x86_64"], "the speech engine is missing")
+    plists = {arch: plistlib.loads((contents / "Info.plist").read_bytes()) for arch, contents in made.items()}
+    same({arch: p.pop("SUFeedURL") for arch, p in plists.items()}, {"arm64": SITE + "appcast.xml", "x86_64": SITE + "appcast-intel.xml"}, "update feeds")
+    same(plists["x86_64"], plists["arm64"], "the rest of Info.plist")
+
+
+@case("install", "build-on-an-intel-mac")
+def build_on_intel(box: Box):
+    "On an Intel Mac the version for Intel Macs is built without being asked for, and nothing is fetched or built for FluidAudio."
+    release_upstream(box, "2.0-nano")
+    agents = tools_installer(box)
+    command = builder(box)
+    box.env["LECTERN_ARCH"] = None
+    stub(box, "uname", "print x86_64")
+    expect("nothing to build" in box.run(agents).stdout, "install-agents.sh does not say that there is nothing to do")
+    box.run([*command, "--build-only"])
+    same(sorted(p.name for p in (box.root / "repo/app/build").iterdir()), ["intel", "sparkle-2.11.0"], "what was built")
+    same(((box.root / "repo/vendor").exists(), [c for c in stub_calls(box) if c.startswith("swift ")]), (False, []), "FluidAudio")
+
+
+@case("install", "build-for-the-other-mac")
+def build_other(box: Box):
+    "The version for the other kind of Mac is never installed here: it would replace a Lectern that works with one that does not start."
+    command = builder(box)
+    stub(box, "uname", "print arm64")
+    for args in ([], ["--login"], ["--when-idle"]):
+        expect("--build-only" in box.run([*command, *args], env={"LECTERN_ARCH": "x86_64"}, ok=False).stderr, "it does not say how to build it")
+    expect("arm64 or x86_64" in box.run([*command, "--build-only"], env={"LECTERN_ARCH": "ppc"}, ok=False).stderr, "it does not say what it can build")
+    same([c for c in stub_calls(box) if not c.startswith("uname")], [], "steps")
 
 
 @case("install", "tools-update", known="install.sh cannot be run again once FluidAudio has a newer commit: the check for Cohere 2.0 never matches the real CLI's --help, so every rerun tries to update, and fetch --depth 1 plus merge --ff-only fails with unrelated histories")
@@ -828,6 +880,17 @@ def no_compiler(box: Box):
 FAKE_PYTHON = """#!/bin/zsh -f
 root="${0:A:h:h}"
 [[ -f "$root/lib/python3.12/os.py" ]] || { print -u2 "Fatal Python error: Failed to import encodings module"; exit 1 }
+if [[ "$1 $2 $3" == "-m pip install" ]]; then   # the two wheels of sherpa-onnx, which share a folder
+  into="${@[$(( ${@[(i)--target]} + 1 ))]}"
+  for wheel in "${(@M)@:#*.whl}"; do
+    /usr/bin/unzip -qo "$wheel" -d "$into" || exit 1
+    [[ -e "$BED_CALLS/full" ]] && { print -u2 "ERROR: Could not install packages due to an OSError: No space left on device"; exit 1 }
+  done
+  exit 0
+fi
+if [[ "$1 $2" == "-c import sherpa_onnx"* ]]; then
+  [[ -f "${PYTHONPATH:-$root/lib/python3.12/site-packages}/sherpa_onnx/lib/libonnxruntime.dylib" ]] || { print -u2 "ModuleNotFoundError: No module named 'sherpa_onnx'"; exit 1 }
+fi
 [[ "$1 $2" == "-m venv" ]] || exit 0
 [[ "$4" == "--clear" ]] && rm -rf "$3"
 mkdir -p "$3/bin" "$3/site"
@@ -847,32 +910,42 @@ touch "${0:A:h:h}/site/"{mlx_lm,sentencepiece,soundfile}.py' > "$3/bin/pip"
 chmod +x "$3/bin/pip"
 """
 RUNTIME = ["bin/ffmpeg", "bin/ffprobe", "python/bin/python3", "python/lib/python3.12/os.py"]
+SITE_PACKAGES = "python/lib/python3.12/site-packages"
+SHERPA = [f"{SITE_PACKAGES}/{f}" for f in ("sherpa_onnx-2.0.4.dist-info/METADATA", "sherpa_onnx/__init__.py", "sherpa_onnx/lib/libonnxruntime.dylib",
+                                           "sherpa_onnx_core-2.0.4.dist-info/METADATA")]
 DOWNLOADS = {"cpython": [], "ffmpeg": RUNTIME[2:], "ffprobe": ["bin/ffmpeg", *RUNTIME[2:]]}   # each, and what is installed before it
 
 
-def runtime(box: Box, script: str = "install-runtime.sh", uses: str = "Lectern", **env) -> list:
+def runtime(box: Box, script: str = "install-runtime.sh", uses: str = "Lectern", intel: bool = False, **env) -> list:
     """The installer with its pinned checksums changed to those of the small archives, and curl that copies from web/."""
     web, text = box.root / "web", (REPO / "install-runtime.sh").read_text()
     web.mkdir()
-    python = web / unquote(re.search(r'PY_URL="(.*)"', text)[1].rsplit("/", 1)[1])
+    pins = dict(re.findall(r'^  (\w+)="?([^"\n]+)"?$', re.search(r'\nif \[\[ -n "\$INTEL" \]\]; then\n(.*?)\nelse\n(.*?)\nfi\n', text, re.S)[1 if intel else 2], re.M))
+    python = web / unquote(re.search(r'PY_URL="(.*)"', text)[1].rsplit("/", 1)[1].replace("$PY_ARCH", pins["PY_ARCH"]))
     box.write("make/python/lib/python3.12/os.py", "")
     box.write("make/python/bin/python3", FAKE_PYTHON).chmod(0o755)
     with tarfile.open(python, "w:gz") as tar:   # programs first, as in the real one
         tar.add(box.root / "make/python/bin", "python/bin")
         tar.add(box.root / "make/python/lib", "python/lib")
-    swaps = {re.search(r'PY_SHA="(\w+)"', text)[1]: sha256(python.read_bytes()).hexdigest()}
+    swaps = {pins["PY_SHA"]: sha256(python.read_bytes()).hexdigest()}
     for tool in ("ffmpeg", "ffprobe"):
         inside = zipfile.ZipInfo(tool)
         inside.external_attr = 0o100755 << 16   # the real zip's ffmpeg can be started too
         with zipfile.ZipFile(web / f"{tool}.zip", "w") as z:
             z.writestr(inside, f"#!/bin/zsh -f\nprint '{tool} version 9.1'\n" + "# the rest of the program\n" * 50 + "exit 0\n")
-        swaps[re.search(rf"install_static {tool} (\w+)", text)[1]] = sha256((web / f"{tool}.zip").read_bytes()).hexdigest()
+        swaps[pins[f"{tool.upper()}_SHA"]] = sha256((web / f"{tool}.zip").read_bytes()).hexdigest()
+    for name, files in {"SHERPA": SHERPA[:2], "SHERPA_CORE": SHERPA[2:]}.items():
+        wheel = web / re.search(rf'^{name}_WHEEL="(.*)"', text, re.M)[1].replace("$SHERPA", "2.0.4")
+        with zipfile.ZipFile(wheel, "w") as z:
+            for file in files:
+                z.writestr(file.removeprefix(f"{SITE_PACKAGES}/"), file)
+        swaps[re.search(rf'^{name}_SHA="(\w+)"', text, re.M)[1]] = sha256(wheel.read_bytes()).hexdigest()
     copy_script(box, "install-runtime.sh", swaps)
     stub(box, "curl", """dest="${@[$(( ${@[(i)-o]} + 1 ))]}" url="${@[-1]}" name="${${@[-1]:t}//\\%2B/+}"
 [[ -f web/$name ]] || { print -u2 "curl: (6) Could not resolve host: ${${url#https://}%%/*}"; exit 6 }
 cp "web/$name" "$dest\"""")
     box.write("calls/mlx", "cohere_asr_v2")
-    box.env["LECTERN_SUPPORT"] = None
+    box.env.update({"LECTERN_SUPPORT": None, "LECTERN_INTEL": "1" if intel else "0"})
     if script != "install-runtime.sh":
         copy_script(box, script)
         copy_script(box, "accurate-tools.txt")
@@ -889,8 +962,8 @@ def downloads(box: Box) -> list[str]:
     return [line.split("/")[-1] for line in stub_calls(box) if line.startswith("curl ")]
 
 
-def works(box: Box) -> None:
-    same(have(box), RUNTIME, "what is installed")
+def works(box: Box, *more: str) -> None:
+    same(have(box), sorted([*RUNTIME, *more]), "what is installed")
     for program in RUNTIME[:3]:
         box.run([box.home / "Library/Application Support/Lectern/runtime" / program, "-version"])
 
@@ -983,11 +1056,104 @@ def runtime_old_folder(box: Box):
 
 @case("install", "runtime-intel")
 def runtime_intel(box: Box):
-    "On an Intel Mac it says the tools are for Apple Silicon and creates nothing."
-    command = runtime(box)
+    "An Intel Mac gets the Python and ffmpeg for its processor and sherpa-onnx in that Python, and a second run downloads and changes nothing."
+    command = runtime(box, intel=True)
+    box.env["LECTERN_INTEL"] = None
     stub(box, "uname", "print x86_64")
-    expect("Apple Silicon" in box.run(command, ok=False).stderr, "it does not say why")
-    same((have(box), downloads(box)), ([], []), "installed files and downloads")
+    box.run(command)
+    works(box, *SHERPA)
+    urls = [line.split()[-1] for line in stub_calls(box) if line.startswith("curl ")]
+    same(["x86_64" in url or "/macos/amd64/" in url for url in urls], [True] * 5, f"downloads that are for an Intel Mac: {urls}")
+    before = snapshot(box.home)
+    box.run(command)
+    same((snapshot(box.home) == before, len(downloads(box))), (True, 5), "unchanged by a second run, and downloads")
+
+
+@case("install", "runtime-intel-gets-the-speech-engine")
+def runtime_intel_later(box: Box):
+    "A Python that is there without sherpa-onnx, or with another version of it, gets the right one, and nothing else is downloaded again."
+    command = runtime(box, intel=True)
+    box.run(command)
+    site = box.home / "Library/Application Support/Lectern/runtime" / SITE_PACKAGES
+    for old in ((), ("sherpa_onnx/old.py", "sherpa_onnx-2.0.3.dist-info/METADATA", "sherpa_onnx_core-2.0.3.dist-info/METADATA")):
+        shutil.rmtree(site)
+        site.mkdir()
+        for file in old:
+            box.write(str((site / file).relative_to(box.root)), "old")
+        box.run(command)
+        works(box, *SHERPA)
+    same(len(downloads(box)), 5, "downloads")
+
+
+for name, intel, other in (("apple-silicon", False, 0x07), ("intel", True, 0x0C)):
+    @case("install", f"runtime-{name}-after-the-other", args=(intel, other))
+    def runtime_other_mac(box: Box, intel, other):
+        "Python and ffmpeg for the other kind of Mac, left by the other version of Lectern or a move to a new Mac, are replaced. Those for this one stay."
+        command = runtime(box, intel=intel)
+        box.run(command)
+        first, folder = len(downloads(box)), box.home / "Library/Application Support/Lectern/runtime"
+        tools = [folder / f for f in ("python/bin/python3", "bin/ffmpeg", "bin/ffprobe")]
+        good = [f.read_bytes() for f in tools]
+        for file in tools:
+            file.write_bytes(bytes([0xCF, 0xFA, 0xED, 0xFE, other, 0, 0, 1]) + b"a program")
+        box.run(command)
+        works(box, *(SHERPA if intel else ()))
+        same([f.read_bytes() for f in tools], good, "the programs")
+        same(len(downloads(box)), first, "downloads: what was kept is used again")
+
+
+@case("install", "runtime-waits-for-a-transcript")
+def runtime_waits(box: Box):
+    "The other version's Python is replaced only when its transcript is done, and never by a run that has it in use."
+    command = runtime(box)
+    box.run(command)
+    folder = box.home / "Library/Application Support/Lectern/runtime"
+    python, lock = folder / "python/bin/python3", box.caches / "meeting-transcriber.lock"
+    good, other = python.read_bytes(), bytes([0xCF, 0xFA, 0xED, 0xFE, 0x07, 0, 0, 1]) + b"a program"
+    python.write_bytes(other)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        same((box.run(command, env={"DURING_A_RUN": "1"}, ok=False).returncode, python.read_bytes() == other), (1, True), "started by that transcript: the exit status, and whether Python stayed")
+        waiting = box.start(command)
+        end = time.monotonic() + 20
+        while time.monotonic() < end and not (folder / "cache/unpack/python/bin/python3").exists():
+            time.sleep(0.05)
+        time.sleep(1.5)
+        same((waiting.poll(), python.read_bytes() == other), (None, True), "during the transcript: the installer, and whether Python stayed")
+    same((waiting.wait(timeout=20), python.read_bytes() == good), (0, True), "after it: the exit status, and whether Python was replaced")
+    works(box)
+    with lock.open("w") as free:
+        fcntl.flock(free, fcntl.LOCK_EX | fcntl.LOCK_NB)   # raises if the installer kept it
+
+
+def sherpa_breaks(box: Box, how: str):
+    "Whatever stops the installation of sherpa-onnx, no half of it can be imported, Python and ffmpeg stay, and the next run puts it right."
+    command = runtime(box, intel=True)
+    wheel = next((box.root / "web").glob("sherpa_onnx_core-*"))
+    good = wheel.read_bytes()
+    if how == "missing":
+        wheel.unlink()
+    elif how == "damaged":
+        wheel.write_bytes(good + b"changed on the way")
+    elif how == "full-disk":
+        box.write("calls/full", "")
+    else:
+        stub(box, "mv", 'if [[ "$2" == */site-packages/sherpa_onnx ]]; then kill -9 $PPID; exit 1; fi\nexec /bin/mv "$@"')
+    done = box.run(command, ok=False)
+    if how == "missing":
+        same(done.returncode, 75, "exit status when the server does not answer")
+    expect("Python and ffmpeg are in" not in done.stdout, done.stdout)
+    same([f for f in have(box) if ".dist-info/" not in f], RUNTIME, "what is installed")
+    wheel.write_bytes(good)
+    for left in (box.calls_dir / "full", box.root / "stubs/mv"):
+        left.unlink(missing_ok=True)
+    box.run(command)
+    works(box, *SHERPA)
+
+
+for how in ("missing", "damaged", "full-disk", "stopped"):
+    case("install", f"runtime-intel-speech-engine-{how}", args=(how,))(sherpa_breaks)
 
 
 VENV = "Library/Application Support/Lectern/venv"
@@ -1253,6 +1419,11 @@ def info() -> dict:
     return plistlib.loads((CONTENTS / "Info.plist").read_bytes())
 
 
+def processor() -> str:
+    """What the built app is for. On an Intel runner it is the version for Intel Macs."""
+    return subprocess.run(["/usr/bin/lipo", "-archs", CONTENTS / "MacOS/Lectern"], capture_output=True, text=True, check=True).stdout.strip()
+
+
 def feed(path: Path = DOCS / "appcast.xml") -> list[dict]:
     """The releases in the update feed, in its order."""
     releases = []
@@ -1284,17 +1455,17 @@ def signature(box: Box):
 
 @case("package", "runs-on-the-promised-macos")
 def minimum_macos(box: Box):
-    "Every program in the app runs on Apple Silicon and on the oldest macOS that Info.plist and the docs promise."
+    "Every program in the app runs on the Mac it is for and on the oldest macOS that Info.plist and the docs promise."
     promised = info()["LSMinimumSystemVersion"]
     wrong = []
     for program in programs():
         name = str(program.relative_to(CONTENTS))
-        built = box.run(["/usr/bin/vtool", "-arch", "arm64", "-show-build", program], ok=None).stdout
+        built = box.run(["/usr/bin/vtool", "-arch", processor(), "-show-build", program], ok=None).stdout
         needs = re.search(r"(?:minos|version) (\d+\.\d+)", built)
         if not needs or numbers(needs[1]) > numbers(promised):
             wrong.append(f"{name} needs {needs[1] if needs else 'another processor'}")
     same(wrong, [], f"programs that do not run on macOS {promised}")
-    wanted = {"MacOS/Lectern", "MacOS/embed", *(["MacOS/fluidaudiocli"] if HAS_SPEECH else [])}
+    wanted = {"MacOS/Lectern", "MacOS/embed", *(["MacOS/fluidaudiocli"] if HAS_SPEECH and processor() == "arm64" else [])}
     same(sorted(wanted - {str(p.relative_to(CONTENTS)) for p in programs()}), [], "programs the app does not have")
     for page in (REPO / "README.md", DOCS / "guide/sections/install.md", DOCS / "index.html"):
         expect(f"macOS {promised.split('.')[0]} or later" in page.read_text(), f"{page.name} promises another macOS")
@@ -1304,7 +1475,9 @@ def minimum_macos(box: Box):
 def info_plist(box: Box):
     "The app says what it is, why it asks for the microphone, the calendar and the screen, and where its updates come from."
     made, source = info(), plistlib.loads((APP / "Info.plist").read_bytes())
-    same(made, source, "Info.plist")
+    updates = SITE + {"arm64": "appcast.xml", "x86_64": "appcast-intel.xml"}[processor()]
+    same(made, {**source, "SUFeedURL": updates}, "Info.plist")
+    same(source["SUFeedURL"], SITE + "appcast.xml", "the update feed of the version for Apple Silicon")
     # Settings, permissions and Apple's provisioning profile hang on it.
     same(made["CFBundleIdentifier"], "com.julian.lectern", "the bundle ID")
     expect(f'let lecternBundleID = "{made["CFBundleIdentifier"]}"' in (APP / "bundle_id.swift").read_text(), "bundle_id.swift has another ID")
@@ -1312,7 +1485,7 @@ def info_plist(box: Box):
                 "NSScreenCaptureUsageDescription", "NSAudioCaptureUsageDescription"):
         expect(made.get(key, "").startswith("Lectern "), f"{key}: {made.get(key)}")
     same((made["SUFeedURL"], made["SUEnableAutomaticChecks"], len(base64.b64decode(made["SUPublicEDKey"], validate=True))),
-         (SITE + "appcast.xml", True, 32), "update feed, automatic checks, bytes in the public key")
+         (updates, True, 32), "update feed, automatic checks, bytes in the public key")
     same((CONTENTS / "Resources" / f"{made['CFBundleIconFile']}.icns").read_bytes()[:4], b"icns", "the icon")
     expect(os.access(CONTENTS / "MacOS" / made["CFBundleExecutable"], os.X_OK), "the program Info.plist names")
 
@@ -1402,15 +1575,15 @@ def no_personal_data(box: Box):
 # ---------------------------------------------------------------- releases and the docs site
 
 
-@case("package", "appcast")
-def appcast(box: Box):
-    "Every release in the update feed is newer than the one before, signed, and says the same as its release notes."
-    releases = feed()
-    expect(len(releases) >= 14, f"{len(releases)} releases")
+def appcast(box: Box, name: str, package: str, least: int):
+    "Every release in an update feed is newer than the one before, signed, for that kind of Mac, and says the same as its release notes."
+    releases = feed(DOCS / name)
+    expect(len(releases) >= least, f"{len(releases)} releases")
+    same(ET.parse(DOCS / name).getroot().findtext("channel/link"), SITE + name, "the address of the feed")
     for before, r in zip([None, *releases], releases):
         v = r["version"]
         same((r["title"], r["url"], r["page"], r["all"]),
-             (f"Lectern {v}", f"{CODE}releases/download/v{v}/Lectern-{v}.zip", f"{SITE}releases/{v}.html", f"{SITE}releases/"), f"{v}: title and links")
+             (f"Lectern {v}", f"{CODE}releases/download/v{v}/{package}-{v}.zip", f"{SITE}releases/{v}.html", f"{SITE}releases/"), f"{v}: title and links")
         same(r["notes"], (DOCS / f"releases/{v}.md").read_text().strip(), f"{v}: release notes")
         same(len(base64.b64decode(r["signature"], validate=True)), 64, f"{v}: bytes in the signature")
         expect(int(r["length"]) > 5_000_000, f"{v}: length {r['length']}")
@@ -1420,8 +1593,14 @@ def appcast(box: Box):
     same(len({r["signature"] for r in releases}), len(releases), "different signatures")
 
 
+case("package", "appcast", args=("appcast.xml", "Lectern", 14))(appcast)
+case("package", "appcast-intel", args=("appcast-intel.xml", "Lectern-Intel", 0))(appcast)
+
+
 def release(box: Box, *, sign: str = "print c2lnbmF0dXJl", dmg: str = "", notes: str | None = "# Lectern 0.0.100\n\nFixes <b> & ]]> marks.\n\n- One\n- Two\n") -> list:
     """app/release.sh in the sandbox, with the real app as the build and stand-ins for the build itself, the disk image and the keychain."""
+    if processor() != "arm64":
+        raise Skip("it releases the built app, which has to be the one for Apple Silicon")
     repo = box.root / "repo"
     shutil.copytree(DOCS / "releases", repo / "docs/releases")
     shutil.copy(DOCS / "appcast.xml", repo / "docs")
@@ -1436,6 +1615,7 @@ def release(box: Box, *, sign: str = "print c2lnbmF0dXJl", dmg: str = "", notes:
     stub(box, "dmg.sh", dmg, at="repo/app")
     stub(box, "sign_update", sign, at="repo/app/build/sparkle-2.11.0/bin")
     stub(box, "security")
+    box.env["LECTERN_RELEASE_ARCHS"] = "arm64"   # the notarized-release-both cases make both
     return ["/bin/zsh", script, "--not-notarized"]
 
 
@@ -1541,7 +1721,8 @@ def notarized(box: Box, **env: str) -> list:
     """app/release.sh with app/dmg.sh and app/notarize.sh in the sandbox, a small app, and stand-ins for Apple's tools. Needs no built app."""
     repo = box.root / "repo"
     shutil.copytree(DOCS / "releases", repo / "docs/releases")
-    shutil.copy(DOCS / "appcast.xml", repo / "docs")
+    for name in ("appcast.xml", "appcast-intel.xml"):
+        shutil.copy(DOCS / name, repo / "docs")
     box.write("repo/docs/releases/0.0.100.md", "# Lectern 0.0.100\n\n- One\n")
     script = copy_script(box, "app/release.sh")
     for name in ("app/dmg.sh", "app/notarize.sh", "tools/build_releases.py"):
@@ -1549,9 +1730,13 @@ def notarized(box: Box, **env: str) -> list:
     shutil.copy(APP / "Info.plist", repo / "app")
     stub(box, "build.sh", """[[ "$1" != --check-signing ]] || { print -r -- "profile $LECTERN_PROVISIONING_PROFILE"; exit ${PROFILE_WRONG:-0}; }
 app="${0:A:h}/build/Lectern.app"
+[[ "$LECTERN_ARCH" != x86_64 ]] || app="${0:A:h}/build/intel/Lectern.app"
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS"
 cp "${0:A:h}/Info.plist" "$app/Contents/Info.plist"
-for f in Lectern fluidaudiocli; do print 'serve failed for' > "$app/Contents/MacOS/$f"; chmod +x "$app/Contents/MacOS/$f"; done""", at="repo/app")
+if [[ "$LECTERN_ARCH" == x86_64 ]]; then
+  plutil -replace SUFeedURL -string "${INTEL_FEED:-https://julian-schwabecher.github.io/lectern/appcast-intel.xml}" "$app/Contents/Info.plist"
+  print 'for Intel' > "$app/Contents/MacOS/Lectern"; chmod +x "$app/Contents/MacOS/Lectern"
+else for f in Lectern fluidaudiocli; do print 'serve failed for' > "$app/Contents/MacOS/$f"; chmod +x "$app/Contents/MacOS/$f"; done; fi""", at="repo/app")
     stub(box, "check-signature.sh", at="repo/app")
     stub(box, "sign_update", 'shasum -a 256 "${@[-1]}" | cut -d " " -f 1', at="repo/app/build/sparkle-2.11.0/bin")
     stub(box, "security", f"""[[ "$1" == find-generic-password ]] && exit ${{NO_KEY:-0}}
@@ -1568,7 +1753,7 @@ print '     2 valid identities found'""")
   convert) cp "$2" "${@[$(( ${@[(i)-o]} + 1 ))]}" ;;
 esac""")
     (box.root / "apple").mkdir()
-    box.env.update({"APPLE": str(box.root / "apple"), "LACKS": "nothing", "LECTERN_SIGN_IDENTITY": IDENTITY, "LECTERN_NOTARY_PROFILE": "works", **env})
+    box.env.update({"APPLE": str(box.root / "apple"), "LACKS": "nothing", "LECTERN_SIGN_IDENTITY": IDENTITY, "LECTERN_NOTARY_PROFILE": "works", "LECTERN_RELEASE_ARCHS": "arm64", "LECTERN_ARCH": "arm64", **env})
     return ["/bin/zsh", script]
 
 
@@ -1592,22 +1777,86 @@ MAKE_DMG = ["hdiutil create Lectern-0.0.100.rw.dmg", "codesign Lectern-0.0.100.d
 LAST_STEPS = ["spctl Lectern.app", "spctl Lectern-0.0.100.dmg", "sign_update Lectern-0.0.100.zip"]
 
 
-def finished(box: Box) -> None:
+def finished(box: Box, name: str = "Lectern", updates: str = "appcast.xml") -> None:
     """The release is whole: tickets in the zip and in both disk images, and the feed describes that zip."""
     built = box.root / "repo/app/build"
-    zipped = built / "Lectern-0.0.100.zip"
+    zipped = built / f"{name}-0.0.100.zip"
     with zipfile.ZipFile(zipped) as z:
         expect("Lectern.app/Contents/CodeResources" in z.namelist(), "the app in the zip has no ticket")
-    image = (built / "Lectern-0.0.100.dmg").read_text().splitlines()
+    image = (built / f"{name}-0.0.100.dmg").read_text().splitlines()
     expect("./Lectern.app/Contents/CodeResources" in image, "the app in the disk image has no ticket")
     same(image[-2:], ["signed", "ticket"], "the end of the disk image")
-    same((built / "Lectern.dmg").read_text().splitlines(), image, "Lectern.dmg")
-    new = feed(box.root / "repo/docs/appcast.xml")[-1]
-    same((new["version"], new["signature"], new["length"]), ("0.0.100", sha256(zipped.read_bytes()).hexdigest(), str(zipped.stat().st_size)), "the zip in the feed")
+    same((built / f"{name}.dmg").read_text().splitlines(), image, f"{name}.dmg")
+    new = feed(box.root / "repo/docs" / updates)[-1]
+    same((new["version"], new["url"], new["signature"], new["length"]), ("0.0.100", f"{CODE}releases/download/v0.0.100/{name}-0.0.100.zip", sha256(zipped.read_bytes()).hexdigest(), str(zipped.stat().st_size)), "the zip in the feed")
 
 
 def feed_untouched(box: Box) -> None:
-    same((box.root / "repo/docs/appcast.xml").read_bytes(), (DOCS / "appcast.xml").read_bytes(), "the feed")
+    for name in ("appcast.xml", "appcast-intel.xml"):
+        same((box.root / "repo/docs" / name).read_bytes(), (DOCS / name).read_bytes(), name)
+
+
+INTEL = ("Lectern-Intel", "appcast-intel.xml")
+FOR_INTEL = [s.replace("Lectern-", "Lectern-Intel-") for s in (*APP_STEPS, *MAKE_DMG, *DMG_STEPS, *LAST_STEPS)]
+
+
+@case("package", "notarized-release-both")
+def release_both(box: Box):
+    "One release makes the version for each kind of Mac, whole and notarized, and each feed gets its own zip and never the other's."
+    before = {name: feed(DOCS / name) for name in ("appcast.xml", "appcast-intel.xml")}
+    box.run([*notarized(box, LECTERN_RELEASE_ARCHS=None), "0.0.100", "99"])
+    same(steps(box), ["build", "build", "check-signature Lectern.app", *APP_STEPS, *MAKE_DMG, *DMG_STEPS, *LAST_STEPS, "check-signature Lectern.app", *FOR_INTEL], "steps")
+    finished(box)
+    finished(box, *INTEL)
+    built = box.root / "repo/app/build"
+    for name, says in (("Lectern", "serve failed for\n"), ("Lectern-Intel", "for Intel\n")):
+        with zipfile.ZipFile(built / f"{name}-0.0.100.zip") as z:
+            same(z.read("Lectern.app/Contents/MacOS/Lectern").decode(), says, f"the program in {name}-0.0.100.zip")
+    for name, was in before.items():
+        same(feed(box.root / "repo/docs" / name)[:-1], was, f"the releases before it in {name}")
+
+
+def release_both_fails(box: Box, xcrun: str, env: dict, says: str):
+    "When the version for Intel Macs fails after the other one is finished, both feeds are as they were, and the next try makes both."
+    command = notarized(box, LECTERN_RELEASE_ARCHS=None, **env)
+    stub(box, "xcrun", xcrun + "\n" + XCRUN)
+    if says == "could not be built":
+        box.write("repo/tools/build_releases.py", "raise SystemExit('no')")
+    done = box.run([*command, "0.0.100", "99"], ok=False)
+    expect(says in done.stderr, done.stderr)
+    expect((box.root / "repo/app/build/Lectern.dmg").exists(), "the version for Apple Silicon was not finished before")
+    feed_untouched(box)
+    stub(box, "xcrun", XCRUN)
+    (box.root / f"apple/{DMG_ID}").unlink(missing_ok=True)
+    copy_script(box, "tools/build_releases.py")
+    box.run([*command, "0.0.100", "99"], env={name: None for name in env})
+    finished(box)
+    finished(box, *INTEL)
+
+
+for name, spec in {
+    "refused": (f'[[ "$2 $3" == "submit "*Intel*.dmg ]] && print Rejected > "$APPLE/{DMG_ID}"', {}, "Apple refused Lectern-Intel-0.0.100.dmg (Rejected)"),
+    "with-the-other-feed": ("", {"INTEL_FEED": SITE + "appcast.xml"}, "does not get its updates from appcast-intel.xml"),
+    "without-the-page": ("", {}, "could not be built"),
+}.items():
+    case("package", f"notarized-release-both-{name}", args=spec)(release_both_fails)
+
+
+@case("package", "notarized-release-both-waits")
+def release_both_waits(box: Box):
+    "When Apple takes too long over the version for Intel Macs, going on uploads neither version again."
+    command = notarized(box, LECTERN_RELEASE_ARCHS=None)
+    stub(box, "xcrun", f'[[ "$2 $3" == "submit "*Intel*.dmg ]] && print "In Progress" > "$APPLE/{DMG_ID}"\n' + XCRUN)
+    done = box.run([*command, "0.0.100", "99"], ok=False)
+    same(done.returncode, 75, "exit status")
+    expect("app/release.sh --continue 0.0.100 99" in done.stderr, done.stderr)
+    feed_untouched(box)
+    (box.root / f"apple/{DMG_ID}").unlink()
+    (box.calls_dir / "stubs.log").unlink()
+    box.run([*command, "--continue", "0.0.100", "99"])
+    same([s for s in steps(box) if s.split()[0] in ("build", "submit", "hdiutil", "wait")], ["wait"], "what is made or sent again")
+    finished(box)
+    finished(box, *INTEL)
 
 
 @case("package", "notarized-release")
@@ -1794,6 +2043,7 @@ def notarize_zip(box: Box):
 @case("package", "disk-image-needs-the-whole-app")
 def disk_image(box: Box):
     "No disk image is made without an app, or of one that could not transcribe."
+    box.env["LECTERN_ARCH"] = "arm64"
     script = copy_script(box, "app/dmg.sh")
     stub(box, "hdiutil")
     expect("Build Lectern.app first" in box.run(["/bin/zsh", script, "1.0"], ok=False).stderr, "it does not say what is missing")
@@ -1802,11 +2052,13 @@ def disk_image(box: Box):
     box.write("repo/app/build/Lectern.app/Contents/MacOS/fluidaudiocli", "as it comes from FluidAudio").chmod(0o755)
     expect("lacks patches/fluidaudio-cohere-serve.patch" in box.run(["/bin/zsh", script, "1.0"], ok=False).stderr, "it does not say what is missing")
     same(stub_calls(box), [], "hdiutil calls")
+    expect("Build Lectern.app first" in box.run(["/bin/zsh", script, "1.0"], env={"LECTERN_ARCH": "x86_64"}, ok=False).stderr, "it takes the wrong app for an Intel Mac")
 
 
 @case("package", "disk-image")
 def disk_image_made(box: Box):
     "The disk image holds the app and a link to Applications to drag it to, under its version and under the name the website links to."
+    box.env["LECTERN_ARCH"] = "arm64"
     script = copy_script(box, "app/dmg.sh")
     for program in ("Lectern", "fluidaudiocli"):
         box.write(f"repo/app/build/Lectern.app/Contents/MacOS/{program}", "serve failed for").chmod(0o755)
@@ -1821,7 +2073,7 @@ esac""")
     same({p.name: p.read_text() for p in sorted(built.iterdir()) if p.is_file()}, {"Lectern-1.0.dmg": inside, "Lectern.dmg": inside}, "the disk images and what they hold")
     same([c.split()[1] for c in stub_calls(box) if c.startswith("hdiutil ")], ["create", "attach", "detach", "convert"], "hdiutil calls")
     linked = re.findall(r'releases/latest/download/([\w.-]+)', (DOCS / "index.html").read_text())
-    expect(linked and set(linked) == {"Lectern.dmg"}, f"the website links to {linked}")
+    expect("Lectern.dmg" in linked and set(linked) <= {"Lectern.dmg", "Lectern-Intel.dmg"}, f"the website links to {linked}")
 
 
 class Page(HTMLParser):

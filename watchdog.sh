@@ -7,7 +7,9 @@
 #   - that opening the recordings folder does not take longer than OPEN_SECONDS (30): macOS may be asking about it,
 #   - that a pass that is running still gets somewhere (it rewrites a job file at each step),
 #   - recordings that sat in Meetings/Inbox for over STUCK_MINUTES (default 120).
-#     A status line "overnight" means they are only transcribed at night, so each one gets a day more,
+#     A status line "overnight" means they are only transcribed at night, so each one gets a day more.
+#     "night FROM TO DONE" is a Mac with an Intel processor. Its night can be too short for all of them, so they are
+#     late only when none was done in that time either (DONE is when the last one was),
 #   - lectures (2 min or longer) still a fast draft after DRAFT_DAYS (default 3) days.
 #     A status line "accurate off" means that pass was turned off, so a draft is not late.
 #     "accurate on NAME" is the cloud client it runs on, which needs no night and no power.
@@ -193,12 +195,14 @@ fi
 
 # 3. and 4. From the status file: recordings the last run left in the Inbox that had already
 #    waited STUCK_MINUTES by then, and drafts the accurate pass hasn't replaced in DRAFT_DAYS.
-stuck=0 oldest=0 old_drafts=0 accurate= client= patience=$(( STUCK_MINUTES * 60 ))
+stuck=0 oldest=0 old_drafts=0 accurate= client= hours= last_done=0 patience=$(( STUCK_MINUTES * 60 ))
 if (( written )); then
   while read -r kind t rest; do
     case $kind in
       overnight)  # above the recordings. After a day and STUCK_MINUTES a whole night has gone by.
         (( patience += 86400 )) ;;
+      night)
+        hours="${(l:2::0:)t}:00 and ${(l:2::0:)rest%% *}:00" last_done=${rest##* } ;;
       inbox)
         (( written - t > patience )) || continue
         (( stuck += 1 ))
@@ -214,8 +218,10 @@ if (( written )); then
   done < $STATUS
 fi
 [[ $accurate == off ]] && old_drafts=0
+[[ -n $hours ]] && (( written - last_done <= patience )) && stuck=0
 (( stuck == 1 )) && found[inbox]="1 recording has waited in Meetings/Inbox since $(when $oldest)."
 (( stuck > 1 )) && found[inbox]="$stuck recordings have waited in Meetings/Inbox since $(when $oldest)."
+[[ -n $hours && -n ${found[inbox]} ]] && found[inbox]+=" This Mac transcribes them between $hours, when it is awake and on power."
 wait_note="after $DRAFT_DAYS days: the accurate pass needs the Mac awake on power 01:00-07:00. If it had that, the log says what went wrong."
 [[ -n $client ]] && wait_note="after $DRAFT_DAYS days: $client has not done the accurate pass. Run it by hand in Lectern to see why."
 if [[ $accurate == waits ]] && ! plutil -extract EnvironmentVariables.ACCURATE_HOST raw -o - \

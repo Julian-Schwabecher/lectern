@@ -1227,7 +1227,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
             empty.set("waveform", "No lectures yet", "Record \(classFilter.isEmpty ? "a class" : classFilter), or drop a recording on this window.", button: "Record", action: onRecord)
         } else {
             empty.set("waveform", "No lectures yet",
-                      "Record a class, or drop a recording on this window. Its transcript shows up here a few minutes later.")
+                      "Record a class, or drop a recording on this window. Its transcript shows up here \(intelMac ? "after the next night" : "a few minutes later").")
         }
     }
 

@@ -2214,12 +2214,13 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
         page.section(nil, macCard)
         page.section("Recommended for this Mac", recommendCard, footnote: modelNote)
-        page.section("Draft marketplace", draftMarket)
-        page.section("Accurate pass marketplace", accurateMarket)
+        page.section(intelMac ? "Models for this Mac" : "Draft marketplace", draftMarket)
+        // An Intel Mac has no accurate pass of its own, so these are for the other machine that does it.
+        if !intelMac || !accurateHost().isEmpty { page.section("Accurate pass marketplace", accurateMarket) }
         page.section("Cloud clients", cloudAssignCard)
         page.section(nil, cloudClientsCard, footnote: cloudNote)
         page.section("Naming scheme", schemeCard, footnote: schemeNote)
-        page.section("Lecture naming", namerCard, footnote: namerNote)
+        if !intelMac { page.section("Lecture naming", namerCard, footnote: namerNote) }   // its model needs Apple Silicon
         page.section("On this Mac", downloadsCard, footnote: downloadsNote)
         schemePopup.target = self
         schemePopup.action = #selector(pickNamingPreset)
@@ -2411,13 +2412,17 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             if draftsOnly(host: host) { return "Only when you press Run now on Activity." }
             return host.isEmpty ? "Overnight on this Mac." : "On the GPU host."
         }()
-        recommendCard.add(formRow("Draft", subtitle: cloudClient(id: cloud.draft) == nil ? "Minutes after a recording lands." : "Sent to the cloud client.",
+        recommendCard.add(formRow(intelMac ? "Transcript" : "Draft", subtitle: intelMac ? "At night, \(Night.saved().hours), while this Mac is awake and plugged in."
+                                      : cloudClient(id: cloud.draft) == nil ? "Minutes after a recording lands." : "Sent to the cloud client.",
                                   icon: IconTile("hare.fill", color: .systemTeal),
                                   accessory: valueLabel(cloudClient(id: cloud.draft)?.name ?? fastName)), separatorInset: 48)
-        recommendCard.add(formRow("Accurate pass", subtitle: accurateWhere,
-                                  icon: IconTile("sparkles", color: .systemPurple),
-                                  accessory: valueLabel(cloudClient(id: cloud.accurate)?.name ?? accName)), separatorInset: 48)
-        recommendCard.add(formRow(usingRec ? "Using the recommended pair" : "Recommended pair",
+        if !onlyTranscript(host: host) {
+            recommendCard.add(formRow("Accurate pass", subtitle: accurateWhere,
+                                      icon: IconTile("sparkles", color: .systemPurple),
+                                      accessory: valueLabel(cloudClient(id: cloud.accurate)?.name ?? accName)), separatorInset: 48)
+        }
+        let what = intelMac && host.isEmpty ? "model" : "pair"
+        recommendCard.add(formRow(usingRec ? "Using the recommended \(what)" : "Recommended \(what)",
                                   subtitle: rec.reason,
                                   icon: IconTile("checkmark.seal.fill", color: .systemBlue),
                                   accessory: usingRec ? valueLabel("In use") : marketButton(title: "Use recommended", id: rec.level, action: #selector(useRecommended), primary: true)),
@@ -2427,7 +2432,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                        accurate: false, inUseId: ids.fast, cloudOn: cloud.draft != nil, recommendedId: rec.fast)
         syncMarketList(accurateMarket, rows: &accurateMarketRows, key: &accurateMarketKey, options: catalog.accurate,
                        accurate: true, inUseId: accurateWaits() == nil ? ids.accurate : "", cloudOn: cloud.accurate != nil, recommendedId: rec.accurate)
-        modelNote.stringValue = "Pick a draft for the fast pass and a model for the accurate pass. Lectern downloads the models you pick. Next run uses them. Transcripts already finished are left alone."
+        modelNote.stringValue = intelMac ? "Lectern downloads the model you pick, and uses it from the next night. Transcripts already finished are left alone."
+            : "Pick a draft for the fast pass and a model for the accurate pass. Lectern downloads the models you pick. Next run uses them. Transcripts already finished are left alone."
     }
 
     /// What the menus show before a choice file exists: the saved pair, else the installed draft, else the defaults.
@@ -2495,10 +2501,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         cloudAssignCard.removeAllRows()
         fillCloudPopup(cloudDraftPopup, selected: store.draft)
         fillCloudPopup(cloudAccuratePopup, selected: store.accurate)
-        cloudAssignCard.add(formRow("Draft", subtitle: "The fast pass, minutes after a recording lands. On this Mac keeps the local model.",
+        cloudAssignCard.add(formRow(intelMac ? "Transcript" : "Draft", subtitle: intelMac ? "Made at night, also by a cloud client. On this Mac keeps the local model." : "The fast pass, minutes after a recording lands. On this Mac keeps the local model.",
                                     icon: IconTile("hare.fill", color: .systemTeal),
                                     accessory: cloudDraftPopup), separatorInset: 48)
-        cloudAssignCard.add(formRow("Accurate pass", subtitle: "The second pass. A cloud client runs whenever a draft is waiting.",
+        cloudAssignCard.add(formRow("Accurate pass", subtitle: intelMac ? "A second look, only by a cloud client. On this Mac means none." : "The second pass. A cloud client runs whenever a draft is waiting.",
                                     icon: IconTile("sparkles", color: .systemPurple),
                                     accessory: cloudAccuratePopup), separatorInset: 48)
 
@@ -2668,7 +2674,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         setup.add(formRow("Rerun onboarding…", subtitle: "Watch how a recording becomes a transcript.",
                           icon: IconTile("play.circle.fill", color: .systemBlue),
                           accessory: glassButton("Show", target: self, action: #selector(replayOnboardingClicked))), separatorInset: 48)
-        setup.add(formRow("Set up…", subtitle: "Where recordings go, which models, and the 1:30 wake.",
+        setup.add(formRow("Set up…", subtitle: "Where recordings go, which \(intelMac ? "model" : "models"), and the 1:30 wake.",
                           icon: IconTile("slider.horizontal.3", color: .systemBlue),
                           accessory: glassButton("Open", target: self, action: #selector(setupClicked))), separatorInset: 48)
         setup.add(formRow("Advanced settings…", subtitle: "Tuning for transcription, sorting and the watchdog.",

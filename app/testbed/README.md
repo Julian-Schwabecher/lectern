@@ -28,6 +28,7 @@ A pull request that changes nothing the tests read starts no Mac. `.github/mac-t
 | `ui` | Every page of the window and of Settings: what it says, its layout at three sizes, in light and in dark. |
 | `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the link to the iPhone and iPad, the reminder, and files that change while the window is open. |
 | `handover` | Hand Over Lectures: what is in the file for a study tool, what it says is missing, names, sizes and dates, the note before the first one, and that the transcripts stay as they are. |
+| `intel_app` | The window on an Intel Mac, played by `LECTERN_INTEL=1`: Today, Activity and Settings say that transcripts are made at night. |
 | `flow` | A real lecture clip played into the recorder, from Record to the saved file. |
 | `jobs` | Activity, Today and the draft card during a real run, and the Missed calendar. |
 | `feedback` | What Report a problem… hands to the browser: the version, macOS and the Mac, and nothing about a lecture or a person. |
@@ -35,6 +36,7 @@ A pull request that changes nothing the tests read starts no Mac. `.github/mac-t
 | `fastpass` | The first draft: turns, subtitles, word lists, import, power settings, and what happens when something breaks. |
 | `edits` | What somebody changes in a transcript in the app: that it is in every file and in the course folder, and that the accurate pass keeps it. |
 | `corrections` | A corrected paragraph: every file has it, a click on a word still finds it, the accurate pass keeps it, and only a changed term is offered to the word list. |
+| `intel` | A Mac with an Intel processor: recordings are worked through at night and on power only, by an engine of its own (`fakes/intel` stands in for it), and nothing of that on Apple Silicon. |
 | `questions` | What stays in a lecture transcript when students speak, and how loud the models hear a quiet recording. |
 | `classify` | Which class a recording is filed under: name, folder, time slot, content, Claude. |
 | `privacy` | That nothing is sent to Claude, by any way there is, unless its box is ticked. |

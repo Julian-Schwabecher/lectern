@@ -12,6 +12,13 @@ if ! /usr/bin/xcode-select -p >/dev/null 2>&1; then
   exit 1
 fi
 
+ARCH="${LECTERN_ARCH:-$([[ "$(/usr/sbin/sysctl -in sysctl.proc_translated)" == 1 ]] && echo arm64 || uname -m)}"
+if [[ "$ARCH" == x86_64 ]]; then
+  # FluidAudio needs the Neural Engine. On an Intel Mac the speech engine comes with the private Python (install-runtime.sh).
+  echo "install-agents: nothing to build for an Intel Mac"
+  exit 0
+fi
+
 # FluidAudio: the draft (Cohere Transcribe 2.0 Nano, or Parakeet) and the speaker labels, on the Neural Engine.
 FLUID="$HERE/vendor/FluidAudio"
 CLI="$FLUID/.build/release/fluidaudiocli"

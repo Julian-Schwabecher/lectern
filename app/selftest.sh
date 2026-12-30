@@ -3,7 +3,7 @@
 # app/testdata) and its decisions (a made-up class, a stand-in notification). Build first: app/build.sh --build-only.
 #   app/selftest.sh            → "selftest: OK" or what failed (exit 1)
 #   app/selftest.sh setup      → only that part: schedule, upload, photo, window, setup, controls, feedback, files,
-#                                transfer, cloud, canvas, marks
+#                                transfer, cloud, canvas, marks, launches, intel
 set -u
 HERE="${0:A:h}"
 OUT="${TMPDIR:-/tmp}"
@@ -68,7 +68,12 @@ print("\n".join(lines[start:end]))
 }
 yn() { grep -F -q "$1" "$2" && print y || print n }
 want() { /usr/bin/jq -r ".$1" "$E"; }
-gotp() { /usr/bin/plutil -extract "$1" raw "$2"; }
+gotp() { local v; v="$(/usr/bin/plutil -extract "$1" raw "$2")" && print -r -- "$v"; }   # on macOS 15 what is wrong comes out as a value
+
+report() {
+  [[ -s "$1" ]] || { print "nothing written"; return }
+  grep -v '^ok' "$1" || print OK
+}
 
 # The checks run in parts that do not depend on each other. All of them run unless part names are given;
 # app/testbed.sh runs the parts side by side. A new check goes inside a part, never between two.
@@ -765,10 +770,6 @@ omits() {
 # What a row of the models page says under its title.
 under() { page "$1" | grep -A1 -x -F "$2" | tail -1 }
 # A file with a line per check, from the app: OK, or the lines that don't start with ok.
-report() {
-  [[ -s "$1" ]] || { print "nothing written"; return }
-  grep -v '^ok' "$1" || print OK
-}
 check "onboarding: a new Mac is asked where recordings go, and told what macOS will ask" \
   "$(says first-save 'Where should recordings go?' 'turns them into text on this Mac' 'This Mac only' 'Another folder' 'iCloud Drive/Meetings' 'click Allow' 'Not now')" "yes"
 check "onboarding: without iCloud Drive the page says so, and starts on this Mac" \
@@ -873,53 +874,6 @@ check "downloads: in order, again after a failure, stopped with the app" \
   "$(report "$OUT/downloads.txt")" "OK"
 check "downloads: a cut model goes on where it stopped, and a recording without a model waits in the Inbox" \
   "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-downloads)" "OK"
-
-# A new Mac's first launches, with the code a launch runs and the buttons a person has: both questions, a timetable, a
-# recording and the launch after it, then the same after Not now, and with a recording before any answer. Each new Mac gets
-# a home folder, the second without iCloud Drive at first, and starts without settings: the app tested here is a copy, so
-# those are its own.
-FIRST="$OUT/first"
-OWN="$(gotp CFBundleIdentifier "${BIN:h:h}/Info.plist")"
-mkdir -p "$FIRST"/{a,c,d,e,f,g,h,i,j,k,l,m}"/Library/Mobile Documents/com~apple~CloudDocs"
-forget() { [[ "$OWN" == com.lectern.(selftest|testbed).* ]] && /usr/bin/defaults delete "$OWN" >/dev/null 2>&1 }
-launch() {
-  local h="$FIRST/$1"
-  mkdir -p "$h/agents" "$h/Library/Logs" "$h/Library/Caches"
-  env -u MEETINGS_DIR CFFIXED_USER_HOME="$h" LAUNCH_AGENTS_DIR="$h/agents" NAMING_CONFIG="$h/naming.json" WATCHDOG="$OUT/watchdog.sh" \
-    "$BIN" --selftest-first-launch "$h" "$2" 2>/dev/null
-  report "$h/$2.txt"
-}
-forget
-check "first launch: the folder, the model, a timetable and a recording, then Lectern opens" "$(launch a finish)" "done"
-check "first launch: the next one asks nothing, and Set up… and the replay change only what was changed" "$(launch a again)" "done"
-forget
-check "first launch: Not now leaves a Lectern that records" "$(launch b not-now)" "done"
-mkdir -p "$FIRST/b/Library/Mobile Documents/com~apple~CloudDocs"
-check "first launch: after that the menu offers the questions, and another folder takes the recording along" "$(launch b later)" "done"
-forget
-check "first launch: a recording from before the first answer goes where the answer says" "$(launch c early)" "done"
-forget
-check "first launch: Lectern can quit before that answer" "$(launch d quits)" "done"
-check "first launch: the next launch asks again, and those recordings still go along" "$(launch d returns)" "done"
-forget
-check "first launch: so do the recordings of version 0.0.18, which never asked" "$(launch e older)" "done"
-forget
-check "first launch: what another Mac has waiting in iCloud Drive stays there, whichever folder is chosen" "$(launch f shared)" "done"
-forget
-check "first launch: also after Not now, and when setup is finished later" "$(launch g shared-later)" "done"
-forget
-check "first launch: after an update, what waits on this Mac goes along" "$(launch h updated-local)" "done"
-forget
-check "first launch: after an update, what waits in iCloud Drive stays, and that is said" "$(launch i updated-cloud)" "done"
-forget
-check "first launch: what version 0.0.18 recorded still goes along after Not now" "$(launch j older-not-now)" "done"
-forget
-check "first launch: this Mac's recordings follow every change of the folder" "$(launch k changes)" "done"
-forget
-check "first launch: beside another Mac's recordings, only this Mac's go along" "$(launch l shared-own)" "done"
-forget
-check "first launch: also one from before the first answer" "$(launch m shared-first)" "done"
-forget
 
 # Advanced settings…: the rows, a bad number refused, and a save into setup.json and the agents.
 mkdir -p "$OUT/adv"
@@ -1902,6 +1856,79 @@ check "slot: course, lecture, room, class, and a scheduled start" \
   "$(/usr/bin/jq -r '[.course, .kind, .room, .class, (.scheduled_start | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T"))] | join(",")' "$SLOT" 2>/dev/null)" \
   "MATH101,lecture,Hall 1130,Calculus,true"
 fi  # part marks
+
+if part launches; then
+# A new Mac's first launches, with the code a launch runs and the buttons a person has: both questions, a timetable, a
+# recording and the launch after it, then the same after Not now, and with a recording before any answer. Each new Mac gets
+# a home folder, the second without iCloud Drive at first, and starts without settings: the app tested here is a copy, so
+# those are its own.
+FIRST="$OUT/first"
+[[ -e "$OUT/watchdog.sh" ]] || print -l '#!/bin/zsh -f' 'print "All good."' > "$OUT/watchdog.sh"
+OWN="$(gotp CFBundleIdentifier "${BIN:h:h}/Info.plist")"
+mkdir -p "$FIRST"/{a,c,d,e,f,g,h,i,j,k,l,m}"/Library/Mobile Documents/com~apple~CloudDocs"
+forget() { [[ "$OWN" == com.lectern.(selftest|testbed).* ]] && /usr/bin/defaults delete "$OWN" >/dev/null 2>&1 }
+launch() {
+  local h="$FIRST/$1"
+  mkdir -p "$h/agents" "$h/Library/Logs" "$h/Library/Caches"
+  env -u MEETINGS_DIR CFFIXED_USER_HOME="$h" LAUNCH_AGENTS_DIR="$h/agents" NAMING_CONFIG="$h/naming.json" WATCHDOG="$OUT/watchdog.sh" \
+    "$BIN" --selftest-first-launch "$h" "$2" 2>/dev/null
+  report "$h/$2.txt"
+}
+forget
+check "first launch: the folder, the model, a timetable and a recording, then Lectern opens" "$(launch a finish)" "done"
+check "first launch: the next one asks nothing, and Set up… and the replay change only what was changed" "$(launch a again)" "done"
+forget
+check "first launch: Not now leaves a Lectern that records" "$(launch b not-now)" "done"
+mkdir -p "$FIRST/b/Library/Mobile Documents/com~apple~CloudDocs"
+check "first launch: after that the menu offers the questions, and another folder takes the recording along" "$(launch b later)" "done"
+forget
+check "first launch: a recording from before the first answer goes where the answer says" "$(launch c early)" "done"
+forget
+check "first launch: Lectern can quit before that answer" "$(launch d quits)" "done"
+check "first launch: the next launch asks again, and those recordings still go along" "$(launch d returns)" "done"
+forget
+check "first launch: so do the recordings of version 0.0.18, which never asked" "$(launch e older)" "done"
+forget
+check "first launch: what another Mac has waiting in iCloud Drive stays there, whichever folder is chosen" "$(launch f shared)" "done"
+forget
+check "first launch: also after Not now, and when setup is finished later" "$(launch g shared-later)" "done"
+forget
+check "first launch: after an update, what waits on this Mac goes along" "$(launch h updated-local)" "done"
+forget
+check "first launch: after an update, what waits in iCloud Drive stays, and that is said" "$(launch i updated-cloud)" "done"
+forget
+check "first launch: what version 0.0.18 recorded still goes along after Not now" "$(launch j older-not-now)" "done"
+forget
+check "first launch: this Mac's recordings follow every change of the folder" "$(launch k changes)" "done"
+forget
+check "first launch: beside another Mac's recordings, only this Mac's go along" "$(launch l shared-own)" "done"
+forget
+check "first launch: also one from before the first answer" "$(launch m shared-first)" "done"
+# An Intel Mac reads its saved answers in another way, and the launch after setup is the first with any.
+forget
+mkdir -p "$FIRST/n/Library/Mobile Documents/com~apple~CloudDocs"
+check "first launch: an Intel Mac's first one" "$(LECTERN_INTEL=1 launch n finish)" "done"
+check "first launch: and the one after setup" "$(LECTERN_INTEL=1 launch n again)" "done"
+forget
+fi  # part launches
+
+if part intel; then
+# An Intel Mac, played by LECTERN_INTEL=1: one transcript, at night. Its agents and choices are the temp copies.
+I="$OUT/intel"
+mkdir -p "$I/agents" "$I/caches"
+intel() {
+  LECTERN_INTEL="$1" SETUP_FILE="$I/setup.json" LAUNCH_AGENTS_DIR="$I/agents" MODEL_CONFIG="$I/models.json" WORK_DIR="$I/work" CACHES_DIR="$I/caches" \
+    CLOUD_CLIENTS="$I/cloud-clients.json" "$BIN" --selftest-intel "$2"
+}
+rest() { [[ -s "$1" ]] || { print "nothing written"; return }; grep -v '^ok' "$1" || print OK }
+intel 1 "$I/on"
+check "intel: the night, the jobs, Set up… and the walkthrough" "$(rest "$I/on/intel.txt")" "OK"
+check "intel: Settings → General" "$(rest "$I/on/more-intel.txt")" "OK"
+check "intel: a picture of each page" "$([[ -s "$I/on/intel-models.png" && -s "$I/on/intel-tour.png" ]] && print yes || print no)" "yes"
+intel 0 "$I/off"
+check "intel: the same rules on Apple Silicon" "$(rest "$I/off/intel.txt")" "OK"
+[[ -n "${SELFTEST_KEEP:-}" ]] && cp -R "$I/on" "$SELFTEST_KEEP"
+fi  # part intel
 
 (( fail )) && { print "selftest: FAILED"; exit 1 }
 print "selftest: OK"

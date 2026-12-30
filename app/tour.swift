@@ -25,6 +25,7 @@ struct TourFacts {
     var minutes = 10            // how far into a class the reminder comes
     var hasClasses = false      // a replay, and Lectern has class times already
     var soon = true             // drafts are written right after class, not at night or once plugged in
+    var atNight = false         // an Intel Mac: the only transcript is made at night
     var draftHere = true        // no cloud service writes the draft
     var nightHere = true        // this Mac makes the overnight version
     var better = true           // with another model than the draft's. The same one gets no more of the words right
@@ -59,6 +60,14 @@ func tourCopy(_ scene: Int, _ facts: TourFacts = TourFacts()) -> TourCopy {
                 : "Drop a screenshot of your timetable here, or its .ics file. Lectern finds your lectures, and \(into) it can ask to record it, if you haven't started. You can also add it later, on the Schedule page.",
             picture: "A timetable screenshot or an .ics file becomes a week of classes. "
                 + (facts.minutes == 0 ? "When MATH101 starts" : "\(facts.minutes) minutes into MATH101") + ", Lectern asks to record it.")
+    case TourScene.draft where facts.atNight:
+        return TourCopy(
+            title: "A transcript the next morning",
+            detail: "After class, click the red dot and choose Stop & save. At night, while this Mac is awake and plugged in, "
+                + (facts.draftHere ? "Lectern writes out the lecture and marks who spoke." + (facts.nightHere ? " No transcription service gets the audio." : "")
+                                   : "the service you chose writes out the lecture, and Lectern marks who spoke on this Mac.")
+                + " In the morning it is in Lectern, under Lectures.",
+            picture: "At night a recording becomes a transcript\(facts.draftHere ? " on this Mac" : ""). Speaker 1 and Speaker 2 each have a line.")
     case TourScene.draft:
         return TourCopy(
             title: facts.soon ? "A draft a few minutes after class" : "First a draft",
@@ -71,7 +80,7 @@ func tourCopy(_ scene: Int, _ facts: TourFacts = TourFacts()) -> TourCopy {
         return TourCopy(
             title: "Filed under its class",
             detail: "With your timetable, Lectern knows which class is on. The lecture is named after it and goes into that class's folder. A recording it can't place stays unsorted.",
-            picture: "Thursday at 14:00 is MATH101 in the timetable, so the draft goes into the MATH101 folder.")
+            picture: "Thursday at 14:00 is MATH101 in the timetable, so the \(facts.atNight ? "transcript" : "draft") goes into the MATH101 folder.")
     case TourScene.overnight:
         return TourCopy(
             title: facts.nightHere ? (facts.better ? "A more accurate version overnight" : "A second look overnight")
@@ -704,7 +713,7 @@ final class TourStage: NSView {
 
     private func drawDraft(_ t: CGFloat) {
         let font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        let place = facts.draftHere ? "On this Mac" : "Transcribing"
+        let place = facts.atNight ? "At night" : facts.draftHere ? "On this Mac" : "Transcribing"
         let width = ceil(measure(place, font).width) + 32
         let pill = NSRect(x: (bounds.width - width) / 2, y: 14, width: width, height: 28)
         Palette.cream.alpha(0.12).color.setFill()
@@ -728,7 +737,7 @@ final class TourStage: NSView {
                                      spoken: easeOut(span(t, 0.48, 0.66)))
             self.drawTurn(card, x: x, y: next + 14, width: width, speaker: "Speaker 2", time: "4:12",
                           line: "Does the squeeze theorem need both bounds?", spoken: easeOut(span(t, 0.66, 0.84)))
-            self.drawPill("Draft", card, alpha: easeOut(span(t, 0.84, 0.98)))
+            self.drawPill(facts.atNight ? "Transcript" : "Draft", card, alpha: easeOut(span(t, 0.84, 0.98)))
         }
     }
 

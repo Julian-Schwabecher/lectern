@@ -6,7 +6,7 @@ import Cocoa
 import IOKit.ps
 import Network
 
-/// The models this Mac should have.
+/// The models this Mac should have. An Intel Mac needs only the first two steps.
 struct DownloadPlan: Equatable {
     var fast = ""
     var accurate = "off"
@@ -14,7 +14,7 @@ struct DownloadPlan: Equatable {
     /// The last step to take. Before the models are chosen that is the tools.
     var upTo = DownloadStep.overnight
     /// The overnight pass runs on this Mac, so it needs its tools and its model here.
-    var overnightHere: Bool { upTo == .overnight && accurate != "off" && host.isEmpty }
+    var overnightHere: Bool { upTo == .overnight && accurate != "off" && host.isEmpty && !intelMac }
 }
 
 enum DownloadStep: Int, CaseIterable {
@@ -41,9 +41,11 @@ struct DownloadPart: Equatable {
 private let megabyte: Int64 = 1_000_000
 /// Measured downloads that are not in the model catalogue: Python with ffmpeg and ffprobe, the
 /// speaker labels, mlx-audio with what it needs (615 MB once installed), and the lecture namer.
-private let toolsSize = 80 * megabyte, speakersSize = 36 * megabyte
+private let toolsSize = (intelMac ? 105 : 80) * megabyte, speakersSize = (intelMac ? 33 : 36) * megabyte
 private let overnightToolsSize = 106 * megabyte, namerSize = 351 * megabyte
 private let overnightToolsInstalled = 750 * megabyte
+/// With its downloads, which stay. The speech engine makes it too big for what is spared elsewhere.
+private let toolsInstalled = intelMac ? 426 * megabyte : toolsSize
 /// What a download leaves free: four hours of recording, which is about 0.4 GB an hour until it is saved.
 private let spare = 2_000 * megabyte
 
@@ -96,6 +98,11 @@ func downloadSize(_ step: DownloadStep, _ plan: DownloadPlan, naming: Bool) -> I
     }
 }
 
+/// What a step takes on the disk in the end.
+private func unpackedSize(_ step: DownloadStep, _ plan: DownloadPlan, naming: Bool) -> Int64 {
+    step == .overnightTools ? overnightToolsInstalled : step == .tools ? toolsInstalled : downloadSize(step, plan, naming: naming)
+}
+
 /// Everything a choice of models fetches on a Mac that has none of it. Another machine that does the overnight
 /// pass has its own copy of that model.
 func downloadTotal(fast: String, accurate: String, host: String = "") -> Int64 {
@@ -115,7 +122,7 @@ func downloadRoom(fast: String, accurate: String) -> Int64 {
     var room: Int64 = 0
     for step in DownloadStep.allCases {
         if step == .tools && runtimeReady() || step == .overnightTools && (!plan.overnightHere || accurateToolsReady()) { continue }
-        let size = step == .overnightTools ? overnightToolsInstalled : downloadSize(step, plan, naming: true)
+        let size = unpackedSize(step, plan, naming: true)
         room += rest(step, size, here: bytesOnDisk(step, plan, naming: true))
     }
     return room > 0 ? room + spare + 200 * megabyte : 0
@@ -161,6 +168,11 @@ private func bytesOnDisk(_ step: DownloadStep, _ plan: DownloadPlan, naming: Boo
     case .tools:
         return setupFolderBytes(runtimeDir().appendingPathComponent("cache"))
     case .draft:
+        // An Intel Mac's files are in a folder of their own, beside those a Mac with Apple Silicon can have left here.
+        if intelMac {
+            return [draftModelFolder(resolvedDraftModelId(plan.fast)), "speaker-diarization"]
+                .reduce(0) { $0 + setupFolderBytes(fluid.appendingPathComponent("\($1)/onnx")) }
+        }
         let speakers = currentDiarizer() == "nemotron"
             ? ["nemotron-3-diarization", "nemotron-3-diarization-coreml"] : ["speaker-diarization", "speaker-diarization-coreml"]
         return ([draftModelFolder(resolvedDraftModelId(plan.fast))] + speakers)
@@ -190,7 +202,7 @@ private func downloadCommand(_ step: DownloadStep, _ plan: DownloadPlan, naming:
             + (naming && step == .overnight && plan.overnightHere ? ["--namer"] : [])
         e["MODEL_CATALOG"] = modelCatalogURL().path
         e["MODEL_CONFIG"] = modelChoiceURL().path
-        e["FLUIDAUDIO_BIN"] = fluidBinary()
+        if !intelMac { e["FLUIDAUDIO_BIN"] = fluidBinary() }
         e["VENV_PYTHON"] = venvPython()
         e["DIARIZER"] = currentDiarizer()
         e["ACCURATE_HOST"] = plan.host
@@ -305,7 +317,7 @@ final class Downloads {
         if !toolsReady() { return .tools }
         if plan.upTo == .tools { return nil }
         if !done.contains(.draft) { return .draft }
-        if plan.upTo == .draft { return nil }
+        if plan.upTo == .draft || intelMac { return nil }   // an Intel Mac has no pass after that one
         if plan.overnightHere, !overnightToolsReady() { return .overnightTools }
         return done.contains(.overnight) ? nil : .overnight
     }
@@ -391,7 +403,7 @@ final class Downloads {
     /// What a step still brings, unpacked. 0 when it only checks what is here already, or has nothing to fetch, and then it
     /// takes neither room nor a network.
     private func missing(_ step: DownloadStep, _ plan: DownloadPlan) -> Int64 {
-        let size = step == .overnightTools ? overnightToolsInstalled : downloadSize(step, plan, naming: naming)
+        let size = unpackedSize(step, plan, naming: naming)
         return rest(step, size, here: onDisk(step, plan, naming))
     }
 
