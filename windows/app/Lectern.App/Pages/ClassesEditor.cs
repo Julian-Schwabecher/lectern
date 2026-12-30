@@ -110,10 +110,11 @@ public sealed class ClassesEditor : DockPanel
     public async Task Reload()
     {
         if (Dirty || saving) return;
-        var mine = ++turn;
+        if (saved is null) { await Load(); return; }
+        var mine = turn;   // a Load that starts meanwhile wins
         var file = FilePath;
         var (text, _) = await Task.Run(() => WordListText.Read(file));
-        if (mine == turn && !Dirty && text is not null && (saved is null || Differs(text, saved))) Fill(text);
+        if (mine == turn && !Dirty && text is not null && Differs(text, saved!)) Fill(text);
     }
 
     private void Fill(string text)

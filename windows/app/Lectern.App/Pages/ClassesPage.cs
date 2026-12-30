@@ -35,11 +35,9 @@ public sealed class ClassesPage : ContentControl
         KeyboardNavigation.SetTabNavigation(list, KeyboardNavigationMode.Once);
         // With one column the arrows only move: a click or Enter opens.
         list.SelectionChanged += (_, _) => { if (!narrow && !picking && Chosen is { } cls) _ = Pick(cls); };
-        list.MouseLeftButtonUp += (_, e) =>
-        {
-            if (narrow && ItemsControl.ContainerFromElement(list, e.OriginalSource as DependencyObject) is ListBoxItem { Tag: string cls }) _ = Pick(cls);
-        };
-        list.KeyDown += (_, e) => { if (e.Key == Key.Enter && Chosen is { } cls) { e.Handled = true; _ = Pick(cls); } };
+        string? Under(object source) => ItemsControl.ContainerFromElement(list, source as DependencyObject) is ListBoxItem { Tag: string cls } ? cls : null;
+        list.MouseLeftButtonUp += (_, e) => { if (narrow && Under(e.OriginalSource) is { } cls) _ = Pick(cls); };
+        list.KeyDown += (_, e) => { if (e.Key == Key.Enter && Under(e.OriginalSource) is { } cls) { e.Handled = true; _ = Pick(cls); } };
 
         var add = Ui.Button("Add class…", () => _ = Add(), icon: Icons.Add);
         add.HorizontalAlignment = HorizontalAlignment.Stretch;
