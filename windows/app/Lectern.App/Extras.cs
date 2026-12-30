@@ -77,8 +77,8 @@ public static class MicrophoneAccess
 public sealed class WindowState
 {
     public Dictionary<string, int> ClassColours { get; set; } = [];
-    public double Width { get; set; } = 1180;
-    public double Height { get; set; } = 760;
+    public double Width { get; set; } = 1360;
+    public double Height { get; set; } = 840;
     public double? Left { get; set; }
     public double? Top { get; set; }
     public bool Maximized { get; set; }

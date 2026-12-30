@@ -47,7 +47,7 @@ public sealed class Stage(MainWindow window, FakeServices fakes, bool small)
 
     public static string NameOf(UIElement e) => AutomationProperties.GetName(e) is { Length: > 0 } n ? n : (e as ContentControl)?.Content as string ?? "";
     /// <summary>Whether the window says this somewhere.</summary>
-    public bool Says(string text) => All<TextBlock>().Any(t => t.IsVisible && t.Text.Contains(text));
+    public bool Says(string text) => All<TextBlock>().Any(t => t.IsVisible && (t.Text.Contains(text) || new System.Windows.Documents.TextRange(t.ContentStart, t.ContentEnd).Text.Contains(text)));
     public void Check(bool good, string what) { if (!good) throw new InvalidOperationException("not so: " + what); }
 }
 
@@ -97,16 +97,17 @@ public static partial class UiTest
     private static async Task All(App app, string folder)
     {
         var only = Environment.GetEnvironmentVariable("UITEST_ONLY");
-        // GitHub draws the light and the dark pictures at the same time, on two machines.
+        // GitHub draws the light, the dark and the high contrast pictures at the same time, on machines of their own.
         var look = Environment.GetEnvironmentVariable("UITEST_LOOK");
-        foreach (var dark in new[] { false, true }.Where(d => look is null or "" || look == (d ? "dark" : "light")))
+        foreach (var dark in new[] { false, true }.Where(d => look is null or "" || (look == "dark") == d))
         {
             Theme.Set(app, dark);
             foreach (var (width, height, small) in new[] { (1180.0, 760.0, false), (640.0, 520.0, true) })
                 foreach (var one in Cases().Where(c => only is null || c.Name.StartsWith(only)))
                 {
-                    at = $"{one.Name}-{(small ? "small" : "large")}-{(dark ? "dark" : "light")}";
+                    at = $"{one.Name}-{(small ? "small" : "large")}-{(Theme.HighContrast ? "contrast" : dark ? "dark" : "light")}";
                     var fakes = new FakeServices(one.Empty);
+                    fakes.Settings.Set(x => x with { SetUp = true });   // the setup has cases of its own
                     var window = new MainWindow(fakes.Services, new() { Width = width, Height = height, Left = -20_000, Top = -20_000 })
                     {
                         WindowStartupLocation = WindowStartupLocation.Manual, Left = -20_000, Top = -20_000, ShowInTaskbar = false, ShowActivated = false, Width = width, Height = height,

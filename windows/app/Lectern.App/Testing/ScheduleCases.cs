@@ -34,7 +34,6 @@ public static partial class UiTest
         }),
         new("schedule-empty", async s =>
         {
-            s.Fakes.Settings.Set(x => x with { SetUp = true });
             await Week(s);
             s.Check(s.Says("No timetable yet"), "the empty page");
         }, Empty: true),

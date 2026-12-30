@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        look: [light, dark]
+        look: [light, dark, contrast]
     env:
       UITEST_LOOK: ${{ matrix.look }}
     steps:
@@ -56,6 +56,15 @@ jobs:
         with:
           persist-credentials: false
       - run: dotnet build windows/app/Lectern.App -c Release
+      # As someone who needs it has it: Windows' own black contrast theme, set before Lectern starts.
+      - name: Turn on high contrast
+        if: matrix.look == 'contrast'
+        shell: pwsh
+        run: |
+          Start-Process "$env:SystemRoot\Resources\Ease of Access Themes\hcblack.theme"
+          Add-Type -AssemblyName System.Windows.Forms
+          foreach ($i in 1..30) { Start-Sleep 1; if ([System.Windows.Forms.SystemInformation]::HighContrast) { break } }
+          if (-not [System.Windows.Forms.SystemInformation]::HighContrast) { throw 'High contrast did not turn on.' }
       - name: Draw the window
         shell: pwsh
         run: |

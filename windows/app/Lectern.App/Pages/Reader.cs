@@ -80,7 +80,7 @@ public sealed class Reader : Grid, IReaderState
         notesTab = Tab("Notes", false);
         tabs.Children.Add(transcriptTab);
         tabs.Children.Add(notesTab);
-        tabs.Margin = new(8, 0, 12, 0);
+        tabs.Margin = new(0, 0, 12, 0);
         tools.Children.Add(tabs);
         tools.Children.Add(Ui.IconButton(Icons.Search, "Find in this lecture (Ctrl+F)", () => Find()));
         tools.Children.Add(Ui.IconButton(Icons.Copy, "Copy transcript", CopyAll));
@@ -135,7 +135,7 @@ public sealed class Reader : Grid, IReaderState
         list.ItemContainerStyle = (Style)Application.Current.FindResource("ReaderItem");
         list.SetValue(ReaderRowView.ReaderProperty, this);
         list.ItemTemplate = new DataTemplate { VisualTree = new(typeof(ReaderRowView)) };
-        list.Padding = new(12, 8, 12, 24);
+        list.Padding = new(12, 6, 12, 0);
         VirtualizingPanel.SetCacheLength(list, new(1));
         VirtualizingPanel.SetCacheLengthUnit(list, VirtualizationCacheLengthUnit.Page);
         list.Named("Transcript");
@@ -156,13 +156,13 @@ public sealed class Reader : Grid, IReaderState
         Children.Add(edge);
 
         contents.SetResourceReference(StyleProperty, "PlainList");
-        contents.Padding = new(8, 8, 8, 16);
+        contents.Padding = new(8, 8, 8, 0);
         contents.Named("Contents");
         contents.SelectionChanged += (_, _) => Jump();
         contents.PreviewMouseLeftButtonUp += (_, _) => { if (contents.SelectedItem is not null) Jump(); };
         side.BorderThickness = new(1, 0, 0, 0);
         side.SetResourceReference(Border.BorderBrushProperty, "DividerStrokeColorDefaultBrush");
-        side.Width = 250;
+        side.Width = 240;
         SetColumn(side, 1);
         SetRowSpan(side, 4);
         Children.Add(side);
@@ -243,7 +243,11 @@ public sealed class Reader : Grid, IReaderState
         timeline.Set(seconds, [.. t.Chapters.Select(c => c.Time)], [.. t.Chapters.Select(c => c.Label)], [.. text.Questions.Select(q => (q.Start, q.End))],
             [.. t.Marks.Select(m => (m.Time, Marks.Of(m.Label).Title, Marks.Of(m.Label).Brush))]);
         if (!again || player is null) Sound(lecture.AudioPath);
-        if (find is not null) FindTerms(ReaderText.Terms(find), at);
+        if (find is not null)
+        {
+            if (at is { } found) GoTo(found, play: false, scroll: false);
+            FindTerms(ReaderText.Terms(find), at);
+        }
         else if (at is { } time) GoTo(time, play: false);
         else if (again) { GoTo(place, play: was, scroll: false); if (top is not null) Scroll(text.RowAt(top.Time)); }
         else { timeline.Time = 0; clock.Text = Format.Time(0); if (text.Rows.Count > 0) list.ScrollIntoView(text.Rows[0]); }
@@ -600,7 +604,7 @@ public sealed class Reader : Grid, IReaderState
         Seek(to.Time);
     }
 
-    private bool Wide => ActualWidth >= 820;
+    private bool Wide => ActualWidth >= 740;
 
     private void ToggleContents()
     {

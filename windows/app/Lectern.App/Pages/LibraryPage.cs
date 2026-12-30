@@ -30,7 +30,7 @@ public sealed class LibraryPage : Grid
         reader = new(shell) { Visibility = Visibility.Collapsed };
         ColumnDefinitions.Add(new());
         ColumnDefinitions.Add(new());
-        list.Padding = new(12, 0, 12, 16);
+        list.Padding = new(12, 0, 12, 0);
         list.Named("Lectures");
         list.SelectionChanged += (_, _) => { if (!filling) Picked(); };
         // A click on the row that is picked already opens it again: the way back into the reader in a narrow window.

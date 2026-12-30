@@ -44,7 +44,13 @@ public sealed class WordText : FrameworkElement
                 continue;
             }
             var at = s.At;
-            foreach (var part in Markdown.Formula(s.Latex, reader.TextSize).OfType<Run>()) { Add(part, at); at += part.Text.Length; }
+            foreach (var part in Markdown.Formula(s.Latex, reader.TextSize).OfType<Run>()) 
+            {
+                // A short formula stays on one line.
+                if (s.Text.Length <= 24) part.Text = part.Text.Replace(' ', '\u00a0');
+                Add(part, at);
+                at += part.Text.Length;
+            }
             // The comma or full stop after it.
             if (at < s.At + s.Text.Length) Add(new(s.Text[(at - s.At)..]), at);
         }
@@ -88,7 +94,7 @@ public sealed class WordText : FrameworkElement
         void Draw()
         {
             if (line is not { } l) return;
-            draw.DrawRoundedRectangle(Theme.Get(brush), pen, new(l.Left - 2, l.Top + 1, l.Width + 4, Math.Max(1, l.Height - 2)), 3, 3);
+            draw.DrawRoundedRectangle(Theme.Get(brush), pen, new(l.Left - 1, l.Top + 1, l.Width + 2, Math.Max(1, l.Height - 2)), 3, 3);
         }
     }
 

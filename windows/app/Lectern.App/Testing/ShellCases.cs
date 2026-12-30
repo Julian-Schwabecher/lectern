@@ -10,7 +10,7 @@ public static partial class UiTest
     private static readonly UiCase[] ShellCases =
     [
         new("today", s => Task.CompletedTask),
-        new("today-empty", s => { s.Fakes.Settings.Set(x => x with { SetUp = true }); s.Window.Go(PageKey.Today); return Task.CompletedTask; }, Empty: true),
+        new("today-empty", s => { s.Window.Go(PageKey.Today); return Task.CompletedTask; }, Empty: true),
         new("today-recording", async s =>
         {
             Recording(s);

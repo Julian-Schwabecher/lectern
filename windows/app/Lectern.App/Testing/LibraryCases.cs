@@ -14,13 +14,32 @@ public static partial class UiTest
 {
     private static readonly UiCase[] LibraryCases =
     [
-        new("library", async s => { s.Window.ShowLectures(null); await Stage.Settle(); }),
-        new("library-empty", async s => { s.Fakes.Settings.Set(x => x with { SetUp = true }); s.Window.ShowLectures(null); await Stage.Settle(); }, Empty: true),
+        new("library", async s =>
+        {
+            s.Window.ShowLectures(null);
+            await Stage.Settle();
+            if (s.Small) return;
+            var reader = s.All<Reader>().Single();
+            await Opened(reader);
+            s.Check(reader.Text!.Rows.Count > 5, "the newest lecture is open beside the list");
+        }),
+        new("reader-wide", async s =>
+        {
+            // The size it opens with the first time.
+            if (s.Small) return;
+            (s.Window.Width, s.Window.Height) = (1360, 840);
+            await Squeeze(s);
+            s.Check(s.Says("Chapters") && s.Says("Your marks") && s.Says("Questions"), "the contents are beside it");
+            var contents = s.All<ListBox>().First(l => Stage.NameOf(l) == "Contents");
+            contents.SelectedItem = contents.Items.OfType<ListBoxItem>().First(i => i.IsEnabled && Stage.NameOf(i).StartsWith("Didn't follow"));
+            await Stage.Settle();
+            s.Check(s.All<ReaderRowView>().Any(v => v.IsVisible && v.DataContext is ReaderRow { Kind: RowKind.Mark, Time: 1300 }), "a mark there leads to its place");
+        }),
+        new("library-empty", async s => { s.Window.ShowLectures(null); await Stage.Settle(); }, Empty: true),
         new("reader", async s =>
         {
             var reader = await Squeeze(s);
             s.Check(s.Says("Student 1"), "the speakers are there");
-            if (!s.Small) s.Check(s.Says("Your marks"), "the contents are beside it");
             var row = reader.Text!.Rows.First(r => r.Text.Contains("standard example"));
             s.Check(row.Text.Contains("x2 · sin(1/x)") || row.Text.Contains("x² · sin(1/x)"), "maths is notation: " + row.Text);
         }),
@@ -69,10 +88,12 @@ public static partial class UiTest
         new("reader-long", async s =>
         {
             // Two hours: open at once, few controls, and the far end drawn right.
+            s.Window.ShowLectures("Philosophy");
+            await Stage.Settle();
             var clock = Stopwatch.StartNew();
             s.Window.OpenLecture(s.Fakes.Library.Lectures.First(l => l.Duration.TotalMinutes > 120));
             var reader = s.All<Reader>().Single();
-            for (var i = 0; i < 100 && reader.Text is null; i++) await Task.Delay(10);
+            for (var i = 0; i < 300 && !(reader.Text?.Transcript.Lecture.Duration.TotalMinutes > 120); i++) await Task.Delay(10);
             await Stage.Settle();
             var opened = clock.ElapsedMilliseconds;
             s.Check(reader.Text!.Rows.Count > 150, $"it is long: {reader.Text.Rows.Count} rows");
@@ -129,13 +150,18 @@ public static partial class UiTest
         }),
     ];
 
+    private static async Task Opened(Reader reader)
+    {
+        for (var i = 0; i < 200 && (reader.Text is null || reader.Text.Transcript.Lecture.Id != reader.Lecture?.Id); i++) await Task.Delay(10);
+        await Stage.Settle();
+    }
+
     private static async Task<Reader> Squeeze(Stage s)
     {
         s.Window.OpenLecture(s.Fakes.Library.Lectures.First(l => l.Title == "The squeeze theorem"));
         await Stage.Settle();
         var reader = s.All<Reader>().Single();
-        for (var i = 0; i < 100 && reader.Text?.Transcript.Lecture.Title != "The squeeze theorem"; i++) await Task.Delay(10);
-        await Stage.Settle();
+        await Opened(reader);
         return reader;
     }
 }

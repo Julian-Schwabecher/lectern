@@ -125,7 +125,7 @@ public static partial class UiTest
             s.Check(!s.All<SetupPage>().Any() && s.Fakes.Settings.Saves == saves, "Esc closes it, nothing saved");
             await s.Press("Set up again…");
             await ToStep(s, 2);
-            s.Check(s.Says(@"C:\Users\Sam\Documents\Lectern"), "with the folder there is");
+            s.Check(s.Says(s.Fakes.Settings.Current.MeetingsFolder), "with the folder there is");
         }),
 
         new("settings", async s =>
@@ -233,6 +233,7 @@ public static partial class UiTest
     {
         (s.Fakes.Engine.HasGpu, s.Fakes.Engine.ModelsReady) = (gpu, false);
         s.Fakes.Settings.Set(_ => new Settings { MeetingsFolder = folder });
+        s.Window.ShowSetup();   // as the window does when it starts
         await Stage.Settle();
         s.Check(s.All<SetupPage>().Any(), "the setup opens");
     }
