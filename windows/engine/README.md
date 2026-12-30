@@ -129,7 +129,7 @@ Measured on a Ryzen 9 5900X that was busy with other things, with 4 threads:
 |---|---|---|---|---|
 | Parakeet Ultra (what a PC starts with) | 3 min | 1.4 GB | 26.6% | 4.4% |
 | Parakeet v2 | 3 min | 1.4 GB | 32.8% | 3.7% |
-| Speaker labels | 9.5 min | 1.4 GB for 90 min | | |
+| Speaker labels | 1.5 min | 1.5 GB for 90 min | | |
 
 Cohere Transcribe Nano, the Mac's draft model, does not work in sherpa-onnx 2.0.4 and gives no word times there.
 
