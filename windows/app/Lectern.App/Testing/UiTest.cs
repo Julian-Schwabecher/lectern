@@ -11,6 +11,8 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Lectern.App.Fakes;
 using Lectern.App.Main;
+using Lectern.App.Pages;
+using Lectern.App.Parts;
 using Lectern.Core;
 
 namespace Lectern.App;
@@ -74,6 +76,7 @@ public static partial class UiTest
         MicrophoneAccess.Pretend = Microphone.Allowed;
         Open.Instead = _ => { };
         Notation.Pretend = Sample.Notation;
+        (Reader.NewPlayer, Reader.Exists) = (() => new FakePlayer(), _ => true);
         (Theme.NoMica, Theme.PretendMotion) = (true, true);
         var app = new App();
         app.InitializeComponent();
@@ -86,7 +89,7 @@ public static partial class UiTest
             app.Shutdown();
         };
         app.Run();
-        File.WriteAllLines(Path.Combine(folder, "problems.txt"), problems);
+        File.WriteAllLines(Path.Combine(folder, $"problems{Environment.GetEnvironmentVariable("UITEST_LOOK")}.txt"), problems);
         Console.Error.WriteLine(problems.Count == 0 ? "Every page is fine." : string.Join("\n", problems));
         return problems.Count == 0 ? 0 : 1;
     }
@@ -94,7 +97,9 @@ public static partial class UiTest
     private static async Task All(App app, string folder)
     {
         var only = Environment.GetEnvironmentVariable("UITEST_ONLY");
-        foreach (var dark in new[] { false, true })
+        // GitHub draws the light and the dark pictures at the same time, on two machines.
+        var look = Environment.GetEnvironmentVariable("UITEST_LOOK");
+        foreach (var dark in new[] { false, true }.Where(d => look is null or "" || look == (d ? "dark" : "light")))
         {
             Theme.Set(app, dark);
             foreach (var (width, height, small) in new[] { (1180.0, 760.0, false), (640.0, 520.0, true) })
