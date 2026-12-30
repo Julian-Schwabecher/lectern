@@ -1,5 +1,6 @@
 // The study notes as a page: the Markdown the engine writes (see notes.py), with what a person may add by hand. Text
 // stays text: HTML and links are shown as they were written, and nothing is ever loaded.
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -43,15 +44,36 @@ public static class Markdown
     public static IEnumerable<Inline> Formula(string latex, double size)
     {
         foreach (var (text, script) in Latex.Pieces(latex))
-        {
-            var run = new Run(text) { FontStyle = FontStyles.Italic };
-            if (script != Latex.Script.None)
+            foreach (var (part, arrow) in Arrows(text))
             {
-                run.FontSize = size * 0.72;
-                run.BaselineAlignment = script == Latex.Script.Up ? BaselineAlignment.Superscript : BaselineAlignment.Subscript;
+                var run = new Run(part) { FontStyle = FontStyles.Italic, FontFamily = arrow ? symbols : slanted };
+                if (script != Latex.Script.None)
+                {
+                    run.FontSize = size * 0.72;
+                    // WPF's own Superscript hangs far above the line.
+                    run.BaselineAlignment = script == Latex.Script.Up ? BaselineAlignment.TextTop : BaselineAlignment.Subscript;
+                }
+                yield return run;
             }
-            yield return run;
+    }
+
+    // The theme's font has no italic of its own, and a slanted upright one runs into the word after it.
+    private static readonly FontFamily slanted = new("Segoe UI, Segoe UI Symbol"), symbols = new("Segoe UI Symbol, Segoe UI");
+
+    /// <summary>The letters with the arrow of a vector over them, apart from the rest: only the symbol font can draw it.</summary>
+    private static IEnumerable<(string Text, bool Arrow)> Arrows(string text)
+    {
+        var from = 0;
+        var arrow = false;
+        for (var i = 0; i < text.Length;)
+        {
+            var length = StringInfo.GetNextTextElementLength(text.AsSpan(i));
+            var here = text.AsSpan(i, length).ContainsAnyInRange('\u20D0', '\u20FF');
+            if (here != arrow && i > from) { yield return (text[from..i], arrow); from = i; }
+            arrow = here;
+            i += length;
         }
+        if (from < text.Length) yield return (text[from..], arrow);
     }
 
     // The lines.
@@ -207,7 +229,7 @@ public static class Markdown
 
     private static Grid Item(Block b, string? brush)
     {
-        var line = new Grid { ColumnDefinitions = { new() { Width = GridLength.Auto, SharedSizeGroup = null }, new() }, Margin = new(b.Level * 22, 0, 0, 0) };
+        var line = new Grid { ColumnDefinitions = { new() { Width = GridLength.Auto }, new() }, Margin = new(b.Level * 22, 0, 0, 0) };
         var marker = Ui.Text(b.Marker, "Body", "TextFillColorSecondaryBrush");
         marker.MinWidth = 16;
         marker.LineHeight = 21;
@@ -280,7 +302,11 @@ public static class Markdown
         void Add(Inline run)
         {
             if (bold) run.FontWeight = FontWeights.SemiBold;
-            if (italic) run.FontStyle = FontStyles.Italic;
+            if (italic)
+            {
+                run.FontStyle = FontStyles.Italic;
+                if (run.ReadLocalValue(TextElement.FontFamilyProperty) == DependencyProperty.UnsetValue) run.FontFamily = slanted;
+            }
             block.Inlines.Add(run);
         }
         void Flush()

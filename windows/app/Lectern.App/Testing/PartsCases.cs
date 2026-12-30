@@ -312,6 +312,16 @@ public static partial class UiTest
                 var foundation = File.Exists(Path.Combine(Environment.SystemDirectory, "mfplat.dll"));
                 var outputs = waveOutGetNumDevs();
                 var why = $"Media Foundation {(foundation ? "is there" : "is missing")}, {outputs} sound outputs, {failed ?? "no answer in 10 s"}";
+                // Windows can read the file without playing it: then the way to it is right, and only the sound is missing.
+                string read;
+                try
+                {
+                    using var alone = global::Windows.Media.Core.MediaSource.CreateFromStorageFile(await global::Windows.Storage.StorageFile.GetFileFromPathAsync(wave));
+                    await alone.OpenAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+                    read = $"read alone it is {alone.Duration?.TotalSeconds:0.0} s long";
+                }
+                catch (Exception e) { read = $"read alone: {e.GetType().Name} 0x{e.HResult:X8}"; }
+                why += $"; {player.Detail}; {read}";
                 s.Check(!foundation || outputs == 0, "the player opens a WAV: " + why);
                 Console.Error.WriteLine("Skipped the player: this PC cannot play sound. " + why);
                 Note("This PC cannot play sound: " + why);

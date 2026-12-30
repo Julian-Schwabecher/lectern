@@ -48,6 +48,8 @@ public sealed class Player : IPlayer
 
     public double Duration { get; private set; }
     public bool Playing { get; private set; }
+    /// <summary>For the test: what Windows said when it failed.</summary>
+    internal string? Detail { get; private set; }
     /// <summary>For the test: a seek that Windows has not finished.</summary>
     internal bool Seeking => asked is not null;
 
@@ -118,6 +120,7 @@ public sealed class Player : IPlayer
             player.MediaFailed += (_, e) =>
             {
                 var error = e.Error;
+                Detail = $"{error} 0x{e.ExtendedErrorCode?.HResult:X8} {e.ErrorMessage}";
                 Here(() => Fail(mine, !File.Exists(file) ? Missing : error is MediaError.SourceNotSupported or MediaError.DecodingError ? Unplayable : "Windows couldn’t play this recording."));
             };
             player.PlaybackSession.NaturalDurationChanged += (_, _) => Here(Measure);
