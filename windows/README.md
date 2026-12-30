@@ -31,7 +31,7 @@ that folder too and nowhere else.
 - **The app**, published with its own .NET.
 - **The engine**: `transcribe_meetings.py`, `models.py`, `accurate_worker.py` and every module of ours they import. A new module comes
   along by itself.
-- **The runtime**: CPython 3.12 with sherpa-onnx and numpy in it, Microsoft's C++ runtime, and an LGPL build of ffmpeg.
+- **The runtime**: CPython 3.12 with sherpa-onnx, numpy and pypdf in it, Microsoft's C++ runtime, and an LGPL build of ffmpeg.
   The build stops if a program in it needs a DLL that a new Windows does not have. GitHub's machines have many of those and would not
   notice.
 - **The licences** of all of it.
@@ -58,7 +58,7 @@ replaced, which a second run mends.
 
 ### The accurate pass
 
-Its tools are torch for NVIDIA cards and what the model needs, about 3 GB, so they are not in the installer.
+Its tools are torch for NVIDIA cards and what the model needs, a download of 2 GB and 3.5 GB on the disk, so they are not in the installer.
 `runtime\python\python.exe engine\install_accurate.py` makes `%LOCALAPPDATA%\Lectern\venv` from `engine\accurate-cuda.txt`. It can be stopped at any
 time and goes on in the middle of a file. Its exit codes and progress lines are at the top of `setup/install_accurate.py`.
 
@@ -75,15 +75,16 @@ four of GitHub's Windows machines:
 | Installer | builds it (artifact `Lectern-Setup`), then `setup/test_install.py` twice |
 
 `test_install.py` first puts a stand-in in the place of `Lectern.exe` and checks the promises above: an update during a recording, a Lectern
-that won't close, a power cut, uninstalling. Then it installs the real app, puts a spoken clip into the Inbox, waits for the
-transcript, uninstalls, and looks for processes, tasks and lost files. The clip is made on the spot by Windows' own voice.
+that won't close, a power cut, uninstalling. Then it installs the real app, updates it while it records, puts a spoken clip into the Inbox,
+waits for the transcript, uninstalls, and looks for processes, tasks and lost files. The clip is made on the spot by Windows' own voice.
 
 A part that a branch doesn't have yet is skipped with a notice (`setup/parts.sh`).
 
 What no machine of GitHub's can show: a real microphone, sleep and a shut lid, an NVIDIA card, SmartScreen, and a PC without developer tools.
 
-**On Linux**, `windows/setup/wine.sh` makes the installer and runs the first half of `test_install.py` under Wine in Docker, in
-half a minute. It finds mistakes early, but has no real Task Scheduler and is not proof.
+**On Linux**, `windows/setup/wine.sh` makes the installer and runs `test_install.py` under Wine in Docker, with the stand-in and with the real
+app, engine and models. It takes a minute or two and finds mistakes early. It has no Task Scheduler and no sound card, and Lectern can't be closed
+there while it records, so it is not proof.
 
 ## Signing
 

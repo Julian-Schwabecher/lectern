@@ -83,14 +83,14 @@ def installed(exe: Path, log: Path) -> None:
     print("Install")
     check("Setup succeeds", setup(exe, log) == 0, log)
     for path in (APP / "Lectern.exe", APP / "engine/transcribe_meetings.py", APP / "engine/models.json", PYTHON,
-                 RUNTIME / "bin/ffmpeg.exe", RUNTIME / "version.txt", APP / "licences/ffmpeg.txt"):
+                 RUNTIME / "bin/ffmpeg.exe", RUNTIME / "version.txt", APP / "licences/ffmpeg.txt", APP / "licences/pypdf.txt"):
         check(f"{path.name} is there", path.is_file())
     check("nothing is left of the unpacking", not list(SUPPORT.glob("runtime.*")))
     link = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Lectern.lnk"
     check("the Start menu has it", link.is_file())
-    code = "import ssl, sqlite3, ctypes, venv, ensurepip, numpy, sherpa_onnx; print(sherpa_onnx.__version__, numpy.__version__)"
+    code = "import ssl, sqlite3, ctypes, venv, ensurepip, numpy, sherpa_onnx, pypdf; print(sherpa_onnx.__version__, numpy.__version__)"
     done = run(PYTHON, "-c", code, env=BARE)
-    check("Python starts, with sherpa-onnx and numpy", done.returncode == 0, done.stderr[-800:])
+    check("Python starts, with sherpa-onnx, numpy and pypdf", done.returncode == 0, done.stderr[-800:])
     sound = SUPPORT / "test tone é.m4a"
     done = run(RUNTIME / "bin/ffmpeg.exe", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=2", "-c:a", "aac", sound, env=BARE)
     check("ffmpeg writes AAC", done.returncode == 0, done.stderr[-800:])
@@ -183,7 +183,7 @@ def with_stub(exe: Path, stub: Path, work: Path) -> None:
     unharmed()
 
     print("Uninstall")
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, SIGN_IN, 0, winreg.KEY_SET_VALUE) as opened:
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, SIGN_IN, 0, winreg.KEY_SET_VALUE) as opened:
         winreg.SetValueEx(opened, "Lectern", 0, winreg.REG_SZ, str(APP / "Lectern.exe") + " --background")
         winreg.SetValueEx(opened, "Someone else", 0, winreg.REG_SZ, "other.exe")
     check("it succeeds", uninstall(work / "uninstall.log") == 0)
@@ -210,21 +210,10 @@ def words(text: str) -> list[str]:
     return re.findall(r"[a-z']+", text.lower())
 
 
-def with_app(exe: Path, clip: Path, says: str, work: Path) -> None:
-    """A recording that lands in the Inbox becomes a transcript, the way the scheduled task does it."""
-    print("The installed app")
-    report = work / "selftest.log"
-    code = run(APP / "Lectern.exe", "--selftest", report, env=BARE, timeout=300).returncode
-    told = report.read_text("utf-8", "replace") if report.exists() else ""
-    check("--selftest passes", code == 0, told[-3000:])
-    check("it found the ffmpeg that Setup brought", "ffmpeg is there" in told, told[-3000:])
-
+def updated_while_recording(exe: Path, clip: Path, work: Path) -> None:
     print("Update while the real Lectern records")
     lecture = work / "Lectures"
     os.environ["MEETINGS_DIR"] = str(lecture)  # also for the Lectern.exe --quit that Setup starts
-    unsaved = SUPPORT / "Recording/precious.txt"
-    unsaved.parent.mkdir(parents=True, exist_ok=True)
-    unsaved.write_text("precious")
     app = subprocess.Popen([str(APP / "Lectern.exe"), "--background", "--file-mic", str(clip.resolve())])
     time.sleep(6)
     run(APP / "Lectern.exe", "--record", timeout=30)
@@ -236,8 +225,24 @@ def with_app(exe: Path, clip: Path, says: str, work: Path) -> None:
     length = run(RUNTIME / "bin/ffprobe.exe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                  saved[0]).stdout.strip() if saved else ""
     check("the recording is in the Inbox and can be played", len(saved) == 1 and float(length or 0) > 3, (saved, length))
-    check("the folder with unsaved recordings is untouched", unsaved.is_file())
     os.environ.pop("MEETINGS_DIR")
+
+
+def with_app(exe: Path, clip: Path, says: str, work: Path) -> None:
+    """A recording that lands in the Inbox becomes a transcript, the way the scheduled task does it."""
+    print("The installed app")
+    report = work / "selftest.log"
+    code = run(APP / "Lectern.exe", "--selftest", report, env=BARE, timeout=300).returncode
+    told = report.read_text("utf-8", "replace") if report.exists() else ""
+    check("--selftest passes", code == 0, told[-3000:])
+    check("it found the ffmpeg that Setup brought", "ffmpeg is there" in told, told[-3000:])
+
+    unsaved = SUPPORT / "Recording/precious.txt"
+    unsaved.parent.mkdir(parents=True, exist_ok=True)
+    unsaved.write_text("precious")
+    if not WINE:  # Wine lacks a function of Windows that Lectern uses on its way out
+        updated_while_recording(exe, clip, work)
+    check("the folder with unsaved recordings is untouched", unsaved.is_file())
 
     print("From the Inbox to a transcript")
     meetings = work / "Meetings"

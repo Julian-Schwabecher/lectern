@@ -3,7 +3,7 @@
     runtime\\python\\python.exe engine\\install_accurate.py            install, or say that everything is there
     runtime\\python\\python.exe engine\\install_accurate.py --check    only look
 
-Lectern runs this when the accurate pass on this PC is chosen. It is about 3 GB, so it can be stopped at any time and
+Lectern runs this when the accurate pass on this PC is chosen. It is a download of about 2 GB, so it can be stopped at any time and
 goes on where it was: every package is downloaded by itself, and half a file is continued. The tools are put together
 in venv.new and renamed when they work, so venv is always whole or not there.
 
@@ -30,8 +30,8 @@ HERE = Path(__file__).resolve().parent
 PACKAGES = HERE / "accurate-cuda.txt"
 WINDOWS = os.name == "nt"
 NO_ANSWER, DISK_FULL, NO_CARD = 75, 28, 4
-# torch alone is 3 GB as a download and 5 GB unpacked, and both are there for a moment.
-NEEDED = 10_000_000_000
+# 2.1 GB as a download and 3.5 GB unpacked (December 2026), and both are there for a moment.
+NEEDED = 6_500_000_000
 QUIET = {"creationflags": 0x08000000} if WINDOWS else {}  # no console window
 
 
@@ -153,7 +153,7 @@ def install(base: Path) -> None:
         raise Problem("could not make a venv")
 
     # pip works out the list and names every file with its SHA-256; the files themselves are downloaded here, because
-    # pip starts a file of 3 GB over when it was stopped.
+    # pip starts a file of 2 GB over when it was stopped.
     report = wheels / "report.json"
     pip(new, "install", "--dry-run", "--ignore-installed", "--only-binary", ":all:", "--quiet", "--report", report,
         "-r", PACKAGES, step="work out the packages")
