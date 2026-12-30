@@ -267,6 +267,7 @@ internal sealed class ScheduleEditor : ContentControl
     private async Task Save()
     {
         if (Draft.From > Draft.Until) { shell.Say("The last day of classes is before the first.", Tone.Bad); return; }
+        if (shell.FolderWaits()) return;
         var times = Draft.Result(shell.S.Schedule.Times);
         if (times.Count == 0 && shell.S.Schedule.Times.Count > 0
             && !await shell.Ask("Remove every class time?", "Recordings are no longer named after your classes, and Lectern stops asking to record.", "Remove", true)) return;

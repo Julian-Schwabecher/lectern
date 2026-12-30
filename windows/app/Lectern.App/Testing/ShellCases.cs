@@ -40,8 +40,17 @@ public static partial class UiTest
             await Stage.Settle();
             await s.Press("Restart Lectern");
             s.Check(asked, "it restarts");
+            s.Check(s.Window.FolderWaits(), "nothing is added to the old folder");
         }),
         new("dialog", s => { _ = s.Window.AskText("Rename lecture", "Title", "The squeeze theorem", "Rename"); return Task.CompletedTask; }),
+        new("dialog-danger", async s =>
+        {
+            var answer = s.Window.Ask("Discard your changes?", "The class times you changed are not saved.", "Discard", danger: true);
+            await Stage.Settle();
+            var buttons = s.All<Button>().Where(b => b.IsVisible).ToList();
+            s.Check(buttons.Single(b => Stage.NameOf(b) == "Cancel").IsDefault && !buttons.Single(b => Stage.NameOf(b) == "Discard").IsDefault, "Enter keeps the changes");
+            s.Check(!answer.IsCompleted, "it waits for an answer");
+        }),
         new("message", s => { s.Window.Say("Saved. The draft is ready in a few minutes.", Tone.Good, "Activity", () => { }); return Task.CompletedTask; }),
         new("flyout", s => { Flyout(s); return Task.CompletedTask; }),
         new("flyout-recording", s => { Recording(s); Flyout(s); return Task.CompletedTask; }),

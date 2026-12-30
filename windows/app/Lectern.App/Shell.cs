@@ -25,6 +25,9 @@ public sealed class Shell : IDisposable
     /// A closed window is only hidden, so it comes back as it was.</summary>
     public void Show() => _window.Bring();
 
+    /// <summary>Whether something typed in the window is not saved. On the UI thread.</summary>
+    public bool Unsaved => _window.Unsaved;
+
     public void Dispose()
     {
         _tray.Dispose();

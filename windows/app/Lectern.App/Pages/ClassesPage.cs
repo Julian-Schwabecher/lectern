@@ -197,6 +197,7 @@ public sealed class ClassesPage : ContentControl, IKeepsChanges
 
     private async Task Add()
     {
+        if (shell.FolderWaits()) return;
         if (await shell.AskText("Add class", "Class name, such as Calculus or MATH101", "", "Add", shell.Words.Problem) is not { } name) return;
         try
         {

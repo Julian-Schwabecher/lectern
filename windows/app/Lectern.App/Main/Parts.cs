@@ -295,7 +295,8 @@ public sealed class RecordControl : ContentControl
     }
 }
 
-/// <summary>A question over the window, one at a time. Enter is the first button, Esc is Cancel, Tab stays inside.</summary>
+/// <summary>A question over the window, one at a time. Enter is the first button, or Cancel where that one loses
+/// something. Esc is Cancel, Tab stays inside.</summary>
 public sealed class DialogHost : Grid
 {
     private TaskCompletionSource<bool>? open;
@@ -336,12 +337,14 @@ public sealed class DialogHost : Grid
             if (check?.Invoke() is { } problem) { wrong.Text = problem; wrong.Visibility = Visibility.Visible; return; }
             End(true);
         }, danger ? "RecordButton" : "AccentButtonStyle");
-        ok.IsDefault = true;
+        // Enter must not be what loses something: there it is Cancel.
+        ok.IsDefault = !danger;
         var buttons = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, HorizontalAlignment = HorizontalAlignment.Stretch };
         ok.HorizontalAlignment = HorizontalAlignment.Stretch;
         ok.Height = 32;
         buttons.Children.Add(ok.With(new(0, 0, 4, 0)));
         var not = Ui.Button(no, () => End(false));
+        not.IsDefault = danger;
         not.HorizontalAlignment = HorizontalAlignment.Stretch;
         buttons.Children.Add(not.With(new(4, 0, 0, 0)));
 
@@ -367,7 +370,7 @@ public sealed class DialogHost : Grid
         if (form is { MaxWidth: < double.PositiveInfinity and > 560 }) box.MaxWidth = form.MaxWidth + 50;
         Children.Add(box);
         Visibility = Visibility.Visible;
-        Dispatcher.BeginInvoke(() => { if (open == done && !IsKeyboardFocusWithin && !form.MoveFocus(new(FocusNavigationDirection.First))) ok.Focus(); }, DispatcherPriority.Input);
+        Dispatcher.BeginInvoke(() => { if (open == done && !IsKeyboardFocusWithin && !form.MoveFocus(new(FocusNavigationDirection.First))) (danger ? not : ok).Focus(); }, DispatcherPriority.Input);
         return done.Task;
     }
 }

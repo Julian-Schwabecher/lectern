@@ -21,6 +21,9 @@ public interface IShell
     void OpenLecture(Lecture lecture, double? at = null);
     /// <summary>The word list of this class.</summary>
     void ShowClass(string cls);
+    /// <summary>True, and it says so, while another Meetings folder waits for a restart: until then nothing may be added
+    /// to the old one, where nobody looks for it.</summary>
+    bool FolderWaits();
     /// <summary>The first-run setup again.</summary>
     void ShowSetup();
 

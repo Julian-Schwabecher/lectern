@@ -65,6 +65,7 @@ public static partial class UiTest
 
     public static int Run(string folder)
     {
+        Restart.Instead = () => { };   // a case that picks another folder must not end the tests
         Directory.CreateDirectory(folder);
         foreach (var source in new[] { PresentationTraceSources.DataBindingSource, PresentationTraceSources.ResourceDictionarySource, PresentationTraceSources.MarkupSource })
         {

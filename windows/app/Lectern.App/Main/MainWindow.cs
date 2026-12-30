@@ -122,16 +122,32 @@ public sealed class MainWindow : Window, IShell
         var chosen = PathsOf.Resolve(S.Settings.Current.MeetingsFolder).Meetings;
         var other = S.Settings.Current.MeetingsFolder != "" && !string.Equals(Path.TrimEndingDirectorySeparator(chosen), Path.TrimEndingDirectorySeparator(S.Paths.Meetings), StringComparison.OrdinalIgnoreCase);
         if (!other) { folder.Visibility = Visibility.Collapsed; return; }
-        var free = S.Recorder.Status.State is RecorderState.Idle or RecorderState.Failed && !S.Recorder.Unsaved.Any(u => u.Saving);
+        var free = MayRestart;
         folder.Title = "Lectern has to restart to use the new folder";
         folder.Text = "New recordings already go there. Your lectures and timetable are read from it after a restart." + (free ? "" : " That can wait until the recording is saved.");
-        folder.Content = free ? Ui.Button("Restart Lectern", () =>
-        {
-            // One can have started since this was drawn, with the shortcut for example.
-            if (S.Recorder.Status.State is RecorderState.Idle or RecorderState.Failed && !S.Recorder.Unsaved.Any(u => u.Saving)) Restart.Now(); else FolderBar();
-        }) : null;
+        folder.Content = free ? Ui.Button("Restart Lectern", () => _ = RestartNow()) : null;
         folder.Visibility = Visibility.Visible;
     }
+
+    private bool MayRestart => S.Recorder.Status.State is RecorderState.Idle or RecorderState.Failed && !S.Recorder.Unsaved.Any(u => u.Saving);
+
+    private async Task RestartNow()
+    {
+        // A recording can have started since the button was drawn, or during the question, with the shortcut for example.
+        if (MayRestart && await MayQuit() && MayRestart) Restart.Now(); else FolderBar();
+    }
+
+    public bool FolderWaits()
+    {
+        FolderBar();
+        if (folder.Visibility != Visibility.Visible) return false;
+        if (MayRestart) Say("Lectern has to restart first, to use the new folder.", Tone.Warning, "Restart Lectern", () => _ = RestartNow());
+        else Say("Lectern has to restart first, to use the new folder. That can wait until the recording is saved.", Tone.Warning);
+        return true;
+    }
+
+    /// <summary>Whether something typed on a page is not saved. For who asks from outside, such as an update.</summary>
+    public bool Unsaved => pages.Values.Any(p => p is IKeepsChanges { Unsaved: true });
 
     // MARK: pages
 
@@ -229,7 +245,17 @@ public sealed class MainWindow : Window, IShell
     {
         if (setup is not null) return;
         setup = new SetupPage(this, first: !S.Settings.Current.SetUp);
-        setup.Done += () => { root.Children.Remove(setup); setup = null; Fit(); Focus(); };
+        var before = S.Settings.Current.MeetingsFolder;
+        setup.Done += () =>
+        {
+            root.Children.Remove(setup);
+            setup = null;
+            Fit();
+            Focus();
+            FolderBar();
+            // Whoever just picked a folder expects it to be in use.
+            if (S.Settings.Current.MeetingsFolder != before && folder.Visibility == Visibility.Visible) _ = RestartNow();
+        };
         Grid.SetColumnSpan(setup, 2);
         root.Children.Insert(root.Children.IndexOf(messages), setup);
     }
@@ -364,6 +390,7 @@ public sealed class MainWindow : Window, IShell
 
     public async Task Import(IReadOnlyList<string> files, string? cls = null)
     {
+        if (FolderWaits()) return;
         string Kind(string file) => Path.GetExtension(file).ToLowerInvariant();
         var plans = files.Where(f => Kind(f) == ".ics").ToList();
         var recordings = files.Where(f => Kind(f) != ".ics" && !pictures.Contains(Kind(f))).ToList();

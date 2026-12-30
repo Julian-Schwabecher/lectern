@@ -202,7 +202,7 @@ public sealed class ClassesEditor : DockPanel
 
     public async Task Save()
     {
-        if (saving || saved is null || words?.Commit() == false || !Dirty) return;
+        if (saving || saved is null || words?.Commit() == false || !Dirty || shell.FolderWaits()) return;
         saving = true;
         State();
         try
