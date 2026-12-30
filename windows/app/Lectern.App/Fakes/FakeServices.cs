@@ -121,9 +121,13 @@ public sealed class FakeSchedule(FakeLibrary library) : ISchedule
     public IReadOnlyList<ClassTime> Times { get; private set; } = Sample.Times;
     public event Action? Changed;
     public void Clear() { Times = []; Changed?.Invoke(); }
+    /// <summary>A test sets this to keep a reading going.</summary>
+    public TaskCompletionSource? Gate { get; set; }
     public async Task<IReadOnlyList<ClassTime>> ReadAsync(string file)
     {
         await Task.Delay(Clock.Fixed is null ? 800 : 1);
+        if (Gate is { } gate) await gate.Task;
+        if (Path.GetFileName(file).StartsWith("empty")) return [];
         if (file.EndsWith(".txt")) throw new InvalidDataException("No class times were found in this file.");
         return Sample.Times;
     }
