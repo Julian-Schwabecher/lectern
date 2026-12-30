@@ -49,7 +49,7 @@ jobs:
           brew install --quiet ffmpeg poppler
 
       # The app is kept under a name made from everything it is built from (app/ci-build.sh), so only the very same app is taken.
-      # A branch finds what it kept itself and what main kept, and nothing a branch keeps is ever found by main.
+      # A pull request (a fork's too) or a branch finds what it kept itself and what main kept. Main finds only its own.
       - name: Name the app
         id: app
         run: |
