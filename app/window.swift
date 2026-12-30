@@ -3421,7 +3421,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     func dump(toText text: URL, image: URL) {
         fillAllPages()
         waitForModelInventory()
-        var lines = ["sidebar: " + demoSidebar().map { row in row.title + (row.count > 0 ? " \(row.count)" : "") }.joined(separator: ", "),
+        var lines: [String] = ["sidebar: " + demoSidebar().map { row -> String in row.title + (row.count > 0 ? " \(row.count)" : "") }.joined(separator: ", "),
                      "console menus: " + today.console.choices,
                      "toolbar menu: " + toolbarMenu(recording: false).joined(separator: ", "),
                      "toolbar menu while recording: " + toolbarMenu(recording: true).joined(separator: ", "),
