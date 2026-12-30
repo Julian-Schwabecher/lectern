@@ -136,8 +136,9 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `quit-soon 500` | Quits after so many ms, also in the middle of a later step such as `stop`. |
 | `level moving`, `level still` | Whether the sound level on Today is drawing new bars. The note says how many there are, and how many are loud. |
 | `account start` | Starts the controller of the account as a launch does, with the stand-in server. It needs an `account-server.json` in the support folder. |
-| `account set email=a@example.com \| key=1 \| account=1` | What the stand-in has: who is signed in, this Mac's key, whose key the account has, `lectures`, `waiting`, `unreadable`, `note`, how many seconds a pass `takes`, `person=no` for a refused Touch ID, and `fail pass=offline` for the next answer of a call. |
-| `account asked hello, pass` | What was asked of the stand-in since the last of these steps, all of it. `account asked-any` forgets it. |
+| `account set email=a@example.com \| key=1 \| account=1` | What the stand-in has: who is signed in, this Mac's key, whose key the account has, `lectures`, `waiting`, `unreadable`, `missing`, `note`, `agreed=yes` when uploading was agreed to, `in-use=yes` for a lecture that can't be deleted now, how many seconds a pass `takes`, `person=no` for a refused Touch ID, and `fail pass=offline` for the next answer of a call. |
+| `account asked hello, pass` | What was asked of the stand-in since the last of these steps, all of it. `account asked-all` takes any order, and `account asked-any` forgets it. |
+| `account real`, `account code <file>` | The real client, key and engine with made-up lectures, for `fakes/account_server.py`. The second waits for a file with the code that the server sent, and enters it. |
 | `account status trouble \| says=… \| email=…` | Shows a status with nothing behind it (`UItestAccount.show`). |
 | `account times 300 10 60 1` | Seconds between two looks, after a change, before a new code, and between two checks for a recording. |
 | `account look`, `account recording on`, `account quit`, `account forget`, `account panes 7`, `account reset-warning text` | Looks as the timer does, a recording begins or ends, Lectern quits, everything starts over, how many panes Settings shows, and what Factory reset says. |

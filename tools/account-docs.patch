@@ -98,7 +98,7 @@ index 10b3d48..e4bca27 100644
 +**Delete everywhere.** While you are signed in, right-click a lecture under **Lectures** and choose
 +**Delete everywhere…**. It goes to the Trash on this Mac and on your other Macs. A lecture that was
 +changed on another Mac in the meantime stays there, because an edit wins over a deletion. Deleting a
-+file in Finder is never taken as deleting everywhere.
++file in Finder is never taken as deleting everywhere: the page then offers **Bring back**.
 +
 +**Recovery key.** **Show recovery key** asks for Touch ID or the Mac's password. If you lost the
 +key, **I lost my key…** helps: if another Mac is signed in, show the key there. If none is, a reset
@@ -179,7 +179,7 @@ index 0000000..ef924e9
 +
 +## Delete a lecture everywhere
 +
-+While you are signed in, right-click a lecture under **Lectures** and choose **Delete everywhere…**. It goes to the Trash on this Mac and on your other Macs. A lecture that was changed on another Mac in the meantime stays there, because an edit wins over a deletion. Deleting a file in Finder is never taken as deleting everywhere.
++While you are signed in, right-click a lecture under **Lectures** and choose **Delete everywhere…**. It goes to the Trash on this Mac and on your other Macs. A lecture that was changed on another Mac in the meantime stays there, because an edit wins over a deletion. Deleting a file in Finder is never taken as deleting everywhere. The page then offers **Bring back**.
 +
 +## Recovery key
 +

@@ -2550,6 +2550,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Feedback.selftest(URL(fileURLWithPath: args[i + 1]))
             exit(0)
         }
+        // The optional account's own checks (account_client.swift, account_sync_tests.swift, account_shelf.swift).
+        for (flag, check) in [("--selftest-account-client", accountClientSelftest), ("--selftest-account-sync", accountSyncSelftest),
+                              ("--selftest-account-shelf", accountShelfSelftest)] {
+            if let i = args.firstIndex(of: flag), i + 1 < args.count { exit(check(URL(fileURLWithPath: args[i + 1]))) }
+        }
         // `--selftest-math <out>`: spoken maths → LaTeX, and the notation Lectures would show.
         if let i = args.firstIndex(of: "--selftest-math"), i + 1 < args.count {
             selftestMath(URL(fileURLWithPath: args[i + 1]))

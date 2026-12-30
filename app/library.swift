@@ -1045,10 +1045,13 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     @objc private func deleteEverywhere(_ sender: NSMenuItem) {
         guard let json = sender.representedObject as? URL, let x = lectures.first(where: { $0.json == json }), confirmDeleteEverywhere(x.title) else { return }
         Task {
-            do { try await AccountController.shared.deleteEverywhere(json) } catch {
+            var problem = ""
+            do { if try await !AccountController.shared.deleteEverywhere(json) { problem = "Lectern is working on it just now. Try again in a few minutes." } }
+            catch { problem = AccountText.problem(error) }
+            if !problem.isEmpty {
                 let alert = NSAlert()
                 alert.messageText = "The lecture was not deleted"
-                alert.informativeText = AccountText.problem(error)
+                alert.informativeText = problem
                 alert.runModal()
             }
             onDeleted()
