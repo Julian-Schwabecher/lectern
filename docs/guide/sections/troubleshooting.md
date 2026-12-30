@@ -24,6 +24,7 @@ Record-reminder lines start with `record-reminder:`. Watchdog findings are `watc
 - the fast pass hasn't finished a run for an hour (`STALE_MINUTES`) while the Mac has been awake;
 - the fast pass or the accurate pass is running but has got nowhere for 6 hours, counted while the Mac is awake. Until that run ends, no new recording gets a draft, or no draft gets its accurate version. Restarting the Mac ends it;
 - the transcriber says what stops it: macOS doesn't let it open the recordings folder, its speech model is not on this Mac yet, the cloud client can't be reached or refuses its key, or the disk is full;
+- the recordings folder has been opening for more than half a minute. macOS may be asking whether python3 may open it: see [Permissions](#permissions);
 - a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`). With **Draft: Overnight** it has a day longer, because it waits for the night;
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave the Mac open and plugged in overnight, or run the accurate pass by hand with `./transcribe_meetings.py --nightly --force [--limit N]`. When a cloud client does that pass, the message names it. If the overnight model is not on this Mac yet, the message says that instead.
 
@@ -53,7 +54,13 @@ It tries again by itself, and the drafts wait for it. One lecture that fails thr
 
 ## Permissions
 
-The app and its transcriber are two programs, and macOS can ask about the recordings folder for each: once for Lectern, once for python3. Click **Allow** for both. If **Today** says `macOS does not let the transcriber open …`, or the log shows `Operation not permitted` on that folder, open System Settings → Privacy & Security → Full Disk Access, click **+**, press Command-Shift-G, paste `~/Library/Application Support/Lectern/runtime/python/bin/python3`, press Return, and click **Open**.
+The app and its transcriber are two programs, and macOS can ask about the recordings folder for each: once for Lectern, once for python3 (it may be shown as python3.12). Click **Allow** for both.
+
+While the question about python3 is open, nothing is transcribed. After half a minute **Today** says `macOS may be asking whether python3 … may open` your folder. Look for the question, also behind other windows. After **Allow** the same run goes on, with every recording that waits. If there is no question, the folder is only slow to open, for example on a disk that was asleep or while iCloud fetches it.
+
+If **Today** says `macOS does not let the transcriber open …`, or the log shows `Operation not permitted` on that folder, open System Settings → Privacy & Security → Files & Folders and turn on the folder for python3 (it may be shown as python3.12). If it is not listed there, or that does not help, go to Full Disk Access next to it, click **+**, press Command-Shift-G, paste `~/Library/Application Support/Lectern/runtime/python/bin/python3`, press Return, and click **Open**. You don't have to restart anything. The transcriber tries again when you go back to Lectern, and every 10 minutes.
+
+If **Today** says `meeting-transcriber is not loaded`, quit Lectern and open it again: it loads its background jobs when it opens. If that does not help, they are turned off in System Settings → General → Login Items & Extensions. Turn them on there (one may be shown as python3.12), then open Lectern again.
 
 If the log shows `cannot read …` or `cannot make …` with the name of a folder, Lectern could not open or make your recordings folder. The rest of the line says why: macOS keeps the folder closed, or the disk it is on is not connected. Until that is put right, new recordings wait, the accurate pass is skipped, and no lecture is taken off your list. While a disk is not connected, Lectern can't show the lectures on it. They are back once you connect it.
 

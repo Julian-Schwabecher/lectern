@@ -505,6 +505,10 @@ func setMeetingsDirectory(_ url: URL) {
     }
 }
 
+/// How macOS may name the transcriber when it asks, and in System Settings. Every text of the app takes it from here;
+/// watchdog.sh and transcribe_meetings.py have their own.
+let transcriberProgram = "python3 (it may be shown as python3.12)"
+
 /// Makes the library's folders in `dir` and writes one file there. macOS asks about Documents, iCloud Drive and
 /// other disks at this point, so it waits for that answer: call it off the main thread. Returns the folders that
 /// were new, or what went wrong.
@@ -1489,7 +1493,7 @@ extension OnboardingWindow {
             return
         }
         if kind == .first {
-            note("If macOS asks to let Lectern or python3 use this folder, click Allow. python3 writes the transcripts.")
+            note("If macOS asks to let Lectern or \(transcriberProgram) use this folder, click Allow. python3 writes the transcripts.")
         }
         if let old = folderWithRecordings(), !sameFolder(old, resolvedMeetingsDirectory(normalizedSetup(setup))) {
             note("What is transcribed already stays where it is. New recordings, and any still waiting, go in the new folder.")
