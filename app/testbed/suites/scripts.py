@@ -1391,6 +1391,8 @@ case "$1 $2" in
     [[ -f "$APPLE/offline" ]] && {{ print -u2 "Error: no connection"; exit 69; }}
     id={APP_ID}; [[ "$3" == *.dmg ]] && id={DMG_ID}
     print "Submission ID received\\n  id: $id"
+    [[ ! -f "$APPLE/breaks-off" ]] || {{ print -u2 "Error: The network connection was lost."; exit 1; }}
+    print "Successfully uploaded file\\n  id: $id\\n  path: $3"
     [[ "$(says $id)" != "In Progress" ]] || {{ print -u2 "Timeout reached"; exit 1; }} ;;
   "notarytool wait") [[ "$(says $3)" != "In Progress" ]] ;;
   "notarytool info") print -r -- "<plist version=\\"1.0\\"><dict><key>id</key><string>$3</string><key>status</key><string>$(says $3)</string></dict></plist>" ;;
@@ -1421,7 +1423,8 @@ print '  1) {"A" * 40} "{IDENTITY}"'
 print '  2) {"B" * 40} "Apple Development: Test (OTHER)"'
 print '     2 valid identities found'""")
     stub(box, "xcrun", XCRUN)
-    stub(box, "codesign", 'print signed >> "${@[-1]}"')
+    # The hash of an app is that of its program: a ticket does not change it, another build does.
+    stub(box, "codesign", 'if [[ "$1" == -d ]]; then print -u2 "CDHash=$(shasum "${@[-1]}/Contents/MacOS/Lectern" | cut -c1-40)"; else print signed >> "${@[-1]}"; fi')
     stub(box, "spctl", 'print -u2 "${@[-1]}: accepted\nsource=${GATEKEEPER:-Notarized Developer ID}"')
     stub(box, "osascript", "exit 1")
     stub(box, "hdiutil", """case $1 in
@@ -1440,7 +1443,7 @@ def steps(box: Box) -> list[str]:
     made = []
     for call in stub_calls(box):
         for start, name in names.items():
-            if call.startswith(start + " "):
+            if call.startswith(start + " ") and not call.startswith("codesign -d "):
                 file = re.search(r"([\w.-]+\.(?:app|zip|dmg))(?= |$)(?!.*\.(?:app|zip|dmg)(?: |$))", call)
                 made.append(f"{name} {file[1]}" if file else name)
     return made
@@ -1557,10 +1560,48 @@ for name, spec in {
     "refused-app": ({"apple": {APP_ID: "Invalid"}}, "Apple refused Lectern.app (Invalid)", APP_STEPS[0]),
     "refused-disk-image": ({"apple": {DMG_ID: "Rejected"}}, "Apple refused Lectern-0.0.100.dmg (Rejected)", DMG_STEPS[0]),
     "failed-upload": ({"apple": {"offline": ""}}, "The upload of Lectern.app failed", APP_STEPS[0]),
+    "upload-that-breaks-off": ({"apple": {"breaks-off": "", APP_ID: "In Progress"}}, "The upload of Lectern.app broke off", APP_STEPS[0]),
     "wrong-signature": ({"stubs": ["check-signature.sh"]}, "not signed as it should be", "check-signature Lectern.app"),
     "gatekeeper": ({"env": {"GATEKEEPER": "Developer ID"}}, "Gatekeeper does not take Lectern.app as notarized", LAST_STEPS[0]),
 }.items():
     case("package", f"notarized-release-{name}", args=spec)(release_fails_halfway)
+
+
+@case("package", "notarized-release-continue-after-a-broken-upload")
+def continue_after_broken_upload(box: Box):
+    "When the upload of the disk image breaks off, going on uploads it again instead of waiting for what Apple never got."
+    command = notarized(box)
+    box.write(f"apple/{DMG_ID}", "In Progress")
+    # Only the second upload breaks off: the app is stapled by then.
+    stub(box, "xcrun", '[[ "$1 $2 $3" == "notarytool submit "*.dmg ]] && : > "$APPLE/breaks-off"\n' + XCRUN)
+    done = box.run([*command, "0.0.100", "99"], ok=False)
+    expect("The upload of Lectern-0.0.100.dmg broke off" in done.stderr and "app/release.sh --continue 0.0.100 99" in done.stderr, done.stderr)
+    expect("Do not upload it again" not in done.stderr, done.stderr)
+    feed_untouched(box)
+    for name in (DMG_ID, "breaks-off"):
+        (box.root / "apple" / name).unlink()
+    stub(box, "xcrun", XCRUN)
+    (box.calls_dir / "stubs.log").unlink()
+    box.run([*command, "--continue", "0.0.100", "99"])
+    same(steps(box), ["check-signature Lectern.app", *MAKE_DMG, *DMG_STEPS, *LAST_STEPS], "steps when it goes on")
+    finished(box)
+
+
+@case("package", "notarized-release-continue-with-another-build")
+def continue_with_another_build(box: Box):
+    "A disk image that Apple has is not finished when the app was built again since: the zip and the disk image hold the same app."
+    command = notarized(box)
+    box.write(f"apple/{DMG_ID}", "In Progress")
+    same(box.run([*command, "0.0.100", "99"], ok=False).returncode, 75, "exit status")
+    (box.root / f"apple/{DMG_ID}").unlink()
+    app = box.root / "repo/app/build/Lectern.app"   # built and notarized by hand, as app/NOTARIZING.md says, with the same version
+    box.run(["/bin/zsh", box.root / "repo/app/build.sh"])
+    (app / "Contents/MacOS/Lectern").write_text("serve failed for another build")
+    box.run(["/bin/zsh", box.root / "repo/app/notarize.sh", app])
+    (box.calls_dir / "stubs.log").unlink()
+    expect("made from another build" in box.run([*command, "--continue", "0.0.100", "99"]).stdout, "it does not say that it makes the disk image again")
+    same(steps(box), ["check-signature Lectern.app", *MAKE_DMG, *DMG_STEPS, *LAST_STEPS], "steps when it goes on")
+    finished(box)
 
 
 @case("package", "notarized-release-continue-needs-its-app")
