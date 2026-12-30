@@ -1,4 +1,4 @@
-# The app opens this form with version, macos, mac and what in the address, so keep this file's name and those four ids.
+# The app opens this form with version, macos and mac in the address, so keep this file's name and those three ids.
 name: "Something isn't working"
 description: "Lectern does something wrong, stops, or you are stuck."
 labels: ["bug"]
@@ -24,7 +24,7 @@ body:
     attributes:
       label: "Lectern version"
       description: "Open Lectern. In the menu at the top of the screen, choose Lectern → About Lectern. If it doesn't open, click Lectern in your Applications folder and choose File → Get Info."
-      placeholder: "0.0.20"
+      placeholder: "0.0.21"
     validations:
       required: true
   - type: input
@@ -48,7 +48,7 @@ body:
 
         **Log** at the bottom of **Activity** opens the log. So does **File → Open Log**. Copy only the few lines from the time it went wrong, never the whole log. Then, before you post them:
 
-        - Write CLASS, LECTURE, NAME or COMPUTER over the names of classes, lectures, recordings, people, and other computers or servers.
+        - Write CLASS, LECTURE, NAME or COMPUTER over the names of classes, lectures, recordings, people, and other computers or servers. Folders can have such names too.
         - Write NAME over your user name. It stands behind `/Users/`.
         - Delete anything that looks like a key, a password or an email address.
         - Leave out lines with `haiku`. They can say what a lecture was about.

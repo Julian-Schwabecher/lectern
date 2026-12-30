@@ -78,6 +78,6 @@ body:
     attributes:
       label: "Lectern version"
       description: "With Lectern open, choose Lectern → About Lectern in the menu at the top of the screen."
-      placeholder: "0.0.20"
+      placeholder: "0.0.21"
     validations:
       required: true
