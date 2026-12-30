@@ -1225,18 +1225,140 @@ def forget_cloud_kept() -> None:
     _cloud_kept = None
 
 
-def transcribe_cloud(wav: Path, vocab: Path | None = None) -> list[Word]:
+def in_order(words: list[Word], end: float) -> list[Word]:
+    """The same words one after the other, none before the start or after the `end` of the recording."""
+    words = sorted((Word(w.text, min(max(w.start, 0.0), end), min(max(w.end, 0.0), end)) for w in words), key=lambda w: w.start)
+    for w, after in zip(words, [*words[1:], Word("", end, end)]):
+        w.end = max(w.start, min(w.end, after.start))
+    return words
+
+
+def pieces(words: list[Word], duration: float, most: float) -> list[tuple[float, float]]:
+    """Where to cut a recording of which a client gives the text alone: each piece at most `most` seconds, up to the
+    longest pause in the second half of that. The end of a sentence counts like half a second more."""
+    out, start = [], 0.0
+    gaps = [(0.0, words[0].start if words else duration, True)]
+    gaps += [(w.end, after.start, _sentence_end(w.text)) for w, after in zip(words, [*words[1:], Word("", duration, duration)])]
+    while duration - start > most:
+        last = min(start + most, duration - most / 60)  # what is left is not too short to be heard
+        best, cut = -1.0, last
+        for a, b, ended in gaps:
+            a, b = max(a, start + most / 2), min(b, last)
+            if b >= a and b - a + ended / 2 > best:
+                best, cut = b - a + ended / 2, (a + b) / 2
+        out.append((start, cut))
+        start = cut
+    return [*out, (start, duration)]
+
+
+def lay_on(words: list[Word], text: str, start: float, end: float) -> list[Word]:
+    """The text a client gave for the piece from `start` to `end`, at the times of the words this Mac heard there."""
+    said = text.split()
+    if not said:
+        return []
+    if not words:
+        step = (end - start) / len(said)
+        return [Word(t, start + i * step, min(end, start + (i + 1) * step), True) for i, t in enumerate(said)]
+    return realign([Word(w.text, min(max(w.start, start), end), min(max(w.end, start), end)) for w in words], text, (start, end))
+
+
+LOST_WORDS = 40    # so many words in a row that a client leaves out are lost, not left out: about 15 s of speech
+LOST_AGAIN = 10    # and so many when it is asked again, about a piece it is known to have lost some of
+TEXT_CHUNK_S = 300.0  # a text without times can stop at the model's longest answer, which ten minutes of fast speech can reach
+
+
+def lost(words: list[Word], text: str, least: int = LOST_WORDS) -> list[tuple[int, int, int]]:
+    """Where a client's text lacks much of what this Mac heard: words[a:b] belong before text.split()[c]. A text as long
+    as what was heard lacks nothing, however little of it matches: this Mac can have misheard, or not know the language."""
+    def length(said: str) -> int:   # a Chinese or Japanese letter says as much as three of ours
+        return sum(3 if "\u3040" <= ch <= "\u9fff" or "\uac00" <= ch <= "\ud7a3" else 1 for ch in said if ch.isalnum())
+
+    heard = length(" ".join(w.text for w in words))
+    short = heard - length(text)
+    sm = difflib.SequenceMatcher(None, [_norm(w.text) for w in words], [_norm(t) for t in text.split()], autojunk=False)
+    # What the client did write there stays, and stands for as many words of this Mac's. It can also be all that was said
+    # there, so then more of the text has to be missing.
+    gaps = [(a + d - c, b, d) for op, a, b, c, d in sm.get_opcodes()
+            if op != "equal" and (b - a) - (d - c) >= least and (c == d or short >= 0.15 * heard)]
+    return [(a, b, c) for a, b, c in gaps if length(" ".join(w.text for w in words[a:b])) <= 1.25 * short]
+
+
+def transcribe_text_only(wav: Path, client: dict, prompt: str | None, vocab: Path | None, live: list[Word] | None) -> list[Word]:
+    """The draft by a client that gives no times: its text, at the times of this Mac's own draft, `live` if there is one.
+    What this Mac heard is kept with the client's answers, so the next run cuts at the same places and asks for the rest."""
+    import cloud_clients
+    kept, asked, duration = cloud_kept(wav), cloud_clients.asked_for(client, prompt), cloud_clients.wav_duration(wav)
+    before = cloud_clients.read_kept(kept)
+    done = before["done"] if before.get("asked") == asked else {}
+    if "heard" in before:
+        here = [Word(*w) for w in before["heard"]]
+    else:
+        log(f"draft: {cloud_clients.client_label(client)} gives no times, so they come from {'the live draft' if live else ASR_MODEL}")
+        try:
+            here = in_order(live or transcribe(wav, wav.with_name("asr.json"), here=True), duration)
+        except RuntimeError as e:
+            if not re.search("noSpeechDetected|returned no word timestamps", str(e)):
+                raise
+            here = []  # the client may hear more
+    keep = {"asked": asked, "heard": [[w.text, w.start, w.end] for w in here], "done": done}
+    cloud_clients.write_kept(kept, keep)
+    words: list[Word] = []
+    most = min(cloud_clients.CHUNK_S, TEXT_CHUNK_S)
+    with tempfile.TemporaryDirectory(prefix="lectern-cloud-") as tmp:
+        def read(start: float, end: float) -> tuple[list[Word], str]:
+            """What this Mac heard in a piece, and what the client writes for it."""
+            key = f"{start:.3f}-{end:.3f}"
+            if key not in done:
+                piece = wav
+                if end - start < duration:
+                    piece = Path(tmp) / "piece.wav"
+                    extract_wav(wav, piece, start, end)
+                done[key] = cloud_clients.transcribe_text(piece, client, prompt)
+                cloud_clients.write_kept(kept, keep)
+            # Piece by piece: a whole lecture takes long to match, and a word could go to another piece.
+            return [w for w in here if start <= middle(w) < end or middle(w) == end == duration], done[key]
+
+        parts = []
+        for start, end in pieces(here, duration, most):
+            heard, text = read(start, end)
+            if not lost(heard, text):
+                parts.append((start, end, heard, text, LOST_WORDS))
+                continue
+            # An answer that stops early or skips a stretch. Asked in halves, the client may write it all.
+            # They meet in the longest pause in the middle third.
+            third = (end - start) / 3
+            pauses = [(b.start - a.end, (a.end + b.start) / 2) for a, b in zip(heard, heard[1:])]
+            cut = max((p for p in pauses if start + third <= p[1] <= end - third), default=(0.0, (start + end) / 2))[1]
+            parts += [(a, b, *read(a, b), LOST_AGAIN) for a, b in ((start, cut), (cut, end))]
+        if not any(text.strip() for *_, text, _ in parts):
+            return []
+        for start, end, heard, text, least in parts:
+            said = text.split()
+            for a, b, c in reversed(lost(heard, text, least)):  # what is still missing stays as this Mac heard it
+                log(f"draft: {cloud_clients.client_label(client)} left out {b - a} words from {heard[a].start:.0f} s on, "
+                    "so those are this Mac's own")
+                said[c:c] = [w.text for w in heard[a:b]]
+            laid = lay_on(heard, " ".join(said), start, end)
+            words += realign(laid, apply_aliases(" ".join(w.text for w in laid), vocab)) if vocab and laid else laid
+    return words
+
+
+def transcribe_cloud(wav: Path, vocab: Path | None = None, live: list[Word] | None = None) -> list[Word]:
     import cloud_clients
     client = cloud_clients.active("draft")
     if not client:
         raise RuntimeError("no cloud client is assigned to the draft")
     prompt = ", ".join(vocab_terms(vocab)[:40]) if vocab else None
     log(f"draft: sending {wav.name} to {cloud_clients.client_label(client)}")
-    raw = cloud_clients.transcribe_words(wav, client, prompt, kept=cloud_kept(wav))
-    words = [Word(text, start, end) for text, start, end in raw if text]
+    timed = cloud_clients.has_times(client)
+    if timed:
+        raw = cloud_clients.transcribe_words(wav, client, prompt, kept=cloud_kept(wav))
+        words = [Word(text, start, end) for text, start, end in raw if text]
+    else:
+        words = transcribe_text_only(wav, client, prompt, vocab, live)
     if not words:
         raise RuntimeError(f"{cloud_clients.client_label(client)} returned no speech")
-    if vocab:
+    if vocab and timed:
         words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
     return words
 
@@ -1251,11 +1373,13 @@ def word_confidence(raw) -> float | None:
         return None
 
 
-def transcribe(wav: Path, out_json: Path, vocab: Path | None = None, here: bool = False) -> list[Word]:
-    """The draft of a recording, by the client assigned to it, or `here` in any case."""
+def transcribe(wav: Path, out_json: Path, vocab: Path | None = None, here: bool = False,
+               live: list[Word] | None = None) -> list[Word]:
+    """The draft of a recording, by the client assigned to it, or `here` in any case. A client without times takes those
+    of the `live` draft."""
     import cloud_clients
     if cloud_clients.active("draft") and not here:
-        return transcribe_cloud(wav, vocab)
+        return transcribe_cloud(wav, vocab, live)
     if ASR_MODEL in COHERE_FAST:
         return transcribe_cohere(wav, vocab)
     cmd = [FLUIDAUDIO, "transcribe", wav, "--model-version", ASR_MODEL,
@@ -3018,8 +3142,13 @@ def _norm(w: str) -> str:
     return re.sub(r"[^\w']", "", w.lower())
 
 
-def realign(words: list[Word], text: str) -> list[Word]:
-    """Map a corrected transcript back onto timed words (changed spans share the old timing)."""
+MISSED_S = 2.0  # a word that one model missed takes no more: the rest of a longer gap is silence
+
+
+def realign(words: list[Word], text: str, edges: tuple[float, float] | None = None) -> list[Word]:
+    """Map a corrected transcript back onto timed words (changed spans share the old timing).
+    With `edges`, the stretch that `text` was said in, the words may miss some of it. So where more was
+    said than fits in the old timing, it reaches into the silence beside it, up to MISSED_S a word."""
     new = text.split()
     if not new or [w.text for w in words] == new:
         return words
@@ -3036,10 +3165,19 @@ def realign(words: list[Word], text: str) -> list[Word]:
                 start, end = words[i1].start, words[i2 - 1].end
             else:  # pure insertion: zero-width, at the previous word's end or before the first word
                 start = end = out[-1].end if out else words[i1].start if i1 < len(words) else 0.0
+            if edges and end - start < 0.15 * (j2 - j1):  # faster than anyone speaks
+                before = words[i1 - 1].end if i1 else edges[0]
+                after = words[i2].start if i2 < len(words) else edges[1]
+                if i1 == i2 < len(words) and (not i1 or _sentence_end(new[j1 - 1])):
+                    start = end = after  # a new sentence: the pause comes before it
+                room = start - before + after - end
+                more = min(room, MISSED_S * (j2 - j1 - (i2 - i1)))
+                if more > 0:
+                    start, end = max(before, start - more * (start - before) / room), min(after, end + more * (after - end) / room)
             step = (end - start) / (j2 - j1)
             # The new words share a measured span, but their own times were not heard.
             # The draft score belonged to the old wording.
-            out += [Word(new[j], start + k * step, start + (k + 1) * step, True)
+            out += [Word(new[j], start + k * step, min(end, start + (k + 1) * step), True)
                     for k, j in enumerate(range(j1, j2))]
         # "delete": drop the old words
     return out
@@ -3401,6 +3539,53 @@ def subtitle_cues(turns: list[Turn]) -> list[tuple[float, float, str]]:
     return ordered
 
 
+def _text_only_problems() -> list[str]:
+    """A client's text without times, laid on the words this Mac heard."""
+    problems: list[str] = []
+
+    def W(said: str, start: float, step: float = 0.5) -> list[Word]:
+        return [Word(t, start + i * step, start + (i + 1) * step) for i, t in enumerate(said.split())]
+
+    def check(name: str, here: list[Word], text: str, start: float, end: float, want: list[tuple]) -> None:
+        got = [(w.text, round(w.start, 2), round(w.end, 2), w.guessed) for w in lay_on(here, text, start, end)]
+        if got != want:
+            problems.append(f"{name}: want {want}, got {got}")
+
+    check("the same words", W("we start", 5), "We start.", 0, 10, [("We", 5, 5.5, False), ("start.", 5.5, 6, False)])
+    check("a stretch this Mac missed", W("we", 1) + W("limit", 4.5), "We take the exact limit", 0, 10,
+          [("We", 1, 1.5, False), ("take", 1.5, 2.5, True), ("the", 2.5, 3.5, True), ("exact", 3.5, 4.5, True), ("limit", 4.5, 5, False)])
+    check("missed after the last word", W("we", 1), "we take it", 0, 4, [("we", 1, 1.5, False), ("take", 1.5, 2.75, True), ("it", 2.75, 4, True)])
+    check("missed before the first word", W("start", 301), "So start", 300, 400, [("So", 300, 301, True), ("start", 301, 301.5, False)])
+    check("a sentence after a long silence", W("done.", 1) + W("start", 100), "Done. So start", 0, 200,
+          [("Done.", 1, 1.5, False), ("So", 98, 100, True), ("start", 100, 100.5, False)])
+    check("no room between two words", W("we start", 1), "we now start", 0, 9, [("we", 1, 1.5, False), ("now", 1.5, 1.5, True), ("start", 1.5, 2, False)])
+    check("one word heard of a missed stretch", W("a", 1) + W("um", 3, 0.2) + W("b", 5), "a x y z b", 0, 9,
+          [("a", 1, 1.5, False), ("x", 1.5, 2.67, True), ("y", 2.67, 3.83, True), ("z", 3.83, 5, True), ("b", 5, 5.5, False)])
+    check("a word the client did not write", W("we um start", 1), "we start", 0, 9, [("we", 1, 1.5, False), ("start", 2, 2.5, False)])
+    check("nothing heard here", [], "we start", 10, 14, [("we", 10, 12, True), ("start", 12, 14, True)])
+    check("nothing written", W("um", 1), " ", 0, 9, [])
+    check("words that overlap, and one past the end", in_order([Word("b", 1.0, 3.0), Word("a", 0.0, 2.0), Word("c", 3.5, 9.0)], 4.0), "a b c", 0, 4,
+          [("a", 0, 1, False), ("b", 1, 3, False), ("c", 3.5, 4, False)])
+    heard = W(" ".join(f"w{i}" for i in range(200)), 0)
+    text = " ".join(w.text for w in heard)
+    for name, said, want in (("everything", text, []), ("an answer that stops early", text[:text.index(" w150")], [(150, 200, 150)]),
+                             ("nothing at all", "", [(0, 200, 0)]), ("a few words less", text.replace(" w7", " "), []),
+                             ("a word of its own at the end", text[:text.index(" w150")] + " so", [(151, 200, 151)]),
+                             ("other words, but one", " ".join(["x"] * 150 + ["w9"] + ["yyy"] * 150), []),
+                             ("Japanese, heard as English", " ".join(["w0", "講義" * 80, "w199"]), [])):
+        if (got := lost(heard, said)) != want:
+            problems.append(f"lost words with {name}: want {want}, got {got}")
+    for name, here, duration, want in (
+            ("a short recording", W("we start", 1), 600.0, [(0.0, 600.0)]),
+            ("nobody heard", [], 1000.0, [(0.0, 450.0), (450.0, 1000.0)]),
+            ("the longest pause", W("a " * 800, 0) + W("b " * 780, 410) + W("c " * 780, 801), 1200.0, [(0.0, 405.0), (405.0, 800.5), (800.5, 1200.0)]),
+            ("the end of a sentence", W("a " * 799 + "over. " + "b " * 1000, 0), 900.0, [(0.0, 400.0), (400.0, 900.0)]),
+            ("a little too long", W("a " * 1202, 0), 601.0, [(0.0, 300.0), (300.0, 601.0)])):
+        if (got := pieces(here, duration, 600.0)) != want:
+            problems.append(f"pieces with {name}: want {want}, got {got}")
+    return problems
+
+
 def split_selftest() -> int:
     """Checks the sentence, paragraph and subtitle split on made-up word times."""
     def W(text, start, end):
@@ -3463,6 +3648,7 @@ def split_selftest() -> int:
     before = realign([W("we", 16.0, 16.2), W("start.", 16.3, 16.8)], "So we start.")
     if [(w.text, w.start) for w in before] != [("So", 16.0), ("we", 16.0), ("start.", 16.3)]:
         problems.append(f"a word before the draft's first one is not there: {before}")
+    problems += _text_only_problems()
     clear_a = [W("Clear", 0.0, 0.3), W("opening.", 0.3, 0.8)]
     failed = [W("Muffled", 0.9, 1.3), W("words.", 1.3, 1.7)]
     clear_b = [W("Clear", 1.8, 2.1), W("closing.", 2.1, 2.6)]
@@ -5066,14 +5252,14 @@ def _process_file(src: Path) -> Path:
         job_stage("transcribing")
         wait_for_draft_cache(src)
         import cloud_clients
-        words = None if cloud_clients.active("draft") else load_draft_cache(src, duration)
-        if words:
+        words = load_draft_cache(src, duration)
+        if words and not cloud_clients.active("draft"):
             log(f"using the live draft cache for {src.name} ({len(words)} words)")
             job_stage("transcribing", "Using the live draft")
             if vocab:
                 words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
         else:
-            words = transcribe(wav, tmp / "asr.json", vocab)
+            words = transcribe(wav, tmp / "asr.json", vocab, live=words)
         if not words:
             raise RuntimeError("no speech recognised")
         if cls is None:
@@ -7119,7 +7305,9 @@ def hear_words(audio: Path) -> list[Word] | None:
         with tempfile.TemporaryDirectory(prefix="meeting-words-") as tmp:
             wav = Path(tmp) / "audio.wav"
             to_wav(audio, wav)
-            words = transcribe(wav, Path(tmp) / "asr.json")
+            import cloud_clients
+            client = cloud_clients.active("draft")
+            words = transcribe(wav, Path(tmp) / "asr.json", here=bool(client) and not cloud_clients.has_times(client))
             return words or None
     except Exception as e:
         log(f"word times: could not hear {audio.name}: {e}")
@@ -7588,6 +7776,16 @@ def downloads_selftest() -> int:
             check(f"{name}: what ran", (root / "calls").read_text().split(), tool)
             check(f"{name}: what the status says", [ln for ln in status if ln.startswith("blocked ")], note)
             check(f"{name}: no word about the night", "accurate off" in status, False)
+        # A client that gives no times needs this Mac's own draft for them. Its address leads nowhere: it is not asked.
+        shutil.rmtree(model.parents[1])
+        (root / "clients.json").write_text(json.dumps({"draft": "c", "clients": [
+            {"id": "c", "name": "Client", "kind": "openai", "base_url": "http://127.0.0.1:9/v1", "model": "gpt-transcribe"}]}))
+        (root / "cloud-keys.json").write_text('{"c": "k"}')
+        (inbox / "a.m4a").write_bytes(b"x")
+        (root / "says").write_text(offline)
+        check("a client without times, and no speech model", ([ln for ln in whole_run()[1] if ln.startswith("blocked ")], [p.name for p in inbox.iterdir()]), ([f"blocked {waits}"], ["a.m4a"]))
+        (root / "clients.json").unlink()
+        put(model)
         # The model arrives after a run that had to wait for it.
         shutil.rmtree(model.parents[1])
         (inbox / "a.m4a").write_bytes(b"x")
