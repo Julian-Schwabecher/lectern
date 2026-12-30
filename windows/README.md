@@ -31,7 +31,7 @@ that folder too and nowhere else.
 - **The app**, published with its own .NET.
 - **The engine**: `transcribe_meetings.py`, `models.py`, `accurate_worker.py` and every module of ours they import. A new module comes
   along by itself.
-- **The runtime**: CPython 3.12 with sherpa-onnx and numpy in it, Microsoft's C++ runtime, and an LGPL build of ffmpeg.
+- **The runtime**: CPython 3.12 with sherpa-onnx, numpy and pypdf in it, Microsoft's C++ runtime, and an LGPL build of ffmpeg.
   The build stops if a program in it needs a DLL that a new Windows does not have. GitHub's machines have many of those and would not
   notice.
 - **The licences** of all of it.

@@ -52,6 +52,10 @@ PINS = {
     "numpy.whl": (PYPI + "3c/a1/accf6d4f0c80c5d9ba9735d6b1550e444180599f34dec69ca01360f717ad/"
                   "numpy-2.5.3-cp312-cp312-win_amd64.whl",
                   "0a59a421a32580a009e8a1751345bf829631b990dc1794b80514ab722b435def"),
+    # Slides in a PDF. Pure Python, and it needs nothing else.
+    "pypdf.whl": (PYPI + "22/9e/d1dfa9f3fe72390050fff365c34137aab93f9d46771046fdd33ba0281ada/"
+                  "pypdf-7.4.2-py3-none-any.whl",
+                  "50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7"),
     # Microsoft's C++ runtime, which torch expects and a new Windows does not have.
     "msvc_runtime.whl": (PYPI + "98/33/be9ef68901200813fc174a06758b4ae48ca4eb58fa783280dd879d5fd048/"
                          "msvc_runtime-14.51.36231-cp312-cp312-win_amd64.whl",
@@ -160,7 +164,7 @@ def make_runtime(dest: Path, files: dict[str, Path]) -> None:
     for cache in list(python.rglob("__pycache__")):
         shutil.rmtree(cache)
     packages = python / "Lib/site-packages"
-    for wheel in ("sherpa_onnx.whl", "sherpa_onnx_core.whl", "numpy.whl"):
+    for wheel in ("sherpa_onnx.whl", "sherpa_onnx_core.whl", "numpy.whl", "pypdf.whl"):
         unzip(files[wheel], packages, wheel_file)
     unzip(files["msvc_runtime.whl"], python,
           lambda n: Path(n).name if ".data/data/" in n and "/Scripts/" not in n and Path(n).name in MSVC else None)
@@ -176,6 +180,7 @@ def make_licences(dest: Path, runtime: Path, files: dict[str, Path]) -> None:
     unzip(files["sherpa_onnx.whl"], dest, lambda n: "sherpa-onnx.txt" if n.endswith("licenses/LICENSE") else None)
     unzip(files["numpy.whl"], dest,
           lambda n: "numpy/" + n.split("/licenses/")[1].replace("/", "-") if "/licenses/" in n else None)
+    unzip(files["pypdf.whl"], dest, lambda n: "pypdf.txt" if n.endswith("licenses/LICENSE") else None)
     unzip(files["msvc_runtime.whl"], dest, lambda n: "Microsoft C++ runtime.txt" if n.endswith("licenses/LICENSE") else None)
     for name in ("onnxruntime-LICENSE.txt", "onnxruntime-ThirdPartyNotices.txt"):
         shutil.copyfile(files[name], dest / name)
