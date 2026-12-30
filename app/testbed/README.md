@@ -25,6 +25,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `lectures` | Which class a recording's name leads to, and what a search on Lectures finds. |
 | `ui` | Every page of the window and of Settings: what it says, its layout at three sizes, in light and in dark. |
 | `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the reminder, and files that change while the window is open. |
+| `intel_app` | The window on an Intel Mac, played by `LECTERN_INTEL=1`: Today, Activity and Settings say that transcripts are made at night. |
 | `flow` | A real lecture clip played into the recorder, from Record to the saved file. |
 | `jobs` | Activity, Today and the draft card during a real run, and the Missed calendar. |
 | `feedback` | What Report a problem… hands to the browser: the version, macOS and the Mac, and nothing about a lecture or a person. |

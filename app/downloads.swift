@@ -41,7 +41,7 @@ struct DownloadPart: Equatable {
 private let megabyte: Int64 = 1_000_000
 /// Measured downloads that are not in the model catalogue: Python with ffmpeg and ffprobe, the
 /// speaker labels, mlx-audio with what it needs (615 MB once installed), and the lecture namer.
-private let toolsSize = (intelMac ? 95 : 80) * megabyte, speakersSize = 36 * megabyte
+private let toolsSize = (intelMac ? 95 : 80) * megabyte, speakersSize = (intelMac ? 33 : 36) * megabyte
 private let overnightToolsSize = 106 * megabyte, namerSize = 351 * megabyte
 private let overnightToolsInstalled = 750 * megabyte
 /// What a download leaves free: four hours of recording, which is about 0.4 GB an hour until it is saved.
@@ -161,6 +161,11 @@ private func bytesOnDisk(_ step: DownloadStep, _ plan: DownloadPlan, naming: Boo
     case .tools:
         return setupFolderBytes(runtimeDir().appendingPathComponent("cache"))
     case .draft:
+        // An Intel Mac's files are in a folder of their own, beside those a Mac with Apple Silicon can have left here.
+        if intelMac {
+            return [draftModelFolder(resolvedDraftModelId(plan.fast)), "speaker-diarization"]
+                .reduce(0) { $0 + setupFolderBytes(fluid.appendingPathComponent("\($1)/onnx")) }
+        }
         let speakers = currentDiarizer() == "nemotron"
             ? ["nemotron-3-diarization", "nemotron-3-diarization-coreml"] : ["speaker-diarization", "speaker-diarization-coreml"]
         return ([draftModelFolder(resolvedDraftModelId(plan.fast))] + speakers)

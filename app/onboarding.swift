@@ -1520,7 +1520,7 @@ extension OnboardingWindow {
     }
 
     private func fillModelsPage() {
-        body.addArrangedSubview(heading("Which model?"))
+        body.addArrangedSubview(heading(intelMac ? "Transcripts are made at night" : "Which model?"))
         guard let catalog = loadModelCatalog() else {
             body.addArrangedSubview(wrap("The model list is missing (\(modelCatalogURL().path)). Lectern keeps its current models."))
             return
@@ -1543,6 +1543,7 @@ extension OnboardingWindow {
             warn(short)
         }
         if intelMac {
+            if !setup.host.isEmpty { note("\(setup.host) makes a more accurate version of each transcript.") }
             if kind == .first { note("The model downloads in the background when you click Continue. You can change this later.") }
             return
         }
@@ -1561,7 +1562,7 @@ extension OnboardingWindow {
             wakeSwitch = toggle
             let about = wakeOn && !wantsWake ? "macOS asks for your password to remove the 1:30 wake."
                 : !wakeHelps ? "Nothing runs at night with this choice, so you can switch it off. macOS asks for your password."
-                : intelMac ? "Without this, a Mac that is asleep makes no transcripts. It wakes every night and stays awake until the work is done, if it is plugged in. Leave the lid open to be sure."
+                : intelMac ? "A Mac that is asleep makes no transcripts. With this on, it wakes every night and stays awake until the work is done, if it is plugged in. Leave the lid open to be sure."
                     + (wakeOn ? "" : " macOS asks for your password. This replaces any other scheduled wake.")
                 : "The overnight version is made only while this Mac is awake and plugged in."
                     + (wakeOn ? "" : " macOS asks for your password. This replaces any other scheduled wake.")
@@ -1633,7 +1634,7 @@ extension OnboardingWindow {
             // "14 languages, Cohere Nano" is what the menus call it.
             let speaks = model.menu.components(separatedBy: ", ")[0]
             return ChoiceRow(title: model.name,
-                             detail: "\(best ? "Recommended for this Mac. " : "")\(speaks). About \(roundedSize(downloadTotal(fast: model.id, accurate: "off"))).",
+                             detail: "\(best && catalog.fast.count > 1 ? "Recommended for this Mac. " : "")\(speaks). About \(roundedSize(downloadTotal(fast: model.id, accurate: "off"))).",
                              symbol: best ? "star.fill" : "waveform", color: best ? lecternAmber : .systemIndigo,
                              on: model.id == chosen, tinted: best,
                              click: { [weak self] in self?.applyModels(fast: model.id, accurate: accurate) })
@@ -2706,7 +2707,7 @@ func runIntelSelftest(_ out: URL) {
     window.showPage(OnboardPage.models)
     shot("intel-models")
     check("the models page says when this Mac transcribes, and offers the wake",
-          shows("transcribes at night, while this Mac is awake and plugged in") && shows("wake at 1:30 am?") && shows("a Mac that is asleep makes no transcripts"))
+          shows("transcribes at night, while this Mac is awake and plugged in") && shows("wake at 1:30 am?") && shows("A Mac that is asleep makes no transcripts"))
     check("and has nothing about a draft after class or an accurate version",
           !["after class", "Draft only", "accurate", "overnight version", "more models"].contains { shows($0) }, window.plainText())
     window.pick(loadModelCatalog()?.fast.last?.name ?? "?")
@@ -2716,7 +2717,10 @@ func runIntelSelftest(_ out: URL) {
     var titles: [String] = []
     for (i, title) in ["Add your timetable", "Click the microphone to record", "A transcript the next morning", "Filed under its class"].enumerated() {
         if shows(title) { titles.append(title) }
-        if i == 2 { shot("intel-tour") }
+        if i == 2 {
+            window.showTour(TourScene.draft, playing: false)
+            shot("intel-tour")
+        }
         if i < 3 { window.press("Continue") }
     }
     check("the walkthrough has four scenes, without a draft", titles.count == 4 && !shows("draft") && window.press("Open Lectern"), titles)

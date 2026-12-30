@@ -80,6 +80,7 @@ func onThisKindOfMac(_ setup: Setup, intel: Bool = intelMac) -> Setup {
     s.when = "overnight"
     if s.overnight == "skip" { s.overnight = "leave" }
     if s.host.isEmpty, !s.accurateModel.isEmpty { s.accurateModel = "off" }
+    if intelMac, !s.fastModel.isEmpty { s.fastModel = listedDraftModel(s.fastModel) }
     return s
 }
 

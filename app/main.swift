@@ -714,8 +714,8 @@ func savedModelChoice() -> (fast: String, accurate: String, level: String?)? {
     guard let data = try? Data(contentsOf: modelChoiceURL()),
           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let fast = obj["fast"] as? String, let accurate = obj["accurate"] as? String else { return nil }
-    // An older choice can name a pass that an Intel Mac doesn't do.
-    if intelMac, accurateHost().isEmpty { return (fast, "off", nil) }
+    // An older choice can name a model or a pass that an Intel Mac doesn't have.
+    if intelMac { return (listedDraftModel(fast), accurateHost().isEmpty ? "off" : accurate, nil) }
     return (fast, accurate, obj["level"] as? String)
 }
 
@@ -1475,8 +1475,15 @@ func draftModelFolder(_ id: String) -> String {
     }
 }
 
+/// The model an Intel Mac uses: `id`, or its usual one when `id` is a model of the other kind of Mac.
+func listedDraftModel(_ id: String) -> String {
+    guard let catalog = loadModelCatalog(), !catalog.fast.contains(where: { $0.id == id }) else { return id }
+    return catalog.defaultFast
+}
+
 /// The draft that actually downloads on this Mac. Redux needs macOS 15; Cohere Nano needs 14.
 func resolvedDraftModelId(_ id: String) -> String {
+    if intelMac { return listedDraftModel(id) }
     guard let option = loadModelCatalog()?.fast.first(where: { $0.id == id }),
           let need = option.minMacOS, machineMacOSMajor() < need else { return id }
     return id == "redux" ? "v3" : "v2"
