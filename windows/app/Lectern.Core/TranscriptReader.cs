@@ -1,0 +1,113 @@
+// Reads <name>.json (docs/FORMAT.md). Tolerant: a field that is not there, or is something else than expected,
+// is left out. A file that is no whole JSON is another matter: somebody is writing it, and it is read again later.
+using System.Text.Json;
+
+namespace Lectern.Core;
+
+/// <summary>What the list of lectures needs: everything but the turns, which are nearly all of the file.</summary>
+internal sealed record TranscriptHead(string? Id, string? Class, string? Audio, string? Source, double Duration,
+    string? Engine, string? Status, string? ScheduledStart, string? StartedAt, string? AlternateOf)
+{
+    public bool IsFinal => Engine is "cohere-asr" or "qwen3-asr" or "cloud-asr" || Status == "accurate";
+}
+
+internal static class TranscriptReader
+{
+    public static byte[] Bytes(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var bytes = new byte[file.Length];
+        var read = 0;
+        while (read < bytes.Length && file.Read(bytes, read, bytes.Length - read) is > 0 and var n) read += n;
+        return read == bytes.Length ? bytes : bytes[..read];
+    }
+
+    static ReadOnlyMemory<byte> WithoutMark(byte[] bytes) =>
+        bytes is [0xEF, 0xBB, 0xBF, ..] ? bytes.AsMemory(3) : bytes;
+
+    /// <summary>Null for JSON that is no transcript. JsonException for a file that is not whole.</summary>
+    public static TranscriptHead? Head(byte[] bytes)
+    {
+        var reader = new Utf8JsonReader(WithoutMark(bytes).Span);
+        if (!reader.Read()) throw new JsonException("empty");
+        if (reader.TokenType != JsonTokenType.StartObject) return null;
+        var fields = new Dictionary<string, JsonElement>();
+        var transcript = false;
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var name = reader.GetString()!;
+            reader.Read();
+            if (name is "turns" or "all_turns")
+            {
+                transcript |= name == "turns" && reader.TokenType == JsonTokenType.StartArray;
+                reader.Skip();
+            }
+            else if (name is "schema_version" or "id" or "class" or "audio" or "source" or "duration" or "engine" or "status"
+                     or "scheduled_start" or "started_at" or "alternate_of")
+            {
+                transcript |= name == "schema_version";
+                fields[name] = JsonElement.ParseValue(ref reader);
+            }
+            else reader.Skip();
+        }
+        if (reader.TokenType != JsonTokenType.EndObject || reader.Read()) throw new JsonException("not whole");
+        if (!transcript) return null;
+        string? Text(string key) => fields.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
+        var duration = fields.TryGetValue("duration", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetDouble() : 0;
+        return new(Text("id"), Text("class"), Text("audio"), Text("source"), duration is >= 0 and < 1e7 ? duration : 0,
+            Text("engine"), Text("status"), Text("scheduled_start"), Text("started_at"), Text("alternate_of"));
+    }
+
+    static IEnumerable<JsonElement> Items(JsonElement root, string key) =>
+        root.ValueKind == JsonValueKind.Object && root.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Array
+            ? v.EnumerateArray() : [];
+
+    static string Text(JsonElement o, string key) =>
+        o.ValueKind == JsonValueKind.Object && o.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+
+    static double? Number(JsonElement o, string key) =>
+        o.ValueKind == JsonValueKind.Object && o.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+
+    public static (IReadOnlyList<Turn> Turns, IReadOnlyList<TimedNote> Marks, IReadOnlyList<TimedNote> Chapters, IReadOnlyList<TimedNote> Slides)
+        Body(byte[] bytes)
+    {
+        using var doc = JsonDocument.Parse(WithoutMark(bytes));
+        var root = doc.RootElement;
+        var turns = new List<Turn>();
+        var starts = new List<double>();   // by place in the file, which is what slides and chapters point at
+        foreach (var raw in Items(root, "turns"))
+        {
+            var start = Number(raw, "start") ?? 0;
+            starts.Add(start);
+            var (text, unclear) = TurnText(raw);
+            if (text.Length == 0) continue;
+            var words = new List<Word>();
+            foreach (var w in Items(raw, "words"))
+            {
+                var said = Text(w, "text").Trim();
+                if (said.Length == 0 || said == "[unclear]" || Number(w, "start") is not { } at) continue;
+                words.Add(new(said, at, Number(w, "end") ?? at, unclear));
+            }
+            var speaker = Text(raw, "speaker");
+            turns.Add(new(speaker.Length == 0 ? "Speaker" : speaker, start, Number(raw, "end") ?? start, text, words));
+        }
+
+        double? At(JsonElement o) => Number(o, "turn") is { } i && i >= 0 && i < starts.Count ? starts[(int)i] : null;
+        var marks = Items(root, "marks").Where(m => Text(m, "label").Length > 0)
+            .Select(m => new TimedNote(Number(m, "t") ?? 0, Text(m, "label"))).OrderBy(m => m.Time).ToList();
+        var chapters = Items(root, "chapters").Where(c => Text(c, "heading").Length > 0)
+            .Select(c => new TimedNote(Number(c, "start") ?? At(c) ?? 0, Text(c, "heading"))).ToList();
+        var slides = Items(root, "slides").Where(s => Text(s, "marker").Length > 0)
+            .Select(s => new TimedNote(At(s) ?? 0, Text(s, "marker"))).ToList();
+        return (turns, marks, chapters, slides);
+    }
+
+    /// <summary>A turn the accurate model failed on keeps the draft's words and says so, as on the Mac.</summary>
+    public static (string Text, bool Unclear) TurnText(JsonElement raw)
+    {
+        var text = Text(raw, "text").Trim();
+        var kept = raw.ValueKind == JsonValueKind.Object && raw.TryGetProperty("kept_draft", out var k) && k.ValueKind == JsonValueKind.True;
+        if (text.StartsWith("[unclear]", StringComparison.Ordinal)) return (text, true);
+        return kept && text.Length > 0 ? ("[unclear] " + text, true) : (text, false);
+    }
+}
