@@ -64,7 +64,7 @@ if __name__ == "__main__":
 import edits
 import import_transfer
 from edits import hms, speaker_order
-from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name, intel_mac, onnx_engine
+from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name, intel_mac, onnx_engine, own_program
 
 NEVER_AT_NIGHT = False   # the accurate pass has no hours: "Fast drafts only". An overnight draft keeps its own
 HERE = Path(__file__).resolve().parent
@@ -3011,36 +3011,8 @@ def pick_similar(scores: dict[str, float], non_course: float) -> tuple[str | Non
 
 
 def embed_binary() -> Path | None:
-    """The on-device embedder. The app ships it; a checkout compiles tools/embed.swift once."""
-    if os.environ.get("EMBED_BIN"):
-        path = Path(os.environ["EMBED_BIN"])
-        if path.is_file():
-            return path
-    bundled = HERE.parent.parent / "MacOS" / "embed"
-    if bundled.is_file():
-        return bundled
-    built = HERE / "app" / "build" / "Lectern.app" / "Contents" / "MacOS" / "embed"
-    if built.is_file():
-        return built
-    src = HERE / "tools" / "embed.swift"
-    if not src.is_file():
-        return None
-    dest = app_support() / "embed"
-    if dest.is_file() and dest.stat().st_mtime >= src.stat().st_mtime:
-        return dest
-    swiftc = shutil.which("swiftc")
-    if not swiftc:
-        return None
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_name("embed.tmp")
-    proc = subprocess.run(
-        [swiftc, "-O", "-framework", "NaturalLanguage", "-o", str(tmp), str(src)],
-        capture_output=True, text=True)
-    if proc.returncode != 0 or not tmp.is_file():
-        tmp.unlink(missing_ok=True)
-        return None
-    tmp.replace(dest)
-    return dest
+    """The on-device embedder."""
+    return own_program("embed", "NaturalLanguage")
 
 
 def embed_texts(texts: list[str]) -> list[list[float] | None] | None:

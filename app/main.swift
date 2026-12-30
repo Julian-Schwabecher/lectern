@@ -6316,9 +6316,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             tell("Couldn't add slides", error)
             return
         }
-        if urls.contains(where: { $0.pathExtension.lowercased() == "pdf" }) && !pdftotextInstalled() {
-            tell("Slides added", "PDF pages need pdftotext (brew install poppler) before Lectern can read them. PowerPoint decks work without it.")
-        }
         statusWindowCache?.noteChange()
         refresh()
     }

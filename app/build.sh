@@ -125,6 +125,8 @@ if [[ -z "$INTEL" && -x "$FLUID" ]]; then
 fi
 # On-device sentence embedding, for sorting a recording into a class.
 swiftc -target "$MACOS_TARGET" -O -framework NaturalLanguage -o "$OUT/Contents/MacOS/embed" "$ROOT/tools/embed.swift"
+# The text of a PDF's pages, for matching a lecture to its slides.
+swiftc -target "$MACOS_TARGET" -O -framework PDFKit -o "$OUT/Contents/MacOS/pdftext" "$ROOT/tools/pdftext.swift"
 # ditto, not cp, keeps the framework symlinks.
 ditto "$SPARKLE_DIR/Sparkle.framework" "$OUT/Contents/Frameworks/Sparkle.framework"
 "$HERE/sign.sh" "$OUT"

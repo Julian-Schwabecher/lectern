@@ -796,7 +796,7 @@ def build_each(box: Box):
         box.run([*command, "--build-only"], env={"LECTERN_ARCH": arch})
         made[arch] = repo / folder / "Lectern.app/Contents"
         targets = [re.search(r" -target (\S+) .* -o \S+/(\w+)|-o \S+/(\w+)", c)[1] for c in stub_calls(box) if c.startswith("swiftc ")]
-        same(targets, [f"{arch}-apple-macos14.0"] * 2, f"what Lectern and embed are compiled for, for {arch}")
+        same(targets, [f"{arch}-apple-macos14.0"] * 3, f"what Lectern, embed and pdftext are compiled for, for {arch}")
         (box.calls_dir / "stubs.log").unlink()
     files = {arch: box.files(contents) for arch, contents in made.items()}
     same(sorted(set(files["arm64"]) ^ set(files["x86_64"])), ["MacOS/fluidaudiocli"], "files that only one of them has")
@@ -1465,7 +1465,7 @@ def minimum_macos(box: Box):
         if not needs or numbers(needs[1]) > numbers(promised):
             wrong.append(f"{name} needs {needs[1] if needs else 'another processor'}")
     same(wrong, [], f"programs that do not run on macOS {promised}")
-    wanted = {"MacOS/Lectern", "MacOS/embed", *(["MacOS/fluidaudiocli"] if HAS_SPEECH and processor() == "arm64" else [])}
+    wanted = {"MacOS/Lectern", "MacOS/embed", "MacOS/pdftext", *(["MacOS/fluidaudiocli"] if HAS_SPEECH and processor() == "arm64" else [])}
     same(sorted(wanted - {str(p.relative_to(CONTENTS)) for p in programs()}), [], "programs the app does not have")
     for page in (REPO / "README.md", DOCS / "guide/sections/install.md", DOCS / "index.html"):
         expect(f"macOS {promised.split('.')[0]} or later" in page.read_text(), f"{page.name} promises another macOS")

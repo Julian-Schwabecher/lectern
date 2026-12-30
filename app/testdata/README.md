@@ -5,6 +5,7 @@ This folder holds the schedules and lecture recordings used to test Lectern.
 - `parser-db/` is the schedule corpus: photos, PDFs, `.ics`, CSV, HTML, JSON, and plain text, with the classes Lectern should keep from each one.
 - `lectures/` is the YouTube lecture corpus: catalog, attribution, class word lists, and a fetch script that writes two-minute clips.
 - `canvas/` is a mock Canvas (`serve.py`) with two classes and their documents, used by `app/selftest.sh`.
+- `slides/locked.pdf` is a one-page PDF that asks for a password (it is `x`).
 - `check_transcript.py` holds the transcript JSON to its schema in `docs/schema/`. With no arguments it is the check `app/selftest.sh` runs.
 
 Build the app, fetch the lecture clips, then run the suite:

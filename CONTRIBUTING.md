@@ -23,7 +23,7 @@ A fix for a clear bug needs no question first. For a new feature, or a change to
 
 ## Build and test
 
-You need a Mac with Apple Silicon, macOS 15 or later, current Command Line Tools (`xcode-select --install`), and `brew install ffmpeg poppler`. Lectern itself runs on macOS 14, but its tests don't.
+You need a Mac with Apple Silicon, macOS 15 or later, current Command Line Tools (`xcode-select --install`), and `brew install ffmpeg`. Lectern itself runs on macOS 14, but its tests don't.
 
 ```sh
 app/build.sh --build-only              # builds app/build/Lectern.app and installs nothing

@@ -370,6 +370,7 @@ class Box:
             "VENV_PYTHON": str(FAKES / "bin/venv-python"),
             "CLAUDE_BIN": str(FAKES / "bin/claude"),
             "EMBED_BIN": str(RUN.binary.parent / "embed"),
+            "PDFTEXT_BIN": str(RUN.binary.parent / "pdftext"),
             "NAMER": "0",
             "LIVE_DRAFT": "0",
             "LECTERN_TEST_LID": "open",

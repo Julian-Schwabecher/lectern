@@ -189,10 +189,3 @@ func refreshLectureSlides(_ json: URL) -> (ok: Bool, error: String) {
     }
     return (true, "")
 }
-
-func pdftotextInstalled() -> Bool {
-    for p in ["/opt/homebrew/bin/pdftotext", "/usr/local/bin/pdftotext"] {
-        if FileManager.default.isExecutableFile(atPath: p) { return true }
-    }
-    return false
-}

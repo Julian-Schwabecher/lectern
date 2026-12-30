@@ -847,10 +847,9 @@ After the accurate pass, two more things change:
   - Words that every lecture of the class uses ("notes", "example") don't count, and a
     lecture needs two strong matches before it gets any markers. So a lecture whose slides
     aren't in its course folder gets none, rather than wrong ones.
-  - PDF pages need `pdftotext`, which is part of poppler, a free tool: with
-    [Homebrew](https://brew.sh) installed, run `brew install poppler` in Terminal once.
-    PowerPoint decks are read from the slide XML, so they work without it. The extracted text is cached in
-    `~/Library/Caches/meeting-transcriber-slides/`.
+  - PDF pages are read with PDFKit, which is part of macOS, and PowerPoint decks from the slide XML.
+    Nothing has to be installed. The extracted text is cached in `~/Library/Caches/meeting-transcriber-slides/`.
+    A PDF that is damaged, needs a password, or holds only pictures (a scan) gives no markers.
   - When the accurate model is Qwen3-ASR or a cloud client, it also gets the distinctive words of
     an attached deck as hints. Cohere takes none. A cloud client gets 40 terms in all, and the
     class's word list comes first. `SLIDE_TERMS=1` does the same for matched

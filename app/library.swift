@@ -1861,12 +1861,6 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
             alert.runModal()
             return
         }
-        if urls.contains(where: { $0.pathExtension.lowercased() == "pdf" }) && !pdftotextInstalled() {
-            let alert = NSAlert()
-            alert.messageText = "Slides added"
-            alert.informativeText = "PDF pages need pdftotext (brew install poppler) before Lectern can read them. PowerPoint decks work without it."
-            alert.runModal()
-        }
         finishSlideChange(lecture)
     }
 

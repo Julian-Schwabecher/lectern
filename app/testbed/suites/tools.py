@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import runpy
 import subprocess
 import threading
 import unicodedata
@@ -1206,11 +1207,11 @@ def mark(box: Box, j: Path, **env) -> tuple:
     return [(s["turn"], s["marker"]) for s in load_json(j).get("slides") or []], [line.strip() for line in page]
 
 
-def pdftotext(box: Box, *pages: str, code: int = 0) -> dict:
-    """A pdftotext that finds these pages in every PDF and counts its calls."""
-    text = "\f".join(pages)
-    exe = script(box, "bin/pdftotext", f'#!/bin/sh\necho "$2" >> "$HOME/pdfs"\nprintf %s "{text}"\nexit {code}\n')
-    return {"PATH": f"{exe.parent}:{box.env['PATH']}"}
+def pdftext(box: Box, *pages: str, code: int = 0) -> dict:
+    """A pdftext that finds these pages in every PDF and counts its calls."""
+    text = json.dumps({"pages": pages})
+    exe = script(box, "bin/pdftext", f"#!/bin/sh\necho \"$1\" >> \"$HOME/pdfs\"\nprintf %s '{text}'\nexit {code}\n")
+    return {"PDFTEXT_BIN": exe}
 
 
 @case("tools", "slides-attached")
@@ -1241,7 +1242,7 @@ def slides_common(box: Box):
     "Words that every lecture of the class uses do not make a page match, only what sets this lecture apart does."
     box.write("meetings/Vocab/Physics.txt", "@folder: ~/School/PHYS110/Lectures\n")
     box.write("home/School/PHYS110/Slides/week 7.pdf", "%PDF")
-    j, env = with_decks(box), pdftotext(box, SPIN, ROLL)
+    j, env = with_decks(box), pdftext(box, SPIN, ROLL)
     same(len(mark(box, j, **env)[0]), 2, "markers while it is the only lecture")
     for day in (5, 7, 12):
         box.json(f"meetings/Transcripts/Physics/2026-10-{day:02} 15.28 Physics.json", {"class": "Physics", "turns": [{"text": f"{SPIN} {ROLL}"}]})
@@ -1267,7 +1268,7 @@ def slides_unreadable(box: Box):
     "Decks that are missing, empty, no PowerPoint file at all or in another format do not keep a good one from being used."
     bad = [box.write("a.pptx", "not a zip"), box.write("b.pptx", ""), box.root / "gone.pptx", box.write("notes.key", "x"), box.write("c.pdf", "not a PDF")]
     j = with_decks(box, *bad, pptx(box.root / "week 7.pptx", DECK))
-    same([m for _, m in mark(box, j, **pdftotext(box, code=1))[0]], MARKS, "the markers")
+    same([m for _, m in mark(box, j, **pdftext(box, code=1))[0]], MARKS, "the markers")
 
 
 @case("tools", "slides-damaged-deck")
@@ -1316,26 +1317,44 @@ def slides_no_cache(box: Box):
 def slides_pdf_once(box: Box):
     "A PDF that could not be read is tried again the next time, also where an earlier version stored it as empty; one that was read is not."
     j = with_decks(box, box.write("week 7.pdf", "%PDF"))
-    works, folder = pdftotext(box, SPIN, ROLL), box.caches / "meeting-transcriber-slides"
+    works, folder = pdftext(box, SPIN, ROLL), box.caches / "meeting-transcriber-slides"
     for earlier in (False, True):
-        same(mark(box, j, **pdftotext(box, code=1))[0], [], "markers while pdftotext fails")
+        same(mark(box, j, **pdftext(box, code=1))[0], [], "markers while pdftext fails")
         same(box.files(folder) if folder.exists() else [], [], "what is stored of it")
         if earlier:
             box.python("import slides\nslides.CACHE.mkdir(parents=True, exist_ok=True)\n(slides.CACHE / f'{slides._cache_key(Path(sys.argv[1]))}.json').write_text('[]')\nout(1)",
                        j.with_name(f"{j.stem}.slides") / "week 7.pdf")
-        pdftotext(box, SPIN, ROLL)
+        pdftext(box, SPIN, ROLL)
         for _ in range(2):
             same(len(mark(box, j, **works)[0]), 2, "markers once it works")
         for f in folder.iterdir():
             f.unlink()
-    same(len((box.home / "pdfs").read_text().splitlines()), 4, "times pdftotext ran")
+    same(len((box.home / "pdfs").read_text().splitlines()), 4, "times pdftext ran")
+
+
+@case("tools", "slides-real-pdf")
+def slides_real_pdf(box: Box):
+    "A PDF is read by the app itself, without Homebrew; a locked, damaged or empty one beside it is left out and not stored, and one without words gives no markers."
+    make_pdf = runpy.run_path(str(REPO / "app/testdata/canvas/serve.py"))["make_pdf"]
+    good = box.root / "week 7.pdf"
+    good.write_bytes(make_pdf([["Rotational kinematics", SPIN], [], ["Rolling without slipping", ROLL]]))
+    blank, cut = box.root / "a scan.pdf", box.root / "cut.pdf"
+    blank.write_bytes(make_pdf([[], []]))
+    cut.write_bytes(good.read_bytes()[:300])
+    env = {"PATH": "/usr/bin:/bin"}
+    bad = [REPO / "app/testdata/slides/locked.pdf", cut, box.write("empty.pdf", ""), blank]
+    want = ["▸ Slides: week 7.pdf p. 1 · Rotational kinematics", "▸ Slides: week 7.pdf p. 3 · Rolling without slipping"]
+    same([m for _, m in mark(box, with_decks(box, *bad, good), **env)[0]], want, "the markers")
+    stored = sorted(json.loads(p.read_text()) for p in (box.caches / "meeting-transcriber-slides").iterdir())
+    same([len(pages) for pages in stored], [2, 3], "pages stored, of the scan and of the good one")
+    same(mark(box, with_decks(box, *bad), **env)[0], [], "markers without the good one")
 
 
 @case("tools", "slides-course-folder")
 def slides_course(box: Box):
     "Without a deck of its own a lecture is matched to the class's PDFs, not its outline or schedule, or else to those saved from Canvas; each is read once."
     box.write("meetings/Vocab/Physics.txt", "@folder: ~/School/PHYS110/Lectures\n")
-    j, env = with_decks(box), pdftotext(box, SPIN, ROLL)
+    j, env = with_decks(box), pdftext(box, SPIN, ROLL)
     box.write("meetings/Canvas/Physics/Slides/canvas week.pdf", "%PDF")
     for f in ("Slides/syllabus.pdf", "Slides/notes.txt", "Lectures/class16.pdf"):
         box.write(f"home/School/PHYS110/{f}", "%PDF")
