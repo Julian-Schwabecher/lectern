@@ -189,8 +189,7 @@ def lists_word_lists(box: Box):
     all_right(rows)
 
 
-@case("parser", "lists-after-recordings", timeout=180)
-def lists_after_recordings(box: Box):
+def lists_after_recordings(box: Box, half: int):
     "The first recording of a class gives it a word list with its code. The timetable says the same when it is read again, whether all classes have one or only some."
     asked = [one for one in samples("lists") if "BEGIN:VEVENT" not in one[1]]   # in a calendar every event about a known class counts
     classes = [set(re.findall(r"(?m)^\S+ \S+ ([A-Z]+\d\w*)", "\n".join(want))) for _, _, want in asked]
@@ -203,17 +202,23 @@ def lists_after_recordings(box: Box):
 
     def said(answers: list) -> list:
         return [sorted(line.split("\t")[:5] for line in answer.split("\n")) for answer in answers]
-    texts = [text for _, text, _ in asked]
-    before, wrong, complete = said(readings(box, texts)), [], 0
-    for at in range(0, len(asked), 25):   # only a few at once: a code that is a class in one timetable is a room in another, and each word list takes time
-        group = range(at, min(at + 25, len(asked)))
-        own = sorted(code for code in set().union(*classes[at:at + 25]) if is_only_a_class(code, group))
+    # Only a few at once: a code that is a class in one timetable is a room in another, and each word list takes time.
+    groups = [range(at, min(at + 25, len(asked))) for at in range(0, len(asked), 25)][half::2]
+    before, wrong, complete = said(readings(box, [asked[i][1] for group in groups for i in group])), [], 0
+    for group in groups:
+        own = sorted(code for code in set().union(*(classes[i] for i in group)) if is_only_a_class(code, group))
         complete += sum(bool(classes[i]) and classes[i] <= set(own) for i in group)
+        first, before = before[:len(group)], before[len(group):]
         for some, which in {"": own, " of some classes": own[::2]}.items():
-            after = said(readings(box, texts[at:at + 25], word_lists(box, {code: code for code in which})))
-            wrong += [f"{title}{some}: {now}, not {then}" for (title, _, _), then, now in zip(asked[at:], before[at:], after) if then != now]
-    expect(complete > len(asked) / 2, f"only {complete} of {len(asked)} timetables have a word list for each class")
+            after = said(readings(box, [asked[i][1] for i in group], word_lists(box, {code: code for code in which})))
+            wrong += [f"{asked[i][0]}{some}: {now}, not {then}" for i, then, now in zip(group, first, after) if then != now]
+    read = sum(map(len, groups))
+    expect(complete > read / 2, f"only {complete} of {read} timetables have a word list for each class")
     expect(not wrong, f"{len(wrong)} timetables say something else after the first recordings.\n" + "\n".join(wrong[:8]))
+
+
+for half in (0, 1):   # every other 25 timetables each: all of them in one case took most of its time on GitHub's Macs
+    case("parser", f"lists-after-recordings-{half + 1}", timeout=180, args=(half,))(lists_after_recordings)
 
 
 @case("parser", "lists-open", timeout=120)
