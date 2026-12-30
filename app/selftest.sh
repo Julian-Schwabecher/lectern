@@ -1237,12 +1237,32 @@ if part cloud; then
 # Cloud clients: parsers, a mock API, and the Models page store.
 check "cloud: parsers and mock clients" \
   "$(CLOUD_CLIENTS="$OUT/cloud-py/cloud-clients.json" /usr/bin/python3 "$HERE/../cloud_clients.py" --selftest)" "OK"
+# Clients files from before OpenAI's whisper-1 ends. Only the first has something to move.
+mkdir -p "$OUT/cloud/saved" "$OUT/cloud/before"
+print -r -- '{"draft":"a","accurate":"b","later":{"n":1},"clients":[
+  {"id":"a","name":"OpenAI","kind":"openai","base_url":"https://api.openai.com/v1","model":"whisper-1","language":"en","check":"ok","check_detail":"The key worked.","extra":[1,"x"]},
+  {"id":"b","name":"Slash","kind":"openai","base_url":"https://API.OpenAI.com/v1/","model":"whisper-1","language":"en"},
+  {"id":"c","name":"Mini","kind":"openai","base_url":"https://api.openai.com/v1","model":"gpt-4o-mini-transcribe","language":"en"},
+  {"id":"d","name":"Campus","kind":"openai","base_url":"https://whisper.example/v1","model":"whisper-1","language":"en"}]}' > "$OUT/cloud/before/openai.json"
+print -r -- '{"draft":null,"clients":[{"id":"c","name":"Mini","kind":"openai","base_url":"https://api.openai.com/v1","model":"gpt-4o-mini-transcribe","language":"en"}]}' > "$OUT/cloud/before/other-model.json"
+print -r -- '{"draft":"d","clients":[{"id":"d","name":"Campus","kind":"openai","base_url":"https://api.openai.com.example/v1","model":"whisper-1","language":"en"}]}' > "$OUT/cloud/before/other-server.json"
+print -r -- '{"draft":"a","clients":[{"id":"a","kind":"openai","base_url":"https://api.openai.com/v1","model":"whisper-1"' > "$OUT/cloud/before/broken.json"
+# JSON, but without the name every client has: Lectern cannot read that one either
+print -r -- '{"draft":"a","clients":[{"id":"a","kind":"openai","base_url":"https://api.openai.com/v1","model":"whisper-1","language":"en"}]}' > "$OUT/cloud/before/no-name.json"
+cp "$OUT/cloud/before/"*.json "$OUT/cloud/saved/"
 CLOUD_CLIENTS="$OUT/cloud/cloud-clients.json" WORK_DIR="$OUT/cloud" "$BIN" --selftest-cloud "$OUT/cloud"
+check "cloud: a saved OpenAI client moves from whisper-1 to gpt-transcribe, and nothing else in the file changes" \
+  "$(/usr/bin/jq -S -c . "$OUT/cloud/saved/openai.json" 2>&1)" \
+  "$(/usr/bin/jq -S -c '.clients[0].model = "gpt-transcribe" | .clients[1].model = "gpt-transcribe"' "$OUT/cloud/before/openai.json")"
+for f in other-model other-server broken no-name; do
+  check "cloud: a clients file with nothing to move, or that cannot be read, is left as it is ($f)" \
+    "$(cmp "$OUT/cloud/before/$f.json" "$OUT/cloud/saved/$f.json" 2>&1 && print same)" "same"
+done
 check "cloud: a saved client can be assigned, then removed" \
   "$(cat "$OUT/cloud/cloud.txt" 2>/dev/null)" \
   $'clients: Campus Whisper · whisper-1\ndraft: Campus Whisper\naccurate: this Mac\nkey stored: yes\nkey in clients file: no\nready: Ready\naccurate after assign: Campus Whisper\nafter remove: 0 none none'
 check "cloud: setup picks the provider first, then only the fields that provider needs" \
-  "$(grep -F 'step 1: pick the provider' "$OUT/cloud/setup.txt" >/dev/null && grep -F 'openai: API key' "$OUT/cloud/setup.txt" >/dev/null && grep -F 'custom: Name, Base URL, Model, API key' "$OUT/cloud/setup.txt" >/dev/null && grep -F 'whisper-large-v3' "$OUT/cloud/setup.txt" >/dev/null && print yes || print no)" "yes"
+  "$(grep -F 'step 1: pick the provider' "$OUT/cloud/setup.txt" >/dev/null && grep -F 'openai: API key' "$OUT/cloud/setup.txt" >/dev/null && grep -F 'custom: Name, Base URL, Model, API key' "$OUT/cloud/setup.txt" >/dev/null && grep -F 'whisper-large-v3' "$OUT/cloud/setup.txt" >/dev/null && grep -F 'openai defaults: gpt-transcribe https://api.openai.com/v1' "$OUT/cloud/setup.txt" >/dev/null && grep -F 'custom defaults: whisper-1' "$OUT/cloud/setup.txt" >/dev/null && print yes || print no)" "yes"
 check "cloud: the Models page lists the saved client" \
   "$(grep -F 'Campus Whisper' "$OUT/cloud/models.txt" >/dev/null && grep -F 'Cloud clients' "$OUT/cloud/models.txt" >/dev/null && grep -F 'Ready' "$OUT/cloud/models.txt" >/dev/null && print yes || print no)" "yes"
 CLOUD_CHECK_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"

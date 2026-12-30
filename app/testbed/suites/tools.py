@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from bed import REPO, RUN, Box, case, expect, load_json, same, tone
+from suites import nightly
 
 SETTINGS = {"NOTES": "0", "CLASSIFIER": "off", "SETTLE_SECONDS": "0", "NIGHT_START": "0", "NIGHT_END": "24"}
 
@@ -721,11 +722,11 @@ HEARD = "Today we take the limit of the secant line."
 WORDS = [(w, round(0.1 + i * 0.4, 1), round(0.4 + i * 0.4, 1)) for i, w in enumerate(HEARD.split())]
 
 
-def assign(box: Box, kind: str, url: str) -> None:
+def assign(box: Box, kind: str, url: str, model: str = "m-1") -> None:
     """The draft goes to a cloud client, as the Models page saves it."""
     box.json("work/models.json", {"fast": "v2", "accurate": "off"})
     box.json("work/cloud-clients.json", {"draft": "c1", "accurate": None, "clients": [
-        {"id": "c1", "name": "Campus", "kind": kind, "base_url": url, "model": "m-1", "language": "en"}]})
+        {"id": "c1", "name": "Campus", "kind": kind, "base_url": url, "model": model, "language": "en"}]})
     box.json("work/cloud-keys.json", {"c1": KEY})
     box.write("meetings/Vocab/Calculus.txt", "@match: Calc\nsecant line\nRiemann\n")
     tone(box.inbox / f"{REC}.wav", 4)
@@ -828,6 +829,133 @@ def cloud_sentences(box: Box):
     same((files, len(service.seen)), (DONE, 2), "the Meetings folder, and the requests")
     same([(w["text"], round(w["start"], 1)) for t in made["turns"] for w in t["words"]],
          [("Today", 0.5), ("we", 0.7), ("take", 0.9), ("the", 2.0), ("limit", 2.2), ("of", 2.4), ("the", 2.6), ("secant", 2.8), ("line.", 3.0)], "the words")
+
+
+GPT_FORM = [("model", "gpt-transcribe"), ("response_format", "json"), ("languages[]", "en"), ("keywords[]", "secant line"), ("keywords[]", "Riemann")]
+
+
+def form(body: bytes) -> list[tuple[str, str]]:
+    """The fields of a request without its sound."""
+    return re.findall(r'name="([^"]+)"\r\n\r\n(.*?)\r\n--', body.decode("latin-1"), re.S)
+
+
+def gpt(hears):
+    """OpenAI's gpt-transcribe: it refuses the forms OpenAI's refuses, and gives the text hears(body) without any times."""
+    def answer(path, body):
+        sent = form(body)
+        names = {name for name, _ in sent}
+        if (("response_format", "json") not in sent or names & {"language", "timestamp_granularities[]"} or b"RIFF" not in body
+                or any(name == "keywords[]" and re.search(r"[<>\r\n]", value) for name, value in sent)):
+            return 400, {"error": {"message": "unsupported or invalid parameter"}}
+        said = hears(body)
+        return (200, {"text": said, "languages": [{"code": "en"}]}) if isinstance(said, str) else (said, {"error": {"message": "not now"}})
+    return answer
+
+
+def local_runs(box: Box) -> list[str]:
+    """The local models that ran: the draft model is "transcribe", the speaker labels are "process"."""
+    return sorted(c["argv"][0] for c in box.calls("fluidaudiocli"))
+
+
+@case("tools", "cloud-gpt-transcribe")
+def cloud_gpt(box: Box):
+    "OpenAI's model without times gets the form it takes, once. The transcript has its text, at the times of this Mac's own draft."
+    with Server(gpt(lambda body: HEARD)) as service:
+        assign(box, "openai", service.url, "gpt-transcribe")
+        with (box.meetings / "Vocab/Calculus.txt").open("a") as words:
+            words.write("a<b\n")   # one such keyword and OpenAI refuses the request
+        box.plan("fluidaudiocli", {"words": [[w.lower().strip("."), a, b, 0.9] for w, a, b in WORDS]})
+        _, made, files = draft(box)
+    same((files, [p for _, p, *_ in service.seen]), (DONE, ["/audio/transcriptions"]), "the Meetings folder, and the requests")
+    sent = form(service.seen[0][3])
+    same(sorted(f for f in sent if "<" not in f[1]), sorted(GPT_FORM), "the form")
+    same((made["engine"], made["asr_model"], [(w["text"], w["start"], w["end"]) for t in made["turns"] for w in t["words"]]),
+         ("cloud", "Campus (gpt-transcribe)", WORDS), "the transcript")
+    same(local_runs(box), ["process", "transcribe"], "local models that ran")
+    same(box.files(box.caches / "meeting-transcriber-cloud-draft"), [], "what is kept in the end")
+
+
+@case("tools", "cloud-gpt-hears-other-words")
+def cloud_gpt_differs(box: Box):
+    "Where OpenAI and this Mac heard different words the text is OpenAI's, the words both have keep their times, and the others lie between them."
+    here = [["today", 0.1, 0.3], ["we", 0.4, 0.5], ["um", 0.6, 0.7], ["take", 0.8, 1.0], ["the", 1.1, 1.2], ["limit", 1.8, 2.1], ["of", 2.2, 2.3],
+            ["the", 2.4, 2.5], ["sequent", 2.6, 2.9], ["line", 3.0, 3.3]]   # "um" is not in the text, "exact" and "secant" are only there
+    with Server(gpt(lambda body: "Today we take the exact limit of the secant line.")) as service:
+        assign(box, "openai", service.url, "gpt-transcribe")
+        box.plan("fluidaudiocli", {"words": here})
+        words = [w for t in draft(box)[1]["turns"] for w in t["words"]]
+    same(" ".join(w["text"] for w in words), "Today we take the exact limit of the secant line.", "the text")
+    same([(w["text"], w["start"], w["end"]) for w in words if w["text"] not in ("exact", "secant")],
+         [("Today", 0.1, 0.3), ("we", 0.4, 0.5), ("take", 0.8, 1.0), ("the", 1.1, 1.2), ("limit", 1.8, 2.1), ("of", 2.2, 2.3), ("the", 2.4, 2.5), ("line.", 3.0, 3.3)],
+         "the words both have")
+    times = [x for w in words for x in (w["start"], w["end"])]
+    same(times, sorted(times), "the times, in order")
+
+
+@case("tools", "cloud-gpt-down-then-back")
+def cloud_gpt_back(box: Box):
+    "While OpenAI takes nothing the recording waits in the Inbox, and what this Mac heard of it is kept: the next run asks only OpenAI."
+    down, kept = [True], box.caches / "meeting-transcriber-cloud-draft"
+    with Server(gpt(lambda body: 429 if down else HEARD)) as service:
+        assign(box, "openai", service.url, "gpt-transcribe")
+        box.plan("fluidaudiocli", {"words": [[*w, 0.9] for w in WORDS]})
+        same((draft(box, hasty=True)[2], len(box.files(kept))), (WAITS, 1), "the Meetings folder, and the files kept")
+        down.clear()
+        _, made, files = draft(box, hasty=True)
+    same((files, [(w["text"], w["start"], w["end"]) for t in made["turns"] for w in t["words"]]), (DONE, WORDS), "the Meetings folder and the words, with OpenAI back")
+    same((local_runs(box).count("transcribe"), box.files(kept)), (1, []), "runs of the draft model, and what is kept in the end")
+
+
+@case("tools", "cloud-gpt-long-recording")
+def cloud_gpt_long(box: Box):
+    "A long recording is cut in the pauses between the words, so that none is lost or there twice, and after a refusal it goes on where it stopped."
+    here = [[f"w{i + 1}", round(0.2 + i * 0.5 + i // 3 * 0.6, 1), round(0.6 + i * 0.5 + i // 3 * 0.6, 1), 0.9] for i in range(15)]   # a pause after every third
+    frames = bytearray(11 * 32000)
+    for i, (_, a, b, _) in enumerate(here):
+        frames[round(a * 32000):round(b * 32000)] = (1000 * (i + 1)).to_bytes(2, "little") * round((b - a) * 16000)   # word i sounds as the value i + 1 thousand
+    taken: list[str] = []
+
+    def hears(body):
+        if len(taken) - hears.before >= 1:
+            return 429
+        at = body.index(b"data", body.index(b"RIFF")) + 8
+        pcm = body[at:at + int.from_bytes(body[at - 4:at], "little")]
+        values = [round(int.from_bytes(pcm[k:k + 2], "little", signed=True) / 1000) for k in range(0, len(pcm) - 320, 320)]
+        taken.append(" ".join(f"w{v}" for v, before in zip(values, [0, *values]) if v and v != before))
+        return taken[-1]
+    with Server(gpt(hears)) as service:
+        assign(box, "openai", service.url, "gpt-transcribe")
+        with wave.open(str(box.inbox / f"{REC}.wav"), "wb") as out:
+            out.setnchannels(1), out.setsampwidth(2), out.setframerate(16000)
+            out.writeframes(bytes(frames))
+        box.plan("fluidaudiocli", {"words": here})
+        where = []
+        while "Processed" not in where and len(where) < 8:
+            hears.before = len(taken)
+            box.python("import cloud_clients as c, transcribe_meetings as t\nc.BUSY_WAITS, c.CHUNK_S = (0,) * len(c.BUSY_WAITS), 4.0\n"
+                       "sys.argv = ['transcribe_meetings.py']\nsys.exit(t.main())", env=SETTINGS)
+            where.append(next(f for f in box.files(box.meetings) if f.endswith(".wav")).split("/")[0])
+    expect(len(taken) > 2 and where == ["Inbox"] * (len(taken) - 1) + ["Processed"], f"where the recording is after each run: {where}, and what was taken: {taken}")
+    same(" ".join(taken).split(), [w for w, *_ in here], "the words in the pieces taken")
+    expect(all(int(piece.split()[-1][1:]) % 3 == 0 for piece in taken), f"a piece ends within a phrase: {taken}")
+    made = load_json(box.transcripts / f"Calculus/{REC}.json")
+    same([[w["text"].lower(), w["start"], w["end"]] for t in made["turns"] for w in t["words"]], [w[:3] for w in here], "the transcript")
+    same((local_runs(box).count("transcribe"), box.files(box.caches / "meeting-transcriber-cloud-draft")), (1, []), "runs of the draft model, and what is kept in the end")
+
+
+@case("tools", "cloud-gpt-accurate-pass")
+def cloud_gpt_accurate(box: Box):
+    "The accurate pass asks OpenAI's model without times in the form it takes, and keeps the times of the draft."
+    j = nightly.draft(box, turns=nightly.SPOKEN)
+    with Server(gpt(lambda body: "We defined limits. Any questions so far?")) as service:
+        assign(box, "openai", service.url, "gpt-transcribe")
+        (box.inbox / f"{REC}.wav").unlink()
+        box.json("work/cloud-clients.json", {**load_json(box.work / "cloud-clients.json"), "draft": None, "accurate": "c1"})
+        nightly.night(box)
+    same([sorted(form(body)) for *_, body in service.seen if body], [sorted(GPT_FORM)], "the forms sent")
+    starts = [(w["text"], w["start"]) for t in nightly.SPOKEN[:2] for w in t["words"]]   # the draft has "define"
+    same((load_json(j)["engine"], [(w["text"], w["start"]) for t in load_json(j)["turns"] for w in t["words"]]),
+         ("cloud-asr", [(w.replace("define", "defined"), a) for w, a in starts]), "the transcript")
 
 
 REFUSES = "blocked Campus (m-1) takes no recordings now, so they wait in the Inbox. "
