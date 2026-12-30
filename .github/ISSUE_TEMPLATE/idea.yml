@@ -1,0 +1,18 @@
+# The app opens this form with version in the address, so keep this file's name and that id.
+name: "An idea"
+description: "Something Lectern could do, or do better."
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: "What would you like Lectern to do?"
+      description: "Say what you want to get done, and how you do it now. This page is public. No recordings, transcripts or slides of a class, and no names of people in a screenshot."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Lectern version"
+      description: "You can leave this empty. With Lectern open, it is in the menu at the top of the screen, under Lectern → About Lectern."
+      placeholder: "0.0.21"
