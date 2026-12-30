@@ -7,7 +7,7 @@ import re
 import time
 
 from bed import PIPELINE, RUN, Box, Skip, case, expect, load_json, same, tone
-from suites.fastpass import CALC, REC, drop, go, models_here, notices
+from suites.fastpass import CALC, REC, drop, go, held, models_here, notices, privacy
 from suites.ui import faults
 from suites.windows import (REMOVE_LECTURE, TIMETABLE, behind, card, changes, controls, drive, page, reader, reading, shelf, transcript, uploaded,
                             window_title)
@@ -70,6 +70,20 @@ def page_during(box: Box):
           "Writing the transcript", "Waiting", "2026-11-05 14.10 Calculus.m4a", "For its draft"], "Activity")
     same(page(dumps["today"], "", "Classes")[-2:], [REC, "Step 2 of 5 · Transcribing"], "the draft on Today")
     same(window_title(dumps["opened"]), "Activity", "the page a click on it opens")
+
+
+@case("jobs", "page-while-macos-asks")
+def page_while_macos_asks(box: Box):
+    "While macOS asks whether python3 may open the recordings folder, neither Today nor Activity says that a draft is being made."
+    drop(box)
+    run = box.start([RUN.python, PIPELINE], env=privacy(box, "asks"))
+    box.until("no file says that the folder is being opened", lambda: held(box.caches / "meeting-transcriber.opening"))
+    expect(held(box.caches / "meeting-transcriber.lock"), "the draft pass has no lock, so this checks nothing")
+    dumps = drive(box, "page Today", "dump today", "page Activity", "dump activity")
+    expect(run.poll() is None, "the run was over too soon")
+    box.stop(run)
+    same([s for name in dumps for s in page(dumps[name]) if s in ("Drafting transcript", "The draft pass is running.", "Draft pass")], [], "drafts on Today and Activity")
+    same(page(dumps["activity"], "Now", "Accurate pass")[0], "Nothing is processing", "Activity")
 
 
 @case("jobs", "after-a-killed-run")

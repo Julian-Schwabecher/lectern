@@ -217,6 +217,38 @@ def two_with_one_id(box: Box):
     same(body(a.read(key))["turns"], body(item)["turns"], "the better one counts")
 
 
+@case("account_shelf", "names-and-corrections")
+def names_and_corrections(box: Box):
+    "A named speaker and a corrected paragraph reach the other Mac and can be taken back there. While one is being saved, the account waits."
+    a, b = Mac(box, "a"), Mac(box, "b")
+    key = full(a)
+    there = f"Calculus/{STEM}"
+    j = a.transcripts / f"{there}.json"
+    j.write_text(json.dumps({**a.json(there), "origin": {"id": "6f1c0e2a-0000-4000-8000-000000000001", "attempt": 1}}, indent=2))
+    first = a.read(key)
+    expect("6f1c0e2a" not in json.dumps(body(first)), "which recording of an iPhone it is goes to other Macs")
+    edit = """import transcribe_meetings as t
+j = Path(sys.argv[1]); d = json.loads(j.read_text()); n = int(sys.argv[2]); turn = d["turns"][n]
+out(t.edit_lecture(j, {**json.loads(sys.argv[3]), "id": d["id"], "turn": n, "seen": {k: turn[k] for k in ("start", "end", "speaker", "text")}}))"""
+    said = box.python(edit, j, "1", json.dumps({"do": "name", "name": "Alex"}), env=a.env)
+    expect(said["ok"], f"the name: {said}")
+    said = box.python(edit, j, "2", json.dumps({"do": "text", "text": "Because of /the/ limit."}), env=a.env)
+    expect(said["ok"], f"the correction: {said}")
+    item = a.read(key)
+    same((b.write(first), b.write(item, over=first)), (True, True), "written on the other Mac")
+    same(b.read(key), item, "read there")
+    same([(t["speaker"], t.get("label"), "was" in t) for t in b.json(there)["turns"]], [(t["speaker"], t.get("label"), "was" in t) for t in a.json(there)["turns"]], "names and corrections")
+    expect("Alex" in (b.transcripts / f"{there}.md").read_text(), "the page there doesn't have the name")
+    said = box.python(edit, b.transcripts / f"{there}.json", "1", json.dumps({"do": "name", "name": ""}), env=b.env)
+    expect(said["ok"], f"the name taken back: {said}")
+    back = b.read(key)
+    with open(Path(a.env["CACHES_DIR"]) / "meeting-transcriber-edits.lock", "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        same((a.write(back, over=item), a.read(key)), (False, item), "while somebody corrects it")
+    same((a.write(back, over=item), a.read(key)), (True, back), "after that")
+    same(a.json(there)["origin"]["attempt"], 1, "the iPhone's recording it is")
+
+
 @case("account_shelf", "names-that-were-taken-before")
 def names_taken(box: Box):
     "A lecture is still the same one under a name that another had, as an equal copy, and when its better version is what is left."

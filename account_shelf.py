@@ -42,8 +42,8 @@ from runtime import app_support, fit_name
 FORMAT = 1
 FILES = "account_files"
 MINE = "account"
-# Not in the text: the path of the recording, what is a field, and what follows from the name and the class.
-NOT_TEXT = {"audio", MINE, "id", "title", "started_at", "kind", "class", "marks"}
+# Not in the text: the path of the recording, which one of an iPhone it is (only the Mac that has it answers that iPhone), what is a field, and what follows from the name and the class.
+NOT_TEXT = {"audio", "origin", MINE, "id", "title", "started_at", "kind", "class", "marks"}
 TEXTS = (".md", ".srt", ".notes.md", ".otter.txt", ".import.txt", ".otter-summary.txt", ".import-summary.txt")
 FAMILY = (".json", *TEXTS, ".fast.json", ".fast.md", ".fast.srt", ".slides.json", ".slides")
 NAME = "\ue000name\ue000"   # stands for the lecture's name in its Markdown
@@ -176,7 +176,7 @@ def without_paths(value):
     return value
 
 
-SPOKEN = {"speaker", "text", "words", "math", "math_spans"}
+SPOKEN = {"speaker", "label", "text", "words", "was", "math", "math_spans"}
 
 
 def shared(d: dict) -> dict:
@@ -253,6 +253,11 @@ def passes_rest() -> Iterator[bool]:
             except OSError:
                 free = False
                 break
+        if free:   # nor does somebody correct a word or name a speaker meanwhile
+            try:
+                held.enter_context(tm.changing(5, must=True))
+            except tm.Busy:
+                free = False
         yield free
 
 
@@ -697,6 +702,8 @@ class Shelf:
         data["class"] = old["class"] if old and "class" in old and tm.draft_class(j, old) == item["class"] else item["class"]
         data.update(tm.identity_fields(j.stem, item["class"], {"id": item["id"]}))
         data["audio"] = old.get("audio") if old else audio
+        if old and "origin" in old:
+            data["origin"] = old["origin"]
         turns = tm.turns_from_json(data)
         for t in [*data["turns"], *(data.get("all_turns") or [])]:
             if isinstance(t.get("words"), list):

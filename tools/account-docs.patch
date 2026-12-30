@@ -1,5 +1,5 @@
 diff --git a/README.md b/README.md
-index 959c5e1..e8ff0df 100644
+index b926e39..7583fa3 100644
 --- a/README.md
 +++ b/README.md
 @@ -42,7 +42,7 @@
@@ -20,19 +20,19 @@ index 959c5e1..e8ff0df 100644
  
  These features do send something. Each is off until you set it up:
  
-@@ -131,6 +131,7 @@ These features do send something. Each is off until you set it up:
- | Sorting with Claude | About 1,000 words of each lecture whose name doesn't already give its class, with its name, time and length, which classes you recorded at that hour before, and each class's name, description and terms | Settings → General → Claude |
+@@ -132,6 +132,7 @@ These features do send something. Each is off until you set it up:
  | Study notes from Claude | The transcript's text, never the audio | Settings → General → Claude |
  | Canvas | Your access token, to your school's Canvas | Settings → Integrations |
+ | The link to your iPhone and iPad | The transcript and state of each recording from your iPhone or iPad, and this Mac's name, to your own private iCloud | Settings → Integrations |
 +| Lectern account | Your email address, and your transcripts, titles, classes, marks, word lists and chosen settings, encrypted on your Mac so that we can't read them. Never the audio | Settings → Account |
  | Google Calendar, signed in to directly | A sign-in with a Google client of your own, and read-only requests for your events. A Google account in the Mac's Calendar app needs none of this | Schedule |
  
  ## How accurate is it?
 diff --git a/app/Info.plist b/app/Info.plist
-index 24905af..d1e2470 100644
+index 8497679..da3eea2 100644
 --- a/app/Info.plist
 +++ b/app/Info.plist
-@@ -25,9 +25,9 @@
+@@ -27,9 +27,9 @@
  	<key>NSAudioCaptureUsageDescription</key>
  	<string>Lectern records the audio playing on this Mac — a class, a lecture video, or a call on headphones — into the Inbox for transcription on this Mac.</string>
  	<key>NSCalendarsFullAccessUsageDescription</key>
@@ -45,10 +45,10 @@ index 24905af..d1e2470 100644
  	<true/>
  	<key>NSMicrophoneUsageDescription</key>
 diff --git a/docs/GUIDE.md b/docs/GUIDE.md
-index 10b3d48..e4bca27 100644
+index 79392cf..0050e49 100644
 --- a/docs/GUIDE.md
 +++ b/docs/GUIDE.md
-@@ -46,6 +46,9 @@ calendars and their events, read-only. Calendars in the macOS Calendar app need
+@@ -48,6 +48,9 @@ calendars and their events, read-only. Calendars in the macOS Calendar app need
  A PDF or PowerPoint deck you attach to a recording stays beside that recording. Lectern
  reads it as extra context for that lecture. The files are not sent to Claude.
  
@@ -58,17 +58,17 @@ index 10b3d48..e4bca27 100644
  <p align="center">
    <img src="images/pipeline-detail.png" width="960" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with sorting into a class, Qwen naming and pyannote speaker labels, overnight hold, then the accurate pass.">
  </p>
-@@ -1624,7 +1627,8 @@ to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the n
- scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app icon, the recommended
+@@ -1797,7 +1800,8 @@ scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app
  models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar
- sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime,
+ sign-in). It first turns off the [link to your iPhone and iPad](#recordings-from-your-iphone-or-ipad),
+ the same way the switch does. Recordings, transcripts, word lists, downloaded models, the private runtime,
 -and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
 +and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**. A factory
 +reset also signs you out of a Lectern account and forgets the recovery key on this Mac.
  
  **Hotkeys** (Settings → Recording) is the same kind of preference. There is no
  global shortcut by default (`recordHotKeyCode` is `-1`). Click the control, press a
-@@ -1729,6 +1733,50 @@ tick the box first.
+@@ -1902,6 +1906,50 @@ tick the box first.
  To transcribe a file by hand, without moving it anywhere:
  `./transcribe_meetings.py ~/Downloads/call.m4a`
  
@@ -120,20 +120,20 @@ index 10b3d48..e4bca27 100644
  
  If this Mac wakes at 1:30 for Lectern, turn that switch off in **Set up…** first. Without Lectern,
 diff --git a/docs/guide/README.md b/docs/guide/README.md
-index 9b83a96..5ca6a7d 100644
+index 50229a3..2aebe06 100644
 --- a/docs/guide/README.md
 +++ b/docs/guide/README.md
-@@ -17,6 +17,7 @@ Each page has one Markdown source:
- | `schedule.html` | `sections/schedule.md` |
+@@ -18,6 +18,7 @@ Each page has one Markdown source:
  | `import.html` | `sections/import.md` |
  | `transcripts.html` | `sections/transcripts.md` |
+ | `study-tools.html` | `sections/study-tools.md` |
 +| `account.html` | `sections/account.md` |
  | `pipeline.html` | `sections/pipeline.md` |
  | `privacy.html` | `sections/privacy.md` |
  | `accuracy.html` | `sections/accuracy.md` |
 diff --git a/docs/guide/sections/account.md b/docs/guide/sections/account.md
 new file mode 100644
-index 0000000..ef924e9
+index 0000000..e430219
 --- /dev/null
 +++ b/docs/guide/sections/account.md
 @@ -0,0 +1,63 @@
@@ -201,29 +201,29 @@ index 0000000..ef924e9
 +
 +What the server can see, and who runs it, is on [Privacy](privacy.html#lectern-account).
 diff --git a/docs/guide/sections/privacy.md b/docs/guide/sections/privacy.md
-index fb06efc..d7bae85 100644
+index 7d04358..8d1c49b 100644
 --- a/docs/guide/sections/privacy.md
 +++ b/docs/guide/sections/privacy.md
 @@ -2,7 +2,7 @@
  
  See what stays on the Mac, and which optional extras send data elsewhere.
  
--By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account.
-+By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Without a Lectern account, none of those files goes to a server of ours. The [account](account.html) is optional, and there is no subscription.
+-By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account. The [link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad), off until you turn it on, also stores data in your private iCloud database.
++By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Without a Lectern account, none of those files goes to a server of ours. The [account](account.html) is optional, and there is no subscription. The [link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad), off until you turn it on, also stores data in your private iCloud database.
  
  <span id="default-everything-stays-on-this-mac"></span>
  
-@@ -35,6 +35,7 @@ Each of these is off until you turn it on.
- | Settings → General → Claude → Write study notes | The whole transcript goes to Claude to write study notes, with its speakers and times, the slide markers, and the course name and date. The audio stays here |
+@@ -36,6 +36,7 @@ Each of these is off until you turn it on.
+ | Settings → Integrations → iPhone and iPad | The transcript and state of each recording from your iPhone or iPad, and this Mac's name, go to your private iCloud database. [What is stored](#the-link-to-your-iphone-and-ipad) |
  | Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists beside your recordings |
  | Schedule → Timetable → Google Calendar…, with a Google client of your own | A sign-in to Google, then read-only requests for the account's calendars and their events. Calendars in the macOS Calendar app need no such sign-in |
 +| Settings → Account | Your email address, and your transcripts, titles, classes, marks, word lists and chosen settings, encrypted on your Mac so that we can't read them. Never the audio |
  
  A GPU machine is a computer you name. The audio travels over SSH. A VPN such as Tailscale keeps it off the open internet. See [How transcription works](pipeline.html).
  
-@@ -50,6 +51,22 @@ In 0.0.18 two things could still reach Claude with the boxes unticked, on a Mac
+@@ -79,6 +80,22 @@ If you ever reset the encrypted data of your Apple Account, nobody can read what
  
- Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-token.json`, readable only by you, and only after Canvas accepts it. Disconnect forgets the token. Word lists already written stay.
+ [**Hand Over Lectures…**](study-tools.html) makes a text file of a class's transcripts, for tools such as Gemini Notebook, ChatGPT and Claude. Lectern sends it nowhere. When you upload it, the words of your lecturer and of other students leave this Mac, and some courses forbid that.
  
 +## Lectern account
 +
@@ -245,7 +245,7 @@ index fb06efc..d7bae85 100644
  
  **Report a problem…** and **Suggest something…** in the **Help** menu, and the button at the bottom of **Activity**, open a form on GitHub in your browser. The link says which form to open, and these facts. GitHub gets them when the page opens, before you submit anything:
 diff --git a/docs/guide/sections/settings.md b/docs/guide/sections/settings.md
-index 5e5e865..0b64d00 100644
+index 5d837bc..67e18a5 100644
 --- a/docs/guide/sections/settings.md
 +++ b/docs/guide/sections/settings.md
 @@ -2,7 +2,7 @@
@@ -260,7 +260,7 @@ index 5e5e865..0b64d00 100644
 @@ -10,6 +10,7 @@ Every setting is in the app, except three that Lectern reads only when it starts
  - **Models**: which model writes the draft and which one the accurate pass. See [Models](models.html)
  - **Dictionary**: each class's word list. See [Classes and word lists](classes.html)
- - **Integrations**: Canvas, and lectures from other transcription apps. See [Import recordings](import.html)
+ - **Integrations**: Canvas, lectures from other transcription apps, and the link to your iPhone and iPad. See [Integrations](#integrations)
 +- **Account**: an optional account that syncs transcripts to your other Macs. See [Account](account.html)
  
  The app writes pipeline choices into the launchd agents' environment (`~/Library/LaunchAgents/com.$USER.meeting-transcriber*.plist`) and keeps a copy in `~/Library/Application Support/Lectern/setup.json`, which a re-install applies again.
@@ -269,8 +269,8 @@ index 5e5e865..0b64d00 100644
  
  **Rerun onboarding…** plays the first-launch walkthrough again, like **Help → How Lectern works…**. It changes nothing.
  
--**Factory reset…** asks first, then puts every setting back to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app icon, the recommended models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime, and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
-+**Factory reset…** asks first, then puts every setting back to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app icon, the recommended models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime, and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**. A factory reset also signs you out of a Lectern account and forgets the recovery key on this Mac.
+-**Factory reset…** asks first, then puts every setting back to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app icon, the recommended models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar sign-in). It first turns off the [link to your iPhone and iPad](#iphone-and-ipad), the same way the switch does. Recordings, transcripts, word lists, downloaded models, the private runtime, and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
++**Factory reset…** asks first, then puts every setting back to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app icon, the recommended models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar sign-in). It first turns off the [link to your iPhone and iPad](#iphone-and-ipad), the same way the switch does. Recordings, transcripts, word lists, downloaded models, the private runtime, and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**. A factory reset also signs you out of a Lectern account and forgets the recovery key on this Mac.
 +
 +## Account
 +
@@ -279,7 +279,7 @@ index 5e5e865..0b64d00 100644
  ## Advanced settings…
  
 diff --git a/docs/index.html b/docs/index.html
-index 252f0d4..d82731c 100644
+index 395d495..89bcf01 100644
 --- a/docs/index.html
 +++ b/docs/index.html
 @@ -1172,7 +1172,7 @@ civility</pre></div>
@@ -288,7 +288,7 @@ index 252f0d4..d82731c 100644
        <h2 id="privacy-h">Nothing goes to an AI service unless you turn it on</h2>
 -      <p class="sub">By default, recording, both passes, speaker labels and sorting all run on your Mac. Lectern has no server and no accounts.</p>
 +      <p class="sub">By default, recording, both passes, speaker labels and sorting all run on your Mac. You don't need an account. If you make one, your lectures are encrypted on your Mac before they reach our server, and we can't read them.</p>
-       <p class="sub">The first time you open Lectern, it asks where your lectures go. If you leave it at iCloud Drive, Apple syncs them to your own account. To keep them off iCloud, choose This Mac only. They then go in Documents, so check that iCloud isn't syncing Documents too. If you change this later, the lectures you have stay where they are, and Lectern shows only what is in the new folder. To see the old ones in Lectern again, <a href="guide/privacy.html#default-everything-runs-on-this-mac">move their files over</a>.</p>
+       <p class="sub">The first time you open Lectern, it asks where your lectures go. If you leave it at iCloud Drive, Apple syncs them to your own account. To keep them off iCloud, choose This Mac only. They then go in Documents, so check that iCloud isn't syncing Documents too. The link to your iPhone and iPad, off until you turn it on, uses your private iCloud whichever folder you choose. If you change this later, the lectures you have stay where they are, and Lectern shows only what is in the new folder. To see the old ones in Lectern again, <a href="guide/privacy.html#default-everything-runs-on-this-mac">move their files over</a>.</p>
        <p class="rules"><b>Ask before you record.</b> Many schools require the instructor's permission to record a class, and some courses forbid giving course material to AI services. Check the rules first, and check again before you turn on Claude or an online transcription service.</p>
      </div>
 @@ -1211,6 +1211,10 @@ civility</pre></div>
@@ -303,12 +303,12 @@ index 252f0d4..d82731c 100644
        <p class="pv-note" id="pv-note">These switches only show what each choice sends. Lectern also checks for updates about once an hour and downloads its models once. Neither sends a recording. <a href="guide/privacy.html">Privacy in full</a></p>
      </div>
 diff --git a/tools/build_docs.py b/tools/build_docs.py
-index d55d31d..7fc3462 100644
+index 889ff61..a697b3a 100644
 --- a/tools/build_docs.py
 +++ b/tools/build_docs.py
-@@ -92,6 +92,13 @@ PAGES = [
+@@ -99,6 +99,13 @@ PAGES = [
          "kind": "How-to",
-         "blurb": "Read, search, copy, and find the files Lectern writes for each lecture.",
+         "blurb": "Hand a class's lectures to Gemini Notebook, ChatGPT, or Claude in one file.",
      },
 +    {
 +        "slug": "account",
