@@ -10,6 +10,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// A pane came on screen and wants its values.
     var onSelect: (Page) -> Void = { _ in }
     var onDrop: (URL) -> Void = { _ in }
+    var onLeaveAccount: () -> Void = {}
     private static let paneKey = "settingsPane"
 
     init(_ scrolls: [Page: NSScrollView]) {
@@ -39,10 +40,25 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         window.center()
         window.setFrameAutosaveName("LecternSettings")
         select(current)
+        NotificationCenter.default.addObserver(forName: AccountController.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncPanes() }
+        }
+    }
+
+    /// Account comes and goes with its server.
+    private func syncPanes() {
+        guard let toolbar = window.toolbar else { return }
+        let id = NSToolbarItem.Identifier(Page.account.title), at = toolbar.items.firstIndex { $0.itemIdentifier == id }
+        if accountShown, at == nil { toolbar.insertItem(withItemIdentifier: id, at: toolbar.items.count) }
+        if !accountShown, let at {
+            if current == .account { select(.general) }
+            toolbar.removeItem(at: at)
+        }
     }
 
     func select(_ page: Page) {
         guard let scroll = scrolls[page] else { return }
+        if current == .account, page != .account { onLeaveAccount() }
         current = page
         window.title = page.title
         window.toolbar?.selectedItemIdentifier = .init(page.title)
@@ -71,7 +87,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     }
 
     // The shortcut box listens while it has the keyboard, and the global shortcut is off until it stops.
-    func windowWillClose(_: Notification) { window.makeFirstResponder(nil) }
+    func windowWillClose(_: Notification) { window.makeFirstResponder(nil); onLeaveAccount() }
     func windowDidResignKey(_: Notification) {
         if let box = window.firstResponder as? HotkeyRecorderButton, box.recording { window.makeFirstResponder(nil) }
     }

@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Lectern's installer: build the app, with no options.
 #   - checks for the Command Line Tools
-#   - builds FluidAudio (the draft CLI and speaker labels) into the app
+#   - builds FluidAudio (the draft CLI and speaker labels) into the app, except on an Intel Mac, which can't use it
 #   - builds Lectern.app (the Dock app, the menu bar, and the transcriber) and starts it at login
 #   - the app loads its own launchd agents and the watchdog, keeping settings already saved
 # After the app is built, Lectern itself installs its private Python and ffmpeg, and downloads

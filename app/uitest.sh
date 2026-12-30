@@ -143,7 +143,30 @@ run_ui() {
   local code=0
   "$BIN" --uitest-ui "$OUT/ui" $SET || code=$?
   cat "$OUT/ui/ui.txt"
+  run_ui_intel || code=1
   return $code
+}
+
+# The pages an Intel Mac has of its own, as pictures: a recording that waits for the night, and one that missed it.
+run_ui_intel() {
+  local dir="$OUT/ui-intel" now=$(date +%s) night="$OUT/night"
+  mkdir -p "$dir" "$night/Inbox" "$night/work" "$night/caches" "$night/agents"
+  cp -R "$OUT/meetings/Transcripts" "$OUT/meetings/Vocab" "$night/"
+  local today="$(date '+%Y-%m-%d') 08.10 Calculus.m4a" late="$(date -v-2d '+%Y-%m-%d') 14.10 Physics.m4a"
+  local waits=(env LECTERN_INTEL=1 MEETINGS_DIR="$night" WORK_DIR="$night/work" CACHES_DIR="$night/caches" LAUNCH_AGENTS_DIR="$night/agents"
+    LECTERN_SUPPORT="$night/work" MODEL_CONFIG="$night/work/models.json" SETUP_FILE="$night/work/setup.json")
+  print -r -- "{\"completed\":true,\"save\":\"folder\",\"meetingsDir\":\"$night\"}" > "$night/work/setup.json"
+  print '{"fast":"v2","accurate":"off"}' > "$night/work/models.json"
+  touch "$night/Inbox/$today"
+  print -l overnight "inbox $((now - 60)) $today" "accurate off" > "$night/caches/meeting-transcriber.status"
+  print -l "case waits" "page Today" "snapshot today" "page Activity" "snapshot activity" "page General" "snapshot general" \
+    "page Models" "snapshot models" > "$dir/waits.txt"
+  "${waits[@]}" "$BIN" --uitest-ui "$dir" --script "$dir/waits.txt" $SET || return 1
+  touch "$night/Inbox/$late"
+  print -l overnight "inbox $((now - 172800)) $late" "inbox $((now - 60)) $today" "accurate off" > "$night/caches/meeting-transcriber.status"
+  print -l "case missed" "page Today" "snapshot today" "page Activity" "snapshot activity" > "$dir/missed.txt"
+  "${waits[@]}" "$BIN" --uitest-ui "$dir" --script "$dir/missed.txt" $SET || return 1
+  SELFTEST_KEEP="$dir/setup" "$HERE/selftest.sh" intel
 }
 
 run_speed() {

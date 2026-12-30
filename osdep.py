@@ -316,6 +316,18 @@ def to_disk(f) -> None:
         os.fsync(f.fileno())
 
 
+def only_shared(f) -> bool:
+    """Whether those who hold the lock of this file share it, as the account's sync does. Lectern for Windows has no account."""
+    if WINDOWS:
+        return False
+    try:
+        fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    fcntl.flock(f, fcntl.LOCK_UN)
+    return True
+
+
 PATIENCE = 8.0   # seconds a file may be held by a virus scanner, OneDrive or a reader before a rename gives up
 
 

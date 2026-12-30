@@ -116,6 +116,11 @@ notarization doesn't check that.
 Follow the steps at the top of `app/release.sh`, in the same Terminal window, with one change: add `--draft` to `gh release create`. Only
 people who can write to the repository see a draft, so you can test the real download before anyone gets it.
 
+The script makes both versions, the one for Apple Silicon and the one for Intel Macs, so Apple gets four uploads: two apps and two disk
+images. `--continue` skips what is finished. Each version has its own feed, `docs/appcast.xml` and `docs/appcast-intel.xml`, and both are
+written at the very end. To check the Intel app by hand as in step 5, build it with `LECTERN_ARCH=x86_64 app/build.sh --build-only` and use
+`app/build/intel/Lectern.app`. In step 7, an Intel Mac needs `Lectern-Intel.dmg` and `appcast-intel.xml`.
+
 The first notarized version changes the signature, and macOS remembers most permissions by that. Its notes have to say:
 
 - macOS asks for the microphone once more. Before your next class, press Record, click Allow, then stop the recording.

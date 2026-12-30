@@ -42,9 +42,11 @@ LECTURES = TESTDATA / "lectures"
 CLIPS = LECTURES / "media" / "clips"
 FAKES = BED / "fakes"
 RESULTS = Path(os.environ.get("BED_RESULTS") or BED / "results").resolve()   # elsewhere for a second run at the same time
-CACHE = BED / "cache"            # kept between runs: recognized timetable photos, coverage builds
+CACHE = BED / "cache"            # kept between runs: recognized timetable photos, compiled Python, coverage builds
+COMPILED = CACHE / "python"
 PIPELINE = REPO / "transcribe_meetings.py"
 BUILT_APP = APP / "build" / "Lectern.app"
+LINUX = sys.platform == "linux"  # GitHub's Linux machines run the cases that need neither the app nor macOS, without the guard
 REAL_HOME = Path.home()
 REAL_SUPPORT = REAL_HOME / "Library/Application Support/Lectern"
 # The app under test runs as its own app, so macOS keeps its preferences apart from the installed Lectern's.
@@ -56,7 +58,7 @@ os.environ.setdefault("TZ", "America/Toronto")
 os.environ["USER"] = os.environ["LOGNAME"] = pwd.getpwuid(os.getuid()).pw_name
 time.tzset()
 OWN_FOLDERS = ("Caches", "HTTPStorages", "Saved Application State", "WebKit")  # where macOS keeps things per bundle ID
-GRAPHICS = Path(os.confstr(65538) or tempfile.gettempdir())   # and what it compiled to draw an app's windows (_CS_DARWIN_USER_CACHE_DIR)
+GRAPHICS = Path((not LINUX and os.confstr(65538)) or tempfile.gettempdir())   # and what it compiled to draw an app's windows (_CS_DARWIN_USER_CACHE_DIR)
 
 
 class Skip(Exception):
@@ -77,6 +79,7 @@ class Case:
     known: str = ""               # a known bug: the case must keep failing until the mark is removed
     batch: Callable | None = None  # several cases answered by one process: batch(cases) -> rows
     file: str = ""                # the suite file it was registered in, such as suites.windows
+    linux: bool = False           # on GitHub a Linux machine runs it, and the Macs leave it out (--without-linux)
 
     def __post_init__(self) -> None:
         frame = sys._getframe(1)
@@ -88,11 +91,12 @@ class Case:
 CASES: list[Case] = []
 
 
-def case(suite: str, name: str, *, timeout: int = 60, serial: bool = False, known: str = "", args: tuple = ()):
+def case(suite: str, name: str, *, timeout: int = 60, serial: bool = False, known: str = "", args: tuple = (),
+         linux: bool = False):
     """Register a case. `args` are passed after the box, for cases made in a loop."""
     def add(fn: Callable) -> Callable:
         CASES.append(Case(suite, f"{suite}-{name}" if not name.startswith(f"{suite}-") else name,
-                          (lambda box: fn(box, *args)), (fn.__doc__ or "").strip(), timeout, serial, known))
+                          (lambda box: fn(box, *args)), (fn.__doc__ or "").strip(), timeout, serial, known, linux=linux))
         return fn
     return add
 
@@ -188,6 +192,20 @@ def pipeline_python() -> str:
     return str(private) if private.exists() else sys.executable
 
 
+def compile_python() -> None:
+    """Compile Python's own library, the pipeline and the fakes once. Apple's Python comes without compiled files, and a case
+    may not write any, so each of the thousands of processes in a run compiled what it imports for itself: a fake took
+    100 ms on GitHub's Macs, of which Python needs 26. A file that changed since is compiled again."""
+    code = """import compileall, re, sys, sysconfig
+unused = re.compile("/(test|tests|idlelib|lib2to3|site-packages|tkinter|turtledemo|ensurepip|distutils)/")
+compileall.compile_dir(sysconfig.get_paths()["stdlib"], quiet=2, rx=unused)
+for folder in sys.argv[1:]:
+    compileall.compile_dir(folder, maxlevels=0, quiet=2)"""
+    for python in {RUN.python, "/usr/bin/python3"}:   # the second is what the fakes start with
+        subprocess.run([python, "-c", code, str(REPO), str(FAKES)], env={**os.environ, "PYTHONPYCACHEPREFIX": str(COMPILED)},
+                       capture_output=True)   # without it everything works, only slower
+
+
 def guard_profile() -> str:
     """No write into the real home, no launchd, no notifications, no internet, no opening of other apps, no clipboard:
     a test that tries is refused.
@@ -208,6 +226,10 @@ def guard_profile() -> str:
 (deny network-outbound (remote ip))
 (allow network-outbound (remote ip "localhost:*"))
 """
+
+
+def guarded(cmd: list[str]) -> list[str]:
+    return ["/usr/bin/sandbox-exec", "-f", str(RUN.guard), *cmd] if RUN.guard else cmd
 
 
 def clone_app(folder: Path, bundle_id: str = BUNDLE_ID, source: Path = BUILT_APP) -> Path:
@@ -322,7 +344,9 @@ class Box:
             "HOME": str(self.home),
             "CFFIXED_USER_HOME": str(self.home),   # what HOME is to Python, this is to Cocoa
             "PYTHONDONTWRITEBYTECODE": "1",
+            **({} if RUN.coverage else {"PYTHONPYCACHEPREFIX": str(COMPILED)}),   # see compile_python
             "PYTHONUTF8": "1",
+            **({"PYTHONPATH": str(FAKES / "linux")} if LINUX else {}),
             "BED_CALLS": str(self.calls_dir),
             "BED_PLANS": str(self.plans),
             "MEETINGS_DIR": str(self.meetings),
@@ -374,6 +398,13 @@ class Box:
             for name in ("config.json", "model.safetensors") if model.get("mlx") else ():
                 self.write(f"hf-hub/models--{model['mlx'].replace('/', '--')}/snapshots/bed/{name}", "{}")
 
+    def _with(self, env: dict | None) -> dict:
+        """The environment of a command, with what the case adds to it. None takes a variable away."""
+        merged = {k: str(v) for k, v in {**self.env, **(env or {})}.items() if v is not None}
+        if "PYTHONDONTWRITEBYTECODE" not in merged:
+            merged.pop("PYTHONPYCACHEPREFIX", None)   # this case looks at where Python writes them when nobody says so
+        return merged
+
     def _before_the_night(self, cmd: list) -> None:
         if self.overnight_model and any("--nightly" in str(c) for c in cmd):
             self.put_overnight_models()   # without one the night job doesn't start the stand-in for it
@@ -387,8 +418,8 @@ class Box:
             raise Skip("the run was stopped")
         self._before_the_night(cmd)
         cmd = [str(c) for c in cmd]
-        merged = {k: str(v) for k, v in {**self.env, **(env or {})}.items() if v is not None}
-        full = ["/usr/bin/sandbox-exec", "-f", str(RUN.guard), *cmd] if RUN.guard else cmd
+        merged = self._with(env)
+        full = guarded(cmd)
         proc = subprocess.Popen(full, env=merged, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                 errors="replace", stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
                                 cwd=str(cwd or self.root), start_new_session=True)
@@ -424,10 +455,10 @@ class Box:
         """Start a command in the guard and go on, for cases that interrupt it. End it with `stop`.
         What it prints is in the file `proc.said`."""
         self._before_the_night(cmd)
-        merged = {k: str(v) for k, v in {**self.env, **(env or {})}.items() if v is not None}
+        merged = self._with(env)
         said = self.root / f"started-{len(self._started) + 1}.log"
         with open(said, "wb") as log:
-            proc = subprocess.Popen(["/usr/bin/sandbox-exec", "-f", str(RUN.guard), *map(str, cmd)], env=merged,
+            proc = subprocess.Popen(guarded([str(c) for c in cmd]), env=merged,
                                     stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                     cwd=str(self.root), start_new_session=True)
         proc.said = said
@@ -453,6 +484,13 @@ class Box:
                 return value
             time.sleep(0.05)
         raise AssertionError(f"after {seconds:.0f} s: {what}")
+
+    def cramped(self, cmd: list, kb: int, **kw) -> subprocess.CompletedProcess:
+        """Run a command on a disk where no file can grow past `kb`."""
+        # Apple's python3 only looks up the real one, and remembers it for a while. When it has forgotten, it asks xcodebuild,
+        # which dies of the limit, and then no fake starts. So it is asked just before.
+        self.run(["/usr/bin/python3", "-c", "0"])
+        return self.run(["/bin/zsh", "-fc", f'ulimit -f {kb * 2}; exec "$@"', "zsh", *cmd], **kw)
 
     def app(self, *args, **kw) -> subprocess.CompletedProcess:
         """The app under test, as its own copy with its own preferences."""
@@ -541,7 +579,7 @@ def _alive(group: int) -> bool:
 def at_work(plans: Path | None = None) -> list[tuple[int, Path]]:
     """Every process that was started for a sandbox, or for this one, with the plans folder it was given.
     Its process group is not enough: whatever the app starts gets a group of its own."""
-    said = subprocess.run(["/bin/ps", "-AEwwo", "pid=,command="], capture_output=True, text=True, errors="replace").stdout
+    said = subprocess.run(["/bin/ps", *(("axeww", "-o") if LINUX else ("-AEwwo",)), "pid=,command="], capture_output=True, text=True, errors="replace").stdout
     found = [(int(m[1]), Path(m[2])) for m in re.finditer(r"^ *(\d+) .*? BED_PLANS=(/\S+)", said, re.M)]
     return [(pid, folder) for pid, folder in found if plans in (None, folder)]
 

@@ -31,6 +31,7 @@ func uitestStayOutOfTheWay() -> Bool {
     swap(NSMenu.self, #selector(NSMenu.popUp(positioning:at:in:)), #selector(NSMenu.quietPopUp(positioning:at:in:)))
     swap(NSSharingServicePicker.self, #selector(NSSharingServicePicker.show(relativeTo:of:preferredEdge:)),
          #selector(NSSharingServicePicker.quietShow(relativeTo:of:preferredEdge:)))
+    MainActor.assumeIsolated { UItestAccount.connect() }
     return true
 }
 
@@ -520,6 +521,18 @@ extension App {
             case "quit-soon":
                 // Quits after so many ms, whatever Lectern is waiting for by then: `quit-soon 500`, then `stop`.
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(arg) ?? 100)) { NSApp.terminate(nil) }
+            case "account":
+                // The stand-in for the Lectern account, see UItestAccount.step.
+                let (said, problem) = MainActor.assumeIsolated { UItestAccount.step(arg) }
+                note = said
+                if let problem { problems.append(problem) }
+            case "delete-everywhere":
+                // The line of a lecture's right-click menu: `delete-everywhere 0` picks it for the first one, `delete-everywhere none` finds it gone.
+                let menu = window.recordings.uitestAccountMenu(row: Int(arg) ?? 0)
+                let at = menu.indexOfItem(withTitle: "Delete everywhere…")
+                if (at < 0) != (arg == "none") { problems.append("the menu of a lecture says \(menu.items.map(\.title))") }
+                if at >= 0, arg != "none" { menu.performActionForItem(at: at) }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.3))
             case "shell":
                 // Something that happens on the disk meanwhile: `shell mv Inbox away`.
                 let p = Process()
@@ -928,6 +941,18 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
             uitestHideOthers(window)
         }
         return ("", nil)
+    case "gone":
+        // gone 5 text: waits up to 5 s until no window says the words any more.
+        let parts = arg.split(separator: " ", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let limit = Double(parts[0]) else { return ("", "gone needs SECONDS TEXT") }
+        let end = Date().addingTimeInterval(limit)
+        func said() -> String { uitestRoots(window).flatMap { uitestTexts($0, without: sidebar) }.joined(separator: "\n") }
+        while said().localizedCaseInsensitiveContains(parts[1]) {
+            if Date() > end { return (said(), "after \(parts[0]) s something still says \(parts[1])") }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            uitestHideOthers(window)
+        }
+        return ("", nil)
     case "hidden":
         // The promise of uitestStayOutOfTheWay: whoever is using the Mac sees nothing of this and keeps the focus.
         let seen = uitestSeen + NSApp.windows.filter { $0.isVisible && $0.alphaValue > 0 }.map(uitestWindowName)
@@ -939,6 +964,11 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         guard let front = uitestRoots(window).first?.window else { return ("", "no window") }
         settle()
         dumpWindowImage(front, out.appendingPathComponent("\(arg.isEmpty ? "front" : arg).png"))
+        return ("", nil)
+    case "picture-dark":
+        guard let front = uitestRoots(window).first?.window else { return ("", "no window") }
+        settle()
+        dumpWindowImage(front, out.appendingPathComponent("\(arg).png"), dark: true)
         return ("", nil)
     case "rows":
         let all = rows()
@@ -971,6 +1001,8 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
             shown.appearance = nil
             shown.window?.appearance = nil
         }
+        // Settings may be closed now and still have the light look of an earlier picture.
+        uitestSettings(window)?.appearance = nil
         settle()
         return ("", nil)
     case "dump":

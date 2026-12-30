@@ -32,6 +32,8 @@ app/testbed.sh --build parser          # builds if the code is newer, then runs 
 app/testbed.sh --build 'windows-menu*' # or the cases with these names
 ```
 
+`LECTERN_ARCH=x86_64 app/build.sh --build-only` builds the version for Intel Macs, in `app/build/intel`, also on Apple Silicon. On an Intel Mac that is what you get without it, but the compiler has to be Swift 6.3 or later, which doesn't come with the tools for macOS 15. The tests are for Apple Silicon; **Intel build** on GitHub runs a part of them on an Intel Mac.
+
 The first build downloads Sparkle. The tests use stand-ins for the speech models and run apart from your own Lectern and its files. The [test bed's README](app/testbed/README.md) says what each suite covers and how to add a case.
 
 `./install.sh` is different: it replaces the Lectern in `~/Applications` and starts it at login.
@@ -47,11 +49,12 @@ The guide's text is in `docs/guide/sections`. [Its README](docs/guide/README.md)
 
 ### Tests on GitHub
 
-A pull request from a fork starts no tests in this repository. They run in your fork, on GitHub's Macs, once you allow it:
+A pull request that is ready for review gets the **Mac tests** on GitHub's Macs, and so does every push to it. A draft, or one that conflicts with `main`, gets none. One that changes nothing the tests read, such as only this page, is passed without a Mac. For a pull request from a fork, the maintainer may have to allow the run first.
+
+To see the result before you open a pull request, run them in your fork:
 
 1. Open the **Actions** tab of your fork and turn workflows on.
-2. Push your branch. **Mac tests** starts by itself, unless you changed only the guide's text or the README.
-3. Put the link to that run in your pull request.
+2. Push your branch, choose **Mac tests** and **Run workflow**, and pick the branch. Or from the command line: `git push -f origin HEAD:refs/heads/mac-tests/try`.
 
 A run takes about half an hour. Without a Mac, this is how you test a change to the app.
 

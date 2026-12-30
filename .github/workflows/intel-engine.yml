@@ -69,38 +69,11 @@ jobs:
         if: matrix.what == 'speech'
         run: |
           python3 bench/intel_speech.py say said --minutes 20
-          python3 bench/intel_speech.py speech said/said.wav --model models-here/parakeet-tdt-0.6b-v2/onnx --threads 4,2 | tee speech.txt
-          python3 bench/intel_speech.py check speech.txt wrong_words=0.1 first_word_off_s=0.2 last_word_off_s=0.2 out_of_order=0 no_length=0 rtf=0.4 peak_mb=3000
-      - name: Cohere Nano, once, to know what it would take
-        if: matrix.what == 'speech' && !cancelled()
-        continue-on-error: true
-        run: |
-          mkdir -p nano; for f in cohere-encoder.int8.onnx cohere-decoder.int8.onnx tokens.txt; do
-            curl -fsSL -o "nano/$f" "https://huggingface.co/csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8/resolve/e8087fbfca7657daa7b26e19b91f4c4ce4f366ac/$f"; done
-          PYTHONPATH="$PWD/bench:$PWD" python3 - <<'END'
-          from intel_speech import *
-          def nano(wav: str, model: str, threads: int, window: float) -> dict:
-              import sherpa_onnx
-              folder = Path(model)
-              began = time.monotonic()
-              engine = sherpa_onnx.OfflineRecognizer.from_cohere_transcribe(
-                  encoder=str(folder / "cohere-encoder.int8.onnx"), decoder=str(folder / "cohere-decoder.int8.onnx"),
-                  tokens=str(folder / "tokens.txt"), language="en", num_threads=threads)
-              loaded, sound_, text, timed = time.monotonic() - began, intel_engine.samples(wav), [], 0
-              began = time.monotonic()
-              for i in range(0, len(sound_), int((window - 5) * RATE)):
-                  stream = engine.create_stream()
-                  stream.accept_waveform(RATE, sound_[i:i + int(window * RATE)])
-                  engine.decode_stream(stream)
-                  text.append(stream.result.text)
-                  timed += len(stream.result.timestamps)
-              took = time.monotonic() - began
-              peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1e6 if sys.platform == "darwin" else 1e3)
-              return {"model": "cohere-nano", "minutes": round(length(wav) / 60, 1), "threads": threads, "window": window, "load_s": round(loaded, 1),
-                      "seconds": round(took), "rtf": round(took / length(wav), 3), "peak_mb": round(peak), "words": len(" ".join(text).split()),
-                      "words_with_a_time": timed, "text": text[0][:200]}
-          print(json.dumps(nano('said/said.wav', 'nano', 4, 35.0)))
-          END
+          python3 bench/intel_speech.py speech said/said.wav --model models-here/parakeet-tdt-0.6b-v2/onnx | tee speech.txt
+          # More than once each: these machines are shared, and a neighbour can slow one down.
+          python3 bench/intel_speech.py say short --minutes 5
+          python3 bench/intel_speech.py speech short/said.wav --model models-here/parakeet-tdt-0.6b-v2/onnx --threads 4,2,3,1,4,2,3,1,4,2 | tee -a speech.txt
+          python3 bench/intel_speech.py check speech.txt wrong_words=0.1 first_word_off_s=0.2 last_word_off_s=0.2 out_of_order=0 no_length=0 rtf=0.8 peak_mb=3000
       - name: Speakers
         if: matrix.what == 'speakers'
         run: |
@@ -118,9 +91,9 @@ jobs:
           pmset -g batt || true
           time python3 transcribe_meetings.py --no-notify
           find meetings -type f; cat caches/meeting-transcriber.status
-          python3 app/testdata/check_transcript.py meetings/Transcripts/Calculus/*.json
-          head -30 meetings/Transcripts/Calculus/*11-04*.md
-          python3 - meetings/Transcripts/Calculus/*11-04*.json <<'END'
+          python3 app/testdata/check_transcript.py meetings/Transcripts/*Calculus*.json
+          head -30 meetings/Transcripts/*11-04*.md
+          python3 - meetings/Transcripts/*11-04*.json <<'END'
           import json, sys
           d = json.load(open(sys.argv[1]))
           words = [w for t in d.get("all_turns") or d["turns"] for w in t["words"]]

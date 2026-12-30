@@ -516,7 +516,7 @@ func lecture(fromJSON file: URL, cls: String) -> PipelineStatus.Lecture {
                  transcript: markdown,
                  notes: fm.fileExists(atPath: notes.path) ? notes : nil,
                  json: file, cls: cls, audio: audioURL(from: d),
-                 spoken: "", isFinal: transcriptIsFinal(d),
+                 spoken: "", isFinal: transcriptIsFinal(d) || onlyTranscript(),
                  start: lectureStart(stem, d, cls: cls), seconds: jsonSeconds(d["duration"]))
 }
 
@@ -1358,7 +1358,7 @@ final class TranscriptBadge: NSView {
         text.stringValue = final ? "Final" : "Draft"
         tint = final ? .systemGreen : .systemOrange
         text.textColor = final ? Self.finalText : Self.draftText
-        toolTip = final ? "Final: the accurate pass wrote this transcript, so it won't change."
+        toolTip = final ? (onlyTranscript() ? "Final: this Mac makes one transcript of a lecture, at night." : "Final: the accurate pass wrote this transcript, so it won't change.")
                         : "Draft: the fast pass's text. The accurate pass replaces it when it runs."
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)

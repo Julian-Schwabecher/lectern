@@ -4,28 +4,66 @@
 # points its launchd agents at that copy.
 #   --login       also start it at every login
 #   --build-only  compile and sign, don't install
+#   --inputs      only list what the app is built from, with checksums
+#   --not-inputs  only list what it is not built from
 #   --check-signing  build nothing, only see whether the certificate and the provisioning profile fit (app/sign.sh)
 #   --when-idle   if a recording is in progress, wait for it to finish before installing
 # Installing quits the running app, which would end a recording, so without
 # --when-idle the script refuses to install while one is in progress.
+# LECTERN_ARCH=x86_64 builds the version for Intel Macs, in app/build/intel, and LECTERN_ARCH=arm64 the one for Apple
+# Silicon, in app/build. Without it, it is the one for this Mac.
 set -euo pipefail
 HERE="${0:A:h}"
 ROOT="${HERE:h}"
+# What the built app does not depend on. Everything else in the repo counts as an input, so a new file is one until it is
+# listed here. ci-build.sh builds with these files out of reach: a listed file that the build does use can't get in unseen.
+# ci-reports is where the tests on GitHub write their logs, after the app is built.
+NOT_INPUTS=(docs README.md CONTRIBUTING.md SECURITY.md LICENSE bench examples reports ci-reports research_notes recovery vendor tools/demo
+  app/build app/testbed app/testdata app/testbed.sh app/selftest.sh app/uitest.sh
+  app/release.sh app/dmg.sh app/notarize.sh app/check-signature.sh app/NOTARIZING.md)
+# Every input, with its checksum and its mode. The test bed compares this list with the one kept beside the app.
+inputs() {
+  local skip=(-path './.*' -o -name __pycache__ -o -name .DS_Store) name
+  for name in $NOT_INPUTS; do skip+=(-o -path "./$name"); done
+  (
+    cd "$ROOT"
+    # A link that leads nowhere (an editor's lock) can't be read, so it is no input.
+    files() { /usr/bin/find . \( "${skip[@]}" \) -prune -o ! -type d ! \( -type l ! -exec /bin/test -e {} \; \) -print0 | LC_ALL=C /usr/bin/sort -z }
+    files | /usr/bin/xargs -0 /usr/bin/shasum -a 256
+    files | /usr/bin/xargs -0 /usr/bin/stat -f '%Sp>%Y  %N'
+  )
+}
+case "${1:-}" in
+  --inputs) inputs; exit 0 ;;
+  --not-inputs) print -rl -- $NOT_INPUTS; exit 0 ;;
+esac
 # The bundle ID is what macOS remembers microphone and calendar access by, and the settings: keep it the same across rebuilds.
 # It is in Info.plist, and app/bundle_id.swift takes over what was kept under the old one.
 BUNDLE_ID="${BUNDLE_ID:-$(/usr/bin/plutil -extract CFBundleIdentifier raw "$HERE/Info.plist")}"
 MODE="${1:-}"
+# A Terminal that runs in Rosetta says x86_64 on a Mac with Apple Silicon.
+MAC="$([[ "$(/usr/sbin/sysctl -in sysctl.proc_translated)" == 1 ]] && echo arm64 || uname -m)"
+ARCH="${LECTERN_ARCH:-$MAC}"
+[[ "$ARCH" == (arm64|x86_64) ]] || { echo "LECTERN_ARCH is arm64 or x86_64, not $ARCH." >&2; exit 1; }
+if [[ "$ARCH" != "$MAC" && "$MODE" != "--build-only" ]]; then
+  echo "This Mac is $MAC, so the Lectern for $ARCH is not installed on it. Add --build-only to build it." >&2
+  exit 1
+fi
+INTEL=""
+if [[ "$ARCH" == x86_64 ]]; then INTEL=1; fi
 SUPPORT="$HOME/Library/Application Support"
 OLD_SUPPORT="$SUPPORT/MeetingRecorder"
 NEW_SUPPORT="$SUPPORT/Lectern"
-OUT="$HERE/build/Lectern.app"
+OUT="$HERE/build/${INTEL:+intel/}Lectern.app"
 DEST="$HOME/Applications/Lectern.app"
 
 # Before the long part, not after it.
 "$HERE/sign.sh" --check "$BUNDLE_ID"
 [[ "$MODE" != "--check-signing" ]] || exit 0
 
-rm -rf "$OUT"
+# Listed before the first file is read: one that is edited during the build makes the app an old one.
+INPUTS="$(inputs)"
+rm -rf "$OUT" "$OUT.inputs"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources/Pipeline" "$OUT/Contents/Frameworks"
 # Sparkle 2.11.0. The tarball is checked against the release checksum, then cached under app/build.
 SPARKLE_VERSION=2.11.0
@@ -41,7 +79,9 @@ if [[ ! -d "$SPARKLE_DIR/Sparkle.framework" ]]; then
 fi
 # The released app has to launch on macOS 14, not only on the Mac that built it.
 MACOS_TARGET=arm64-apple-macos14.0
-swiftc -target "$MACOS_TARGET" -O -framework Cocoa -framework AVFoundation -framework EventKit \
+if [[ -n "$INTEL" ]]; then MACOS_TARGET=x86_64-apple-macos14.0; fi
+# -j compiles several files at a time. The compiler gets the same calls as without it, one after another.
+swiftc -j "$(/usr/sbin/sysctl -n hw.ncpu)" -target "$MACOS_TARGET" -O -framework Cocoa -framework AVFoundation -framework EventKit \
   -framework Vision -framework PDFKit -framework ImageIO -framework UniformTypeIdentifiers \
   -framework ScreenCaptureKit -framework CoreMedia -framework CoreGraphics -framework CoreAudio \
   -framework Carbon -framework CryptoKit -framework Network -framework CloudKit -framework Security \
@@ -51,27 +91,35 @@ swiftc -target "$MACOS_TARGET" -O -framework Cocoa -framework AVFoundation -fram
   "$HERE/schedule.swift" "$HERE/schedule_ocr.swift" "$HERE/schedule_review.swift" "$HERE/missed.swift" "$HERE/advanced.swift" "$HERE/demo.swift" \
   "$HERE/recording.swift" "$HERE/library.swift" "$HERE/correct.swift" "$HERE/word_offer.swift" "$HERE/speaker_names.swift" "$HERE/today.swift" "$HERE/activity.swift" "$HERE/week.swift" "$HERE/settings_window.swift" "$HERE/more_settings.swift" "$HERE/class_colour.swift" "$HERE/math.swift" "$HERE/system_audio.swift" "$HERE/mic_input.swift" "$HERE/key_clicks.swift" "$HERE/live_draft.swift" "$HERE/unsaved.swift" "$HERE/update.swift" "$HERE/icon_picker.swift" "$HERE/menu_bar.swift" "$HERE/menu_bar_editor.swift" "$HERE/cloud_clients.swift" "$HERE/canvas.swift" "$HERE/hotkey.swift" "$HERE/dictionary.swift" "$HERE/naming_scheme.swift" "$HERE/google_calendar.swift" "$HERE/transfer.swift" "$HERE/hand_over.swift" "$HERE/factory_reset.swift" "$HERE/slides.swift" \
   "$HERE/phone_link_types.swift" "$HERE/phone_link.swift" "$HERE/phone_cloud.swift" "$HERE/phone_cloud_fake.swift" "$HERE/phone_inbox.swift" "$HERE/phone_card.swift" "$HERE/uitest.swift" \
+  "$HERE/account_types.swift" "$HERE/account_client.swift" "$HERE/account_crypto.swift" "$HERE/account_sync.swift" "$HERE/account_sync_tests.swift" "$HERE/account_shelf.swift" "$HERE/account_page.swift" \
   -o "$OUT/Contents/MacOS/Lectern"
 cp "$HERE/Info.plist" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleExecutable -string Lectern "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleName -string Lectern "$OUT/Contents/Info.plist"
+# The two versions have the same bundle ID, and only their feeds keep one from being updated to the other.
+if [[ -n "$INTEL" ]]; then
+  /usr/bin/plutil -replace SUFeedURL -string "https://julian-schwabecher.github.io/lectern/appcast-intel.xml" "$OUT/Contents/Info.plist"
+fi
 cp "$HERE/icon/Lectern.icns" "$OUT/Contents/Resources/Lectern.icns"
 # The other colours of the icon, for the picker in Settings (icon_picker.swift)
 mkdir -p "$OUT/Contents/Resources/Icons"
 cp -R "$HERE/icon/tiles/11" "$HERE/icon/tiles/26" "$OUT/Contents/Resources/Icons/"
 cp "$HERE/icon/palettes.tsv" "$OUT/Contents/Resources/Icons/palettes.tsv"
-for f in transcribe_meetings.py edits.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py corrections.py slides.py cloud_clients.py runtime.py osdep.py intel_engine.py models.json watchdog.sh install-accurate.sh install-runtime.sh accurate-tools.txt; do
+for f in account_shelf.py transcribe_meetings.py edits.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py corrections.py slides.py cloud_clients.py runtime.py osdep.py models.json watchdog.sh install-accurate.sh install-runtime.sh accurate-tools.txt; do
   cp "$ROOT/$f" "$OUT/Contents/Resources/Pipeline/$f"
 done
+# Speech on an Intel Mac. It is in both versions: transcribe_meetings.py names it, and is the same file in both.
+if [[ -f "$ROOT/intel_engine.py" ]]; then cp "$ROOT/intel_engine.py" "$OUT/Contents/Resources/Pipeline/"; fi
 chmod +x "$OUT/Contents/Resources/Pipeline/watchdog.sh" "$OUT/Contents/Resources/Pipeline/install-accurate.sh" \
   "$OUT/Contents/Resources/Pipeline/install-runtime.sh" \
   "$OUT/Contents/Resources/Pipeline/transcribe_meetings.py"
+# FluidAudio needs the Neural Engine, so the version for Intel Macs is without it.
 FLUID="$ROOT/vendor/FluidAudio/.build/release/fluidaudiocli"
-if [[ ! -x "$FLUID" && -d "$ROOT/vendor/FluidAudio" ]]; then
+if [[ -z "$INTEL" && ! -x "$FLUID" && -d "$ROOT/vendor/FluidAudio" ]]; then
   "$ROOT/install-agents.sh"   # builds it, with the patch the draft needs
 fi
-if [[ -x "$FLUID" ]]; then
+if [[ -z "$INTEL" && -x "$FLUID" ]]; then
   cp "$FLUID" "$OUT/Contents/MacOS/fluidaudiocli"
   chmod +x "$OUT/Contents/MacOS/fluidaudiocli"
 fi
@@ -80,6 +128,7 @@ swiftc -target "$MACOS_TARGET" -O -framework NaturalLanguage -o "$OUT/Contents/M
 # ditto, not cp, keeps the framework symlinks.
 ditto "$SPARKLE_DIR/Sparkle.framework" "$OUT/Contents/Frameworks/Sparkle.framework"
 "$HERE/sign.sh" "$OUT"
+print -r -- "$INPUTS" > "$OUT.inputs"
 [[ "$MODE" == "--build-only" ]] && { echo "Built $OUT"; exit 0; }
 
 # A live recording keeps its work file open. Closed leftovers from a crash, including

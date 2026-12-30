@@ -17,10 +17,10 @@ from suites.fastpass import ALWAYS, CALC, NEVER, REC, TALK, cohere_ready, drop, 
 from suites.nightly import NIGHT, Cloud
 from suites.nightly import draft as finished_draft
 from suites.scripts import HOUR, ago, clock, health, mac
-from suites.tools import Server
+from suites.tools import REC as CLOUD_REC, Server, assign, gpt
 
 INTEL = {"LECTERN_INTEL": "1", "PYTHONPATH": str(FAKES / "intel"), "ONNX_THREADS": "3", "SETTLE_SECONDS": "0", "NAMER": "1",
-         "CLASSIFIER": "rules", "NOTES": "0", "EMBED_BIN": "/usr/bin/false", "AWAKE_CHECK": "0.1"}
+         "CLASSIFIER": "rules", "NOTES": "0", "EMBED_BIN": "/usr/bin/false", "AWAKE_CHECK": "0.1", "MODELS_CHECKED": "1"}
 LATER = "2026-11-05 14.10 Calculus"
 OTHERS = "meeting-transcriber"
 
@@ -209,7 +209,7 @@ for name, how, said in (("missing", "import", "is not on this Mac yet, so record
         box.plan("sherpa_onnx", {"missing": how})
         drop(box), drop(box, GOOD)
         blocked = f"blocked Lectern's speech engine {said}"
-        go(box)
+        go(box, code="import models\nmodels.onnx_damaged = lambda folder: []")
         same(status(box)[0], blocked, "what the watchdog reads")
         if how == "models":   # by day the run looks whether the package is there, and here it is
             go(box, **NEVER)
@@ -218,6 +218,133 @@ for name, how, said in (("missing", "import", "is not on this Mac yet, so record
         box.plan("sherpa_onnx", {"text": TALK})
         go(box)
         same((box.files(box.inbox), [s for s in status(box) if s.startswith("blocked")]), ([], []), "the Inbox after the next night, and what is blocked")
+
+
+@case("intel", "damaged-model")
+def damaged_model(box: Box):
+    "When the engine doesn't start because a model has the right length and the wrong contents, that file is deleted, so that the next run fetches it. A good one stays, and so do the recordings."
+    good = b"as it was downloaded"
+    box.plan("sherpa_onnx", {"missing": "models"})
+    drop(box)
+    folder = box.root / "fluid-models/parakeet-tdt-0.6b-v2/onnx"
+    box.write(str((folder / "good.onnx").relative_to(box.root)), good.decode())
+    box.write(str((folder / "bad.onnx").relative_to(box.root)), "\0" * len(good))
+    box.write("fluid-models/speaker-diarization/onnx/good.onnx", good.decode())
+    files = {n: ("someone/a-model/resolve/abc123/" + n, len(good), sha256(good).hexdigest()) for n in ("good.onnx", "bad.onnx")}
+    listed = {"parakeet-tdt-0.6b-v2": files, "speaker-diarization": {"good.onnx": files["good.onnx"]}}
+    run = go(box, here=False, code=f"import models\nmodels.ONNX_FILES = {listed!r}")
+    same(box.files(folder), ["good.onnx"], "the model's files")
+    same(status(box)[0], "blocked A speech model on this Mac was damaged, so Lectern downloads it again. Recordings wait in the Inbox until then.", "what the watchdog reads")
+    expect("is damaged (bad.onnx)" in run.stdout, run.stdout)
+    same(tree(box), [f"Inbox/{BAD}", "Transcripts/index.json"], "the Meetings folder")
+
+
+@case("intel", "damaged-model-that-loads")
+def damaged_model_loads(box: Box):
+    "A damaged model can load and hear other words. It is read before it is used, and fetched again in the same run; without a network the recording waits."
+    good, name = b"as it was downloaded", "parakeet-tdt-0.6b-v2"
+    files = {n: ("someone/a-model/resolve/abc123/" + n, len(good), sha256(good).hexdigest())
+             for n in ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")}
+    voices = {n: files["tokens.txt"] for n in ("segmentation.onnx", "embedding.onnx")}
+    for folder, there in ((name, files), ("speaker-diarization", voices)):
+        for n in there:
+            box.write(f"fluid-models/{folder}/onnx/{n}", good.decode())
+    bad = box.root / f"fluid-models/{name}/onnx/encoder.int8.onnx"
+    bad.write_bytes(b"\0" * len(good))
+    box.plan("sherpa_onnx", {"text": TALK})
+    drop(box)
+    code = f"import models\nmodels.ONNX_FILES = {({name: files, 'speaker-diarization': voices})!r}\n"
+    offline = go(box, here=False, code=code, MODELS_CHECKED=None)
+    same((bad.exists(), box.calls("sherpa_onnx"), tree(box)), (False, [], [f"Inbox/{BAD}", "Transcripts/index.json"]), "without a network: the file, models used, and the Meetings folder")
+    expect(f"{name} is damaged (encoder.int8.onnx)" in offline.stdout, offline.stdout)
+    bad.write_bytes(b"\0" * len(good))
+    fetch = f"def fetch(url, dest, size, sha=None):\n    if not dest.exists(): dest.write_bytes({good!r})\nt._hf_download = fetch\nsys.modules['transcribe_meetings']._hf_download = fetch"
+    go(box, here=False, code=code + fetch, MODELS_CHECKED=None)
+    same((bad.read_bytes(), box.files(box.inbox)), (good, []), "the file and the Inbox after a run with a network")
+    same(" ".join(t["text"] for t in lecture(box, f"Calculus/{REC}")["turns"]), TALK, "the words")
+
+
+@case("intel", "model-that-cannot-be-read")
+def model_unreadable(box: Box):
+    "A model that can't be read just now is not a damaged one: only a disk that fails deletes it."
+    box.write("fluid-models/x/onnx/a", "good")
+    said = box.python("""import errno
+from pathlib import Path
+import models
+models.ONNX_FILES = {"x": {"a": ("w", 4, "0")}}
+real = Path.open
+def fails(code):
+    def opened(self, *a, **k):
+        raise OSError(code, "no")
+    Path.open = opened
+    try:
+        return models.onnx_damaged("x"), (models.onnx_dir("x") / "a").exists()
+    finally:
+        Path.open = real
+out([fails(errno.EMFILE), fails(errno.EACCES), fails(errno.EIO)])""", env=INTEL)
+    same(said, [[[], True], [[], True], [["a"], False]], "what is called damaged, and whether the file stays")
+
+
+HURRY = "t.STARTS_IN_S = t.CLIP_IN_S = t.SPEAKERS_IN_S = 3"
+
+
+@case("intel", "engine-hangs-once")
+def hangs_once(box: Box):
+    "An engine that is stuck is ended and started again, and the recording loses nothing."
+    box.plan("sherpa_onnx", {"text": TALK, "hangs": "once"})
+    drop(box)
+    run = go(box, code=HURRY)
+    same(" ".join(t["text"] for t in lecture(box, f"Calculus/{REC}")["turns"]), TALK, "the words")
+    expect("the speech engine stopped, and starts again: no answer for 0.05 minutes" in run.stdout, run.stdout)
+
+
+for name, reason in (("always", "the speech engine stopped: no answer for 0.05 minutes"), ("speakers", "the speaker labels failed: no answer for 0.05 minutes")):
+    @case("intel", f"engine-hangs-{name}", args=(name, reason))
+    def hangs(box: Box, name, reason):
+        "A recording the engine gets stuck on every time goes to Failed and says so."
+        box.plan("sherpa_onnx", {"text": TALK, "hangs": name})
+        drop(box)
+        go(box, code=HURRY)
+        same(load_json(box.caches / "meeting-transcriber-failed.json")[BAD]["reason"], reason, "the reason")
+
+
+@case("intel", "engine-never-starts")
+def never_starts(box: Box):
+    "An engine that gets stuck on its start is no recording's fault: they wait."
+    box.plan("sherpa_onnx", {"hangs": "models"})
+    drop(box)
+    go(box, code=HURRY + "\nimport models\nmodels.onnx_damaged = lambda folder: []")
+    same(tree(box), [f"Inbox/{BAD}", "Transcripts/index.json"], "the Meetings folder")
+    expect("does not start" in status(box)[0], status(box))
+
+
+@case("intel", "engine-renewed")
+def engine_renewed(box: Box):
+    "An engine that doesn't start with good models is installed again, once a night, and only in Lectern's own Python."
+    site = "support/runtime/python/lib/python3.12/site-packages"
+    box.write("pipeline/install-runtime.sh", 'print "$LECTERN_SUPPORT" >> "$LECTERN_SUPPORT/installs"\n')
+    box.write("support/runtime/python/bin/python3", "")
+    say = f"""import sys
+from pathlib import Path
+import transcribe_meetings as t
+t.HERE = Path({str(box.root / 'pipeline')!r})
+def renew(python):
+    sys.executable = str(python)
+    t.renew_engine()
+    return (t.ENGINE_RENEWED.exists(), len(list(Path({str(box.root / site)!r}).glob('*.dist-info'))))
+real = sys.executable
+"""
+    def info():
+        box.write(f"{site}/sherpa_onnx-2.0.4.dist-info/METADATA", "x")
+        box.write(f"{site}/sherpa_onnx_core-2.0.4.dist-info/METADATA", "x")
+    info()
+    own = box.root / "support/runtime/python/bin/python3"
+    env = {**INTEL, "LECTERN_SUPPORT": str(box.root / "support")}
+    same(box.python(say + "out(renew(real))", env=env), [False, 2], "with another Python: whether it was tried, and what says that the engine is there")
+    same(box.python(say + f"out(renew({str(own)!r}))", env=env), [True, 1], "with Lectern's own")
+    info()
+    same(box.python(say + f"out(renew({str(own)!r}))", env=env), [True, 2], "a second time in the same night")
+    same((box.root / "support/installs").read_text().splitlines(), [str(box.root / "support")], "the installs")
 
 
 @case("intel", "missing-model")
@@ -331,6 +458,21 @@ def night_agent_cloud(box: Box):
         nightly(box, **NEVER)
     same((load_json(j)["status"], load_json(j)["turns"][0]["text"]), ("accurate", "Today we define the derivatives."), "the lecture")
     same((box.calls("sherpa_onnx-speakers"), box.calls("sherpa_onnx")), ([], []), "models used")
+
+
+@case("intel", "cloud-draft-without-times")
+def cloud_draft(box: Box):
+    "The draft of a cloud client waits for the night as well. One that gives no times gets those of this Mac's own engine."
+    box.plan("sherpa_onnx", {"text": "Today we define the derivative."})
+    with Server(gpt(lambda body: "Today we define the derivatives.")) as service:
+        assign(box, "openai", service.url, "gpt-transcribe")
+        go(box, **NEVER)
+        same((service.seen, box.calls("sherpa_onnx"), [f.name for f in box.inbox.iterdir()]), ([], [], [f"{CLOUD_REC}.wav"]), "by day")
+        go(box)
+    data = lecture(box, f"Calculus/{CLOUD_REC}")
+    same((data["engine"], [(w["text"], w["start"]) for t in data["turns"] for w in t["words"]]),
+         ("cloud", [("Today", 0), ("we", 0.8), ("define", 1.6), ("the", 2.4), ("derivatives.", 3.2)]), "the transcript")
+    untouched(box)
 
 
 @case("intel", "gpu-host-gets-a-draft")

@@ -1,13 +1,14 @@
 """The bed's promise that a run leaves this Mac alone. If these fail, no other result can be trusted."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-from bed import REAL_HOME, REAL_SUPPORT, RESULTS, Box, Case, case, checked, expect, judge, load_json, row, same, Skip, Stuck
+from bed import REAL_HOME, REAL_SUPPORT, REPO, RESULTS, Box, Case, case, checked, expect, judge, load_json, row, same, Skip, Stuck
 
 
 @case("guard", "real-home-is-read-only")
@@ -112,15 +113,43 @@ def parts(box: Box):
     "Macs that share a run have every case between them, each once, even when they list the cases in a different order."
     import run
     cases = [Case("guard", f"guard-sample-{n}", None) for n in "hbdafceg"]
-    taken = [[c.id for c in run.share(cases[::order], f"{n}/3")] for n, order in ((1, 1), (2, -1), (3, 1))]
-    same(sorted(sum(taken, [])), sorted(c.id for c in cases), "the cases of the three parts together")
-    same([len(ids) for ids in taken], [3, 3, 2], "how many each part has")
+    real, kept = [c for c in run.CASES if c.suite not in run.OPTIONAL], run.TIMES
+    ids = lambda cases: sorted(c.id for c in cases)
+    try:
+        for what, text in {"the file there is": None, "no file": "", "times": '{"guard-sample-a": 9, "guard-sample-b": 5, "guard-sample-c": 4, "gone": 7}',
+                           "a damaged file": '{"guard-sample-a": 9', "another kind of file": "[1]",
+                           "odd times": '{"guard-sample-a": -1, "guard-sample-b": NaN, "guard-sample-c": "9", "guard-sample-d": Infinity, "guard-sample-e": null}'}.items():
+            if text is not None:
+                run.TIMES = box.write("times.json", text) if text else box.root / "none.json"
+            for some in (cases, real):
+                for n in (1, 2, 3, 5):
+                    taken = [ids(run.share(some[::(-1) ** part], f"{part}/{n}")) for part in range(1, n + 1)]
+                    same(sorted(sum(taken, [])), ids(some), f"the cases of {n} parts together, with {what}")
+                    same(taken[-1], ids(run.share(some, f"{n}/{n}")), f"the last part, asked with the cases in another order, with {what}")
+            if what == "no file":
+                same([len(ids(run.share(cases, f"{n}/3"))) for n in (1, 2, 3)], [3, 3, 2], "how many each part has when nothing is timed")
+            if what == "times":
+                same([ids(run.share(cases, f"{n}/2")) for n in (1, 2)],
+                     [[f"guard-sample-{x}" for x in some] for some in ("aceg", "bdfh")], "the parts by time: 9 + 4 + 5 + 5 s, and 4 times 5 s")
+    finally:
+        run.TIMES = kept
     for wrong in ("0/3", "4/3", "3", "a/b"):
         try:
             run.share(cases, wrong)
         except SystemExit:
             continue
         raise AssertionError(f"--part {wrong} was accepted")
+
+
+@case("guard", "linux-cases")
+def linux_cases(box: Box):
+    "What the Macs leave to Linux on GitHub is in a suite that runs there, and the workflow runs each of those suites."
+    import run
+    left = {c.suite for c in run.CASES if c.linux}
+    same((bool(left), sorted(left - run.ON_LINUX)), (True, []), "suites with such cases that do not run on Linux")
+    text = (REPO / ".github/workflows/mac-tests.yml").read_text()
+    ran = re.search(r"run\.py (.+?) --part", text)
+    same(sorted(ran[1].split()) if ran else None, sorted(run.ON_LINUX), "the suites that the workflow runs on Linux")
 
 
 @case("guard", "odd-sandbox")
