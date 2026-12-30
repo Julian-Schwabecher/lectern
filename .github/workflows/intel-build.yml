@@ -110,8 +110,13 @@ jobs:
         run: |
           ditto "$APP" app/build/Lectern.app
           failed=""
-          for part in setup intel schedule feedback marks files window; do
-            env -u LECTERN_SUPPORT app/selftest.sh $part > "$REPORTS/selftest-$part.log" 2>&1 || failed+=" $part"
+          # The checks look for ffmpeg where Homebrew puts it. Without it a recording stays a .caf, and they want the .m4a.
+          sudo mkdir -p /usr/local/bin
+          sudo ln -sf "$LECTERN_SUPPORT"/runtime/bin/ff{mpeg,probe} /usr/local/bin/
+          for part in setup launches intel schedule feedback marks files window; do
+            # What setup and window expect on the pages is what Lectern says on Apple Silicon. The intel part has the other pages.
+            rules=1; [[ $part != setup && $part != window ]] || rules=0
+            env -u LECTERN_SUPPORT LECTERN_INTEL=$rules app/selftest.sh $part > "$REPORTS/selftest-$part.log" 2>&1 || failed+=" $part"
             grep -E '^(ok|FAIL)' "$REPORTS/selftest-$part.log" | cut -c1-200 || true
           done
           [[ -z "$failed" ]] || { echo "failed:$failed"; exit 1; }

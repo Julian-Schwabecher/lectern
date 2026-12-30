@@ -395,10 +395,13 @@ var setupFile: URL {
     return lecternSupportDir.appendingPathComponent("setup.json")
 }
 
-func loadSetup() -> Setup? {
+/// The answers as the file has them. For the start of main.swift: what fits this kind of Mac needs its globals.
+func setupAsWritten() -> Setup? {
     guard let data = try? Data(contentsOf: setupFile) else { return nil }
-    return (try? JSONDecoder().decode(Setup.self, from: data)).map { onThisKindOfMac($0) }
+    return try? JSONDecoder().decode(Setup.self, from: data)
 }
+
+func loadSetup() -> Setup? { setupAsWritten().map { onThisKindOfMac($0) } }
 
 func writeSetup(_ s: Setup) {
     try? FileManager.default.createDirectory(at: setupFile.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -490,7 +493,7 @@ func resolvedMeetingsDirectory(_ s: Setup) -> URL {
 
 func initialMeetingsDirectory() -> URL {
     if let e = env["MEETINGS_DIR"], !e.isEmpty { return expandPath(e) }
-    let saved = loadSetup()
+    let saved = setupAsWritten()
     if let saved, saved.completed { return resolvedMeetingsDirectory(saved) }
     // Not finished: the folder the transcriber works in already, or the answer so far. This runs before the
     // globals of main.swift are there, so it reads the job's file itself.

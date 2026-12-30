@@ -204,7 +204,7 @@ func runFactoryResetSelftest(_ out: URL) {
     func flag(_ name: String, _ ok: Bool) { lines.append("\(name): \(ok ? "yes" : "no")") }
     let setup = loadSetup()
     flag("setup completed", setup?.completed == true)
-    flag("setup when soon", setup?.when == "soon")
+    flag("setup when soon", setup?.when == (intelMac ? "overnight" : "soon"))
     flag("setup host empty", (setup?.host ?? "x").isEmpty)
     flag("setup claude off", setup?.claudeSort == false && setup?.claudeNotes == false)
     flag("setup advanced empty", setup?.advanced.isEmpty == true)

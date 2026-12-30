@@ -4321,6 +4321,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let reallySynced = isSynced
         isSynced = { _ in true }
         func shows(_ text: String) -> Bool { onboarding.plainText().contains(text) }
+        let modelPage = intelMac ? "Transcripts are made at night" : "Which model?"
         func check(_ name: String, _ ok: Bool) {
             say("\(ok ? "ok" : "FAILED") \(name)" + (ok ? "" : ": \(onboarding.plainText().replacingOccurrences(of: "\n", with: " | "))"))
         }
@@ -4413,7 +4414,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onboarding.pick("This Mac only")
             onboarding.press("Continue")
             check("the chosen folder is made, and only that one",
-                  wait { shows("Which model?") } && savesIn(local) && !there(cloud + "/Meetings"))
+                  wait { shows(modelPage) } && savesIn(local) && !there(cloud + "/Meetings"))
             check("the jobs can be written, and setup isn't finished by then", makesJobs() && loadSetup()?.completed == false && loadSetup()?.save == "local")
             onboarding.press("Continue")
             let saved = loadSetup()
@@ -4490,7 +4491,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showSetup()
             check("Set up… starts with the answers there are", open && onboarding.setup.save == "local" && shows("Cancel"))
             onboarding.press("Continue")
-            check("Save with nothing changed writes nothing", wait { shows("Which model?") } && onboarding.press("Save") && !open && written() == before)
+            check("Save with nothing changed writes nothing", wait { shows(modelPage) } && onboarding.press("Save") && !open && written() == before)
             showOnboardingTour()
             check("the replay asks for no timetable where there is one", open && shows("Change yours on the Schedule page.") && onboarding.stage?.onFile == nil)
             for _ in 0..<4 { onboarding.press("Continue") }
@@ -4499,7 +4500,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showSetup()
             onboarding.pick("iCloud Drive")
             onboarding.press("Continue")
-            check("another folder is tried before it is saved", wait { shows("Which model?") } && there(cloud + "/Meetings/Inbox") && savesIn(local))
+            check("another folder is tried before it is saved", wait { shows(modelPage) } && there(cloud + "/Meetings/Inbox") && savesIn(local))
             onboarding.cancel()
             check("and gone again after Esc", !open && !there(cloud + "/Meetings") && savesIn(local) && written() == before)
             showSetup()
@@ -4527,7 +4528,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onboarding.pick("iCloud Drive")
             check("the page says what another folder means for the recordings there are", quiet && shows(goesAlong))
             onboarding.press("Continue")
-            _ = wait { shows("Which model?") }
+            _ = wait { shows(modelPage) }
             onboarding.pick("Draft only")
             onboarding.press("Save")
             check("Save moves on to the new folder, and takes along what still waits, with what belongs to it",
@@ -4550,7 +4551,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             writeModelChoice(fast: loadSetup()?.fastModel ?? "", accurate: "cohere2", level: nil)
             showSetup()
             onboarding.press("Continue")
-            let other = wait { shows("Which model?") } && onboarding.setup.accurateModel == "cohere2"
+            let other = wait { shows(modelPage) } && onboarding.setup.accurateModel == (intelMac ? "off" : "cohere2")
             onboarding.pick("Draft only")
             onboarding.press("Save")
             check("a model picked in Set up… is used, also after another one was picked in Settings", other && !open && savedModelChoice()?.accurate == "off")
@@ -4652,22 +4653,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             draftModelArrived()
             check("only the part about the download goes", status == "Saved “b.m4a”. (stopped because the lid was closed)")
             status = ""
-            downloads.isMetered = { true }
-            downloads.overnightToolsReady = { true }
-            downloads.want(DownloadPlan(fast: "cohere-nano", accurate: "cohere2"))
-            let held = wait { downloads.stoppedBy == .metered } && statusWindow().downloadWaits() && statusWindow().live().message.hasPrefix("The overnight model waits")
-            statusWindow().select(.activity)
-            check("Activity says that a model waits, where Run now would find none", words(statusWindow().window.contentView).contains("The overnight model waits, because this Mac is on a hotspot"))
-            let waits = accurateModelWaits
-            let groq = CloudClient(id: "c", name: "Groq", kind: "openai", baseURL: "https://127.0.0.1", model: "whisper-large-v3", language: "")
-            saveCloudStore(CloudStore(accurate: groq.id, clients: [groq]))
-            statusWindow().select(.activity)
-            check("a cloud service that does the pass waits for no model", waits && !accurateModelWaits && !words(statusWindow().window.contentView).contains("The overnight model waits"))
-            saveCloudStore(.empty)
-            status = "Accurate pass skipped: its model is not on this Mac"
-            statusWindow().onDownloadNow()
-            check("a model that waits for another network than a hotspot comes when asked", held && wait { downloads.allReady } && !statusWindow().downloadWaits())
-            check("and that the pass was skipped without it is not said any more: \(status)", status.isEmpty)
+            if !intelMac {   // no accurate model comes to an Intel Mac
+                downloads.isMetered = { true }
+                downloads.overnightToolsReady = { true }
+                downloads.want(DownloadPlan(fast: "cohere-nano", accurate: "cohere2"))
+                let held = wait { downloads.stoppedBy == .metered } && statusWindow().downloadWaits() && statusWindow().live().message.hasPrefix("The overnight model waits")
+                statusWindow().select(.activity)
+                check("Activity says that a model waits, where Run now would find none", words(statusWindow().window.contentView).contains("The overnight model waits, because this Mac is on a hotspot"))
+                let waits = accurateModelWaits
+                let groq = CloudClient(id: "c", name: "Groq", kind: "openai", baseURL: "https://127.0.0.1", model: "whisper-large-v3", language: "")
+                saveCloudStore(CloudStore(accurate: groq.id, clients: [groq]))
+                statusWindow().select(.activity)
+                check("a cloud service that does the pass waits for no model", waits && !accurateModelWaits && !words(statusWindow().window.contentView).contains("The overnight model waits"))
+                saveCloudStore(.empty)
+                status = "Accurate pass skipped: its model is not on this Mac"
+                statusWindow().onDownloadNow()
+                check("a model that waits for another network than a hotspot comes when asked", held && wait { downloads.allReady } && !statusWindow().downloadWaits())
+                check("and that the pass was skipped without it is not said any more: \(status)", status.isEmpty)
+            }
             downloads.command = { _, _, _ in shell("sleep 67") }
             downloads.want(DownloadPlan(fast: "v2"))
             let busy = downloads.running == .draft
@@ -4720,7 +4723,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = saved("soon", 14, true)
             let free = saidSaved(job)
             try? Data("# a run\nblocked macOS does not let the transcriber open it.\n".utf8).write(to: blocked)
-            check("and is not said to be transcribed while macOS keeps the folder closed", free.hasSuffix("; transcribing in the background")
+            check("and is not said to be transcribed while macOS keeps the folder closed", free.hasSuffix(intelMac ? "; transcribed \(Night.saved().when())" : "; transcribing in the background")
                   && saidSaved(job).hasSuffix("”. It waits. Today says why, under Needs attention."))
             for file in [blocked, job] { try? fm.removeItem(at: file) }
 
@@ -4742,7 +4745,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let told = shows(goesAlong)
             onboarding.press("Continue")
             check("another folder is said to take the recording along, and does",
-                  told && wait { shows("Which model?") && recordings(cloud + "/Meetings") == waiting } && recordings(local).isEmpty)
+                  told && wait { shows(modelPage) && recordings(cloud + "/Meetings") == waiting } && recordings(local).isEmpty)
             status = "Accurate pass skipped: no model is chosen yet. Choose Finish setting up Lectern… in the menu bar."
             onboarding.press("Continue")
             check("a pass that was skipped because no model was chosen says so no longer", !status.contains("skipped"))
@@ -4757,7 +4760,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 writeSetup(s)
             }
             toolsArrived(freshJob)
-            check("what was chosen before the jobs were there reaches them", launchAgentEnv("meeting-transcriber", "TRANSCRIBE_WHEN") == "plugged")
+            check("what was chosen before the jobs were there reaches them", launchAgentEnv("meeting-transcriber", "TRANSCRIBE_WHEN") == (intelMac ? "overnight" : "plugged"))
 
         case "early":
             // Lectern 0.0.18 read the calendar on its first launch, and setup was never finished.
@@ -4812,7 +4815,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let told = shows(goesAlong)
             onboarding.press("Continue")
             check("and the recording goes where the answer says",
-                  told && wait { shows("Which model?") && recordings(local) == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
+                  told && wait { shows(modelPage) && recordings(local) == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
             check("nothing waits for an answer any more, and the words of the lecture are not left behind: \(status)",
                   makesJobs() && !statusWindow().folderWaits() && !status.contains("chosen") && !statusWindow().live().message.contains("chosen")
                       && !activityPage().contains("Where should recordings go?") && loadSetup()?.folderOpen == nil && wait { !there(cloud + "/Meetings/live-draft.json") })
@@ -4842,7 +4845,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let told = shows(goesAlong)
             onboarding.press("Continue")
             check("and both recordings go where the answer says",
-                  told && wait { shows("Which model?") && recordings(local) == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
+                  told && wait { shows(modelPage) && recordings(local) == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
             check("and can be transcribed", makesJobs() && !statusWindow().folderWaits() && loadSetup()?.folderOpen == nil)
 
         case "older":
@@ -4853,7 +4856,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onboarding.pick("This Mac only")
             onboarding.press("Continue")
             check("and what that version recorded goes where the answer says",
-                  wait { shows("Which model?") && recordings(local).sorted() == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
+                  wait { shows(modelPage) && recordings(local).sorted() == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
 
         case "shared", "shared-later", "shared-own", "shared-first":
             // A new account, or a second Mac, with the iCloud Drive of a Mac that is at work.
@@ -4873,7 +4876,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             func goesOn(_ path: String) -> Bool {
                 let told = shows(goesAlong)
                 onboarding.press("Continue")
-                return !told && wait { shows("Which model?") } && savesIn(path)
+                return !told && wait { shows(modelPage) } && savesIn(path)
             }
             decideOnboarding()
             if part == "shared" {
@@ -4893,7 +4896,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     onboarding.setup.meetingsDir = ""
                     onboarding.pick(row)
                     onboarding.press("Continue")
-                    return wait { shows("Which model?") } && savesIn(path) && untouched() && mine.allSatisfy { recordings(path).contains($0) }
+                    return wait { shows(modelPage) } && savesIn(path) && untouched() && mine.allSatisfy { recordings(path).contains($0) }
                 }
                 var mine: [String] = []
                 if part == "shared-own" {
@@ -4977,7 +4980,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             func arrive(_ path: String, _ from: String) -> Bool {
                 onboarding.press("Continue")
-                return wait { shows("Which model?") && recordings(path).sorted() == mine } && recordings(from).isEmpty && savesIn(path)
+                return wait { shows(modelPage) && recordings(path).sorted() == mine } && recordings(from).isEmpty && savesIn(path)
             }
             switch part {
             case "updated-local":
@@ -4997,11 +5000,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let told = shows(stay) && !shows(goesAlong)
                 onboarding.press("Continue")
                 check("after an update, what waits in iCloud Drive may be another Mac's: it stays, and the page and the status say so: \(status)",
-                      !before && told && wait { shows("Which model?") } && status == stay && recordings(shared).sorted() == mine && recordings(local).isEmpty && savesIn(local))
+                      !before && told && wait { shows(modelPage) } && status == stay && recordings(shared).sorted() == mine && recordings(local).isEmpty && savesIn(local))
                 onboarding.press("Back")
                 choose(shared)
                 onboarding.press("Continue")
-                check("which is not said any more when that folder is chosen after all: \(status)", wait { shows("Which model?") } && savesIn(shared) && status.isEmpty)
+                check("which is not said any more when that folder is chosen after all: \(status)", wait { shows(modelPage) } && savesIn(shared) && status.isEmpty)
             case "older-not-now":
                 beforeTheQuestion(mine)
                 setMeetingsDirectory(initialMeetingsDirectory())
@@ -5034,11 +5037,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 moves.async { hold.wait() }
                 choose(local)
                 onboarding.press("Continue")
-                let first = wait { shows("Which model?") }
+                let first = wait { shows(modelPage) }
                 onboarding.press("Back")
                 choose(other)
                 onboarding.press("Continue")
-                let second = wait { shows("Which model?") }
+                let second = wait { shows(modelPage) }
                 hold.signal()
                 check("and when the first move is still under way", first && second && wait { recordings(other).sorted() == mine } && recordings(local).isEmpty && recordings(shared).isEmpty)
             }
