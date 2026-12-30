@@ -10,7 +10,8 @@ switch() { [[ "$program" == *"\"--$1\""* ]] && echo yes; }
 has windows_tests "$(ls windows/app/Lectern.Windows.Tests/*.csproj 2>/dev/null)" "Lectern.Windows.Tests"
 has selftest "$(switch selftest)" "Lectern.exe --selftest"
 has exe_tests "$(ls windows/app/tests-of-the-exe.ps1 2>/dev/null)" "windows/app/tests-of-the-exe.ps1"
-has uitest "$(switch uitest)" "Lectern.exe --uitest"
+# Before the window is there, the switch only says that there is nothing to draw.
+has uitest "$(grep -q "nothing to draw yet" windows/app/Lectern.App/UiTest.cs 2>/dev/null || switch uitest)" "Lectern.exe --uitest"
 has engine "$(ls windows/engine/test.py 2>/dev/null)" "windows/engine/test.py"
 # The clip needs the whole way: the app's agent, its --quit for the uninstaller, and an engine that runs on Windows.
 has agent "$([[ -n "$(switch agent)" && -n "$(switch quit)" && -f osdep.py ]] && echo yes)" "a clip through the installed app (--agent, --quit and the engine)"

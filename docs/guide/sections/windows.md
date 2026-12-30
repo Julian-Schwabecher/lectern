@@ -43,7 +43,8 @@ Click **Run anyway** only on an installer from this project's own GitHub pages.
 
 These are on the Mac and not on Windows:
 
-- Canvas and Google Calendar. A timetable comes from an `.ics` file.
+- Canvas and Google Calendar.
+- Reading a timetable from a picture or a PDF. Lectern takes an `.ics` file, or you type the class times in.
 - Changing the menu bar, choosing an app icon, and icons for classes.
 - The tour and the demo.
 - Taking key clicks out of a recording.

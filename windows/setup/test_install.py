@@ -21,6 +21,7 @@ LOCAL = Path(os.environ["LOCALAPPDATA"])
 APP = LOCAL / "Programs/Lectern"
 SUPPORT = LOCAL / "Lectern"
 RUNTIME = SUPPORT / "runtime"
+SIGN_IN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 PYTHON = RUNTIME / "python/python.exe"
 SYSTEM = Path(os.environ["SYSTEMROOT"])
 # As on a PC with nothing else installed: no other Python, ffmpeg or DLLs to fall back on.
@@ -130,6 +131,9 @@ def with_stub(exe: Path, stub: Path, work: Path) -> None:
             check(f"the task {name} could be made", done.returncode == 0, done.stderr)
         run("schtasks", "/Change", "/TN", r"\Lectern\Nightly", "/DISABLE")
 
+    def unharmed() -> None:
+        check("everything of the user is untouched", all(p.is_file() and p.read_text() == "precious" for p in keep))
+
     print("Update while Lectern records")
     (state / "recording").write_text("a lecture")
     app = start()
@@ -154,6 +158,8 @@ def with_stub(exe: Path, stub: Path, work: Path) -> None:
     (state / "quit").write_text("")
     app.wait(20)
 
+    unharmed()
+
     print("Update after the power went out in the middle of one")
     RUNTIME.rename(SUPPORT / "runtime.old")
     (SUPPORT / "runtime.new").mkdir()
@@ -161,6 +167,7 @@ def with_stub(exe: Path, stub: Path, work: Path) -> None:
     check("the update succeeds", setup(exe, work / "power.log") == 0)
     check("the runtime is whole", PYTHON.is_file() and not (RUNTIME / "half").exists())
     check("nothing is left of the unpacking", not list(SUPPORT.glob("runtime.*")))
+    unharmed()
 
     print("Update that brings the same runtime")
     import winreg
@@ -173,8 +180,17 @@ def with_stub(exe: Path, stub: Path, work: Path) -> None:
     check("the runtime was left alone", (RUNTIME / "same").exists())
     check("a file that is no longer part of Lectern is gone", not (APP / "engine/gone.py").exists())
 
+    unharmed()
+
     print("Uninstall")
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, SIGN_IN, 0, winreg.KEY_SET_VALUE) as opened:
+        winreg.SetValueEx(opened, "Lectern", 0, winreg.REG_SZ, str(APP / "Lectern.exe") + " --background")
+        winreg.SetValueEx(opened, "Someone else", 0, winreg.REG_SZ, "other.exe")
     check("it succeeds", uninstall(work / "uninstall.log") == 0)
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, SIGN_IN, 0, winreg.KEY_ALL_ACCESS) as opened:
+        starts = [winreg.EnumValue(opened, i)[0] for i in range(winreg.QueryInfoKey(opened)[1])]
+        check("Lectern no longer starts at sign-in, others do", "Lectern" not in starts and "Someone else" in starts, starts)
+        winreg.DeleteValue(opened, "Someone else")
     check("the programs are gone", not (APP / "Lectern.exe").exists() and not RUNTIME.exists() and
           not (APP / "engine").exists(), list(APP.rglob("*"))[:5] if APP.exists() else "")
     if not WINE:
@@ -194,11 +210,35 @@ def words(text: str) -> list[str]:
     return re.findall(r"[a-z']+", text.lower())
 
 
-def with_app(clip: Path, says: str, work: Path) -> None:
+def with_app(exe: Path, clip: Path, says: str, work: Path) -> None:
     """A recording that lands in the Inbox becomes a transcript, the way the scheduled task does it."""
     print("The installed app")
-    done = run(APP / "Lectern.exe", "--selftest", env=BARE, timeout=300)
-    check("--selftest passes", done.returncode == 0, (done.stdout + done.stderr)[-1500:])
+    report = work / "selftest.log"
+    code = run(APP / "Lectern.exe", "--selftest", report, env=BARE, timeout=300).returncode
+    told = report.read_text("utf-8", "replace") if report.exists() else ""
+    check("--selftest passes", code == 0, told[-3000:])
+    check("it found the ffmpeg that Setup brought", "ffmpeg is there" in told, told[-3000:])
+
+    print("Update while the real Lectern records")
+    lecture = work / "Lectures"
+    os.environ["MEETINGS_DIR"] = str(lecture)  # also for the Lectern.exe --quit that Setup starts
+    unsaved = SUPPORT / "Recording/precious.txt"
+    unsaved.parent.mkdir(parents=True, exist_ok=True)
+    unsaved.write_text("precious")
+    app = subprocess.Popen([str(APP / "Lectern.exe"), "--background", "--file-mic", str(clip.resolve())])
+    time.sleep(6)
+    run(APP / "Lectern.exe", "--record", timeout=30)
+    time.sleep(5)
+    check("Lectern records", app.poll() is None and run(APP / "Lectern.exe", "--quit").returncode == 3)
+    check("the update succeeds", setup(exe, work / "update.log") == 0)
+    check("Lectern has ended", app.poll() is not None and not ours(), ours())
+    saved = [p for p in (lecture / "Inbox").glob("*") if p.suffix in (".m4a", ".wav")]
+    length = run(RUNTIME / "bin/ffprobe.exe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                 saved[0]).stdout.strip() if saved else ""
+    check("the recording is in the Inbox and can be played", len(saved) == 1 and float(length or 0) > 3, (saved, length))
+    check("the folder with unsaved recordings is untouched", unsaved.is_file())
+    os.environ.pop("MEETINGS_DIR")
+
     print("From the Inbox to a transcript")
     meetings = work / "Meetings"
     (meetings / "Inbox").mkdir(parents=True)
@@ -215,7 +255,7 @@ def with_app(clip: Path, says: str, work: Path) -> None:
     log = SUPPORT / "Logs/meeting-transcriber.log"
     if log.exists():
         shutil.copyfile(log, work / "engine.log")  # the workflow keeps it
-    found = list((meetings / "Transcripts").rglob("*.json"))
+    found = [p for p in (meetings / "Transcripts").rglob("*.json") if p.name != "index.json"]
     check("there is one transcript", len(found) == 1, log.read_text("utf-8", "replace")[-3000:] if log.exists() else found)
     if found:
         heard, said = set(words(found[0].read_text("utf-8"))), set(words(says))
@@ -228,6 +268,7 @@ def with_app(clip: Path, says: str, work: Path) -> None:
     print("Uninstall")
     check("it succeeds", uninstall(work / "uninstall.log") == 0)
     check("the programs are gone", not (APP / "Lectern.exe").exists() and not RUNTIME.exists())
+    check("the folder with unsaved recordings is still there", unsaved.is_file())
     check("no task is left", not tasks(), tasks())
     check("no process is left", not ours(), ours())
     check("recordings and transcripts are as they were",
@@ -253,7 +294,7 @@ def main() -> int:
     if args.stub and not failed:
         with_stub(args.setup.resolve(), args.stub.resolve(), args.work)
     if args.clip and not failed:
-        with_app(args.clip, args.says.read_text("utf-8"), args.work)
+        with_app(args.setup.resolve(), args.clip, args.says.read_text("utf-8"), args.work)
     print(f"{len(failed)} failed: {'; '.join(failed)}" if failed else "All good")
     return bool(failed)
 
