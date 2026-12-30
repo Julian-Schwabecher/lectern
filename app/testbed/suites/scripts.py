@@ -320,6 +320,74 @@ def with_pipeline(box: Box):
         box.put_overnight_models()
 
 
+# ---------------------------------------------------------------- the transcriber's agents, as the app loads them
+
+
+def launchd(box: Box) -> None:
+    """A launchd that knows which agents are loaded: a file for each. `refuse` says how many more times it loads none."""
+    box.env.update(LECTERN_TEST_LAUNCHCTL=str(stub(box, "launchctl", """
+at=$HOME/loaded; mkdir -p $at
+case $1 in
+  print) [[ -e $at/${2:t} ]] || exit 113 ;;
+  bootout) [[ -e $at/${2:t} ]] || exit 3; rm $at/${2:t} ;;
+  bootstrap)
+    left=$(cat $HOME/refuse 2>/dev/null)
+    if (( left > 0 )); then print $(( left - 1 )) > $HOME/refuse; exit 5; fi
+    touch $at/${3:t:r} ;;
+esac
+exit 0""")))
+
+
+def app_agents(box: Box, *args) -> list[str]:
+    """What the app has launchd do when it opens (and, with "setup", at the end of Set up…): "print", "bootstrap nightly"."""
+    log = box.calls_dir / "stubs.log"
+    log.unlink(missing_ok=True)
+    box.app("--selftest-agents", *args)
+    return [line.split()[1] + (" nightly" if ".nightly" in line else "") for line in stub_calls(box)]
+
+
+@case("install", "agents-left-alone")
+def agents_left_alone(box: Box):
+    "Agents that are loaded and unchanged are not loaded again, neither when Lectern opens nor by Set up…: that would end the run macOS is asking about."
+    launchd(box)
+    same(app_agents(box), ["bootout", "bootstrap", "bootout nightly", "bootstrap nightly"], "a first install")
+    before = {p.name: p.stat().st_ino for p in box.agents.iterdir()}
+    same(app_agents(box, "setup"), ["print", "print nightly"] * 2, "opened again, and Set up… with the same answers")
+    same({p.name: p.stat().st_ino for p in box.agents.iterdir()}, before, "their files")
+
+
+@case("install", "agents-loaded-again")
+def agents_loaded_again(box: Box):
+    "An agent that is not loaded any more is loaded when Lectern opens. When macOS refuses, because it was turned off in Login Items, that is asked once each time."
+    launchd(box)
+    app_agents(box)
+    loaded = box.home / "loaded"
+    fast = next(p for p in loaded.iterdir() if not p.name.endswith(".nightly"))
+    fast.unlink()
+    same(app_agents(box), ["print", "bootstrap", "print nightly"], "opened again")
+    expect(fast.exists(), "the agent is still not loaded")
+    fast.unlink()
+    box.write("home/refuse", "99")
+    for _ in range(2):
+        same(app_agents(box), ["print", "bootstrap", "print nightly"], "opened again while macOS refuses")
+    expect(not fast.exists(), "it was loaded all the same, so this checks nothing")
+
+
+@case("install", "agents-second-try")
+def agents_second_try(box: Box):
+    "A changed agent whose old run takes a moment to end is loaded at the second try, and there is no third."
+    launchd(box)
+    app_agents(box)
+    plist = next(p for p in box.agents.iterdir() if p.name.endswith("transcriber.plist"))
+    for refusals, there in ((1, True), (9, False)):
+        old = plistlib.loads(plist.read_bytes())
+        old["StartCalendarInterval"] = {"Hour": 5}
+        plist.write_bytes(plistlib.dumps(old))
+        box.write("home/refuse", str(refusals))
+        same(app_agents(box), ["bootout", "bootstrap", "bootstrap", "print nightly"], f"with {refusals} refusals")
+        same((box.home / "loaded" / plist.stem).exists(), there, f"loaded after {refusals} refusals")
+
+
 # ---------------------------------------------------------------- the watchdog's own agent
 
 

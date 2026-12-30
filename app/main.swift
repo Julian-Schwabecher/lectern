@@ -1631,17 +1631,38 @@ func stringEnv(_ raw: Any?) -> [String: String] {
     return out
 }
 
+/// Runs launchctl and says how it ended. nil in a test copy (LAUNCH_AGENTS_DIR), which leaves launchd alone unless the
+/// test has a stand-in for it.
+private func launchctl(_ args: String...) -> Int32? {
+    let standIn = env["LECTERN_TEST_LAUNCHCTL"]
+    if env["LAUNCH_AGENTS_DIR"] != nil, standIn == nil { return nil }
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: standIn ?? "/bin/launchctl")
+    p.arguments = args
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    do { try p.run() } catch { return -1 }
+    p.waitUntilExit()
+    return p.terminationStatus
+}
+
+/// Whether launchd has this agent. A test copy without launchd counts its agents as loaded.
+func agentLoaded(_ label: String) -> Bool {
+    (launchctl("print", "gui/\(getuid())/\(label)") ?? 0) == 0
+}
+
+/// Asks once. macOS says no when somebody turned the agent off in Login Items, and that is their choice.
+private func loadAgent(_ plist: URL) -> Bool {
+    (launchctl("bootstrap", "gui/\(getuid())", plist.path) ?? 0) == 0
+}
+
+/// Loads an agent that has changed. When that fails, Today says that it is not loaded.
 func bootAgent(_ label: String, _ plist: URL) {
-    if env["LAUNCH_AGENTS_DIR"] != nil { return }
-    let uid = getuid()
-    let bootout = Process()
-    bootout.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-    bootout.arguments = ["bootout", "gui/\(uid)/\(label)"]
-    try? bootout.run(); bootout.waitUntilExit()
-    let boot = Process()
-    boot.executableURL = bootout.executableURL
-    boot.arguments = ["bootstrap", "gui/\(uid)", plist.path]
-    try? boot.run(); boot.waitUntilExit()
+    let out = launchctl("bootout", "gui/\(getuid())/\(label)")
+    if loadAgent(plist) { return }
+    // The run that was at work can take a moment to end, and until then there is no room for the new one. 3: there was none.
+    if out != 3 { Thread.sleep(forTimeInterval: 1) }
+    _ = loadAgent(plist)
 }
 
 /// When Set up… wakes this Mac. launchd's interval stands still while a Mac sleeps, so one that wakes at 1:30 would be
@@ -1688,7 +1709,10 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
         if watch { return (old["WatchPaths"] as? [String]) == [inbox] }
         return true
     }()
-    if unchanged { return false }
+    if unchanged {
+        if !agentLoaded(label) { _ = loadAgent(plist) }
+        return false
+    }
     let lock = suffix == "meeting-transcriber" ? "meeting-transcriber.lock" : "meeting-transcriber-nightly.lock"
     if lockHeld(cachesDir.appendingPathComponent(lock).path) { return true }
     try? FileManager.default.createDirectory(at: launchAgentsDir, withIntermediateDirectories: true)
@@ -1703,6 +1727,7 @@ func installWatchdog() {
     let plist = launchAgentsDir.appendingPathComponent("com.\(NSUserName()).meeting-transcriber.watchdog.plist")
     if let root = NSDictionary(contentsOf: plist) as? [String: Any],
        let args = root["ProgramArguments"] as? [String], args.contains(dog.path) {
+        if !agentLoaded("com.\(NSUserName()).meeting-transcriber.watchdog") { _ = loadAgent(plist) }
         return
     }
     if env["LAUNCH_AGENTS_DIR"] != nil { return }
@@ -2281,6 +2306,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if args.contains("--selftest-agents") {
             guard env["LAUNCH_AGENTS_DIR"] != nil else { exit(1) }
             print(installPipelineAgents(runtimePython(), initialMeetingsDirectory().path) ? "busy" : "written")
+            // `--selftest-agents setup`: and then what finishing Set up… with the defaults does to them.
+            if args.contains("setup") {
+                var s = Setup()
+                s.meetingsDir = initialMeetingsDirectory().path
+                patchAgents(s)
+            }
             exit(0)
         }
         if let i = args.firstIndex(of: "--selftest-reminder"), i + 1 < args.count {

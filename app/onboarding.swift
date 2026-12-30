@@ -853,25 +853,17 @@ func writeWordLists(_ s: Setup, root: URL) -> [String] {
 func patchLaunchAgent(_ suffix: String, updates: [String: String], removing: [String] = [], inbox: URL?) -> Bool {
     let plist = launchAgentsDir.appendingPathComponent("com.\(NSUserName()).\(suffix).plist")
     guard FileManager.default.fileExists(atPath: plist.path),
-          var root = NSDictionary(contentsOf: plist) as? [String: Any] else { return false }
+          let old = NSDictionary(contentsOf: plist), var root = old as? [String: Any] else { return false }
     var environment = root["EnvironmentVariables"] as? [String: Any] ?? [:]
     for k in removing { environment.removeValue(forKey: k) }
     for (k, v) in updates { environment[k] = v }
     root["EnvironmentVariables"] = environment
     if let inbox, root["WatchPaths"] != nil { root["WatchPaths"] = [inbox.path] }
+    let label = "com.\(NSUserName()).\(suffix)"
+    // Loading it again ends a run that is at work, or one that macOS is asking about the recordings folder just now.
+    if old.isEqual(to: root), agentLoaded(label) { return true }
     guard (root as NSDictionary).write(to: plist, atomically: true) else { return false }
-    if env["LAUNCH_AGENTS_DIR"] == nil {
-        let label = "com.\(NSUserName()).\(suffix)"
-        let uid = getuid()
-        let bootout = Process()
-        bootout.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        bootout.arguments = ["bootout", "gui/\(uid)/\(label)"]
-        try? bootout.run(); bootout.waitUntilExit()
-        let boot = Process()
-        boot.executableURL = bootout.executableURL
-        boot.arguments = ["bootstrap", "gui/\(uid)", plist.path]
-        try? boot.run(); boot.waitUntilExit()
-    }
+    bootAgent(label, plist)
     return true
 }
 
