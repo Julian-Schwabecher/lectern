@@ -21,7 +21,7 @@ sealed class Notifications(string name)
     }
 
     /// <summary>False when Windows shows none, for example because they are turned off for Lectern.</summary>
-    public bool Show(string tag, string title, string text, TimeSpan stays, params (string Label, Action Do)[] buttons)
+    public bool Show(string tag, string title, string text, TimeSpan stays, Action clicked, params (string Label, Action Do)[] buttons)
     {
         try
         {
@@ -35,6 +35,7 @@ sealed class Notifications(string name)
             {
                 Forget(tag);
                 if (int.TryParse((e as ToastActivatedEventArgs)?.Arguments, out var i) && i < buttons.Length) buttons[i].Do();
+                else clicked();
             };
             toast.Dismissed += (_, _) => Forget(tag);
             var notifier = ToastNotificationManager.CreateToastNotifier(name);

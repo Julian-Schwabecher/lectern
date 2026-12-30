@@ -57,8 +57,12 @@ public sealed class Recorder : IRecorder, IDisposable
     ImmutableList<UnsavedRecording> _unsaved = [];
 
     public event Action<RecorderStatus>? Changed;
-    /// <summary>A recording is in the Inbox: the engine can start.</summary>
-    public event Action<string>? Saved;
+    /// <summary>A recording is in the Inbox: the engine can start. The file in the work folder it was, and where it is.</summary>
+    public event Action<string, string>? Saved;
+    /// <summary>For the live draft: this file is being written, with what is known about it.</summary>
+    public event Action<string, RecordingTicket>? Started;
+    /// <summary>Nothing more comes into this file.</summary>
+    public event Action<string>? Ended;
     public event Action<CutShort>? WasCutShort;
 
     public Recorder(LecternPaths paths, ISoundDevices devices, IPower power, ISoundEncoder encoder, ITimetable timetable,
@@ -125,6 +129,7 @@ public sealed class Recorder : IRecorder, IDisposable
                 lock (_gate) { _now = run; _starting = false; }
                 _timetable.RecordingIs(ticket.StartedAt.LocalDateTime, ticket.Name, ticket.Slot);
                 Log.Write($"record: started “{ticket.Name}” from {run.Capture.Name}");
+                Started?.Invoke(wav, ticket);
             }
             catch
             {
@@ -381,6 +386,7 @@ public sealed class Recorder : IRecorder, IDisposable
         }
         catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: could not write what belongs to the recording: {e.Message}"); }
         _timetable.RecordingIs(null, null, null);
+        Ended?.Invoke(run.Wav);
         return true;
     }
 
@@ -404,7 +410,7 @@ public sealed class Recorder : IRecorder, IDisposable
             lock (_gate) { _saving.Remove(wav); _message = why; }
             ReadUnsaved();
             ShowIdle();
-            Saved?.Invoke(dest);
+            Saved?.Invoke(wav, dest);
             return dest;
         }
         catch (Exception e)

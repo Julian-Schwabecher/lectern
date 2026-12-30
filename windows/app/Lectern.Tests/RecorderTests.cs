@@ -97,16 +97,17 @@ sealed class FakeTimetable : ITimetable
     public void RecordingIs(DateTime? startedAt, string? name, ClassSlot? slot) { }
 }
 
-public class RecorderTests : IDisposable
+// xunit runs classes side by side: the tests that have to wait are in classes of their own.
+public abstract class RecorderTestBase : IDisposable
 {
-    readonly Place _place = new();
-    readonly FakeDevices _devices = new();
-    readonly FakePower _power = new();
-    readonly FakeEncoder _encoder = new();
-    readonly FakeTimetable _timetable = new();
-    readonly List<Recorder> _made = [];
+    private protected readonly Place _place = new();
+    private protected readonly FakeDevices _devices = new();
+    private protected readonly FakePower _power = new();
+    private protected readonly FakeEncoder _encoder = new();
+    private protected readonly FakeTimetable _timetable = new();
+    private protected readonly List<Recorder> _made = [];
 
-    Recorder New()
+    private protected Recorder New()
     {
         var r = new Recorder(_place.Paths, _devices, _power, _encoder, _timetable);
         _made.Add(r);
@@ -115,14 +116,17 @@ public class RecorderTests : IDisposable
 
     public void Dispose() { _encoder.Go.Set(); foreach (var r in _made) r.Dispose(); _place.Dispose(); }
 
-    static async Task Until(Func<bool> done, string what)
+    private protected static async Task Until(Func<bool> done, string what)
     {
         for (var i = 0; i < 200; i++) { if (done()) return; await Task.Delay(50); }
         Assert.Fail("never: " + what);
     }
 
-    JsonObject Json(string end) => Files.ReadObject(Path.Combine(_place.Paths.Inbox, _place.Inbox.Single(f => f.EndsWith(end))))!;
+    private protected JsonObject Json(string end) => Files.ReadObject(Path.Combine(_place.Paths.Inbox, _place.Inbox.Single(f => f.EndsWith(end))))!;
+}
 
+public class RecorderTests : RecorderTestBase
+{
     [Fact]
     public async Task ARecordingLandsInTheInboxWithAllThatBelongsToIt()
     {
@@ -280,38 +284,6 @@ public class RecorderTests : IDisposable
     }
 
     [Fact]
-    public async Task AnotherMicrophoneGoesOnWhenOneIsUnplugged()
-    {
-        var r = New();
-        await r.StartAsync(new(null, null));
-        _devices.Last.Say(1);
-        _devices.Mics.RemoveAt(0);
-        _devices.Opened[0].Unplug();
-        await Until(() => _devices.Last.Name == "Own", "the second microphone");
-        await Until(() => r.Status.Warning?.Contains("goes on from Own") == true, "the warning");
-        _devices.Opened[0].Say(5);   // what still comes from the old one does not count
-        _devices.Last.Say(1);
-        var file = await r.StopAsync();
-        Assert.Equal(2, RecordingFiles.Mp4Seconds(file!), 2);
-    }
-
-    [Fact]
-    public async Task WithNoMicrophoneLeftItIsSaved()
-    {
-        CutShort? cut = null;
-        var r = New();
-        r.WasCutShort += c => cut = c;
-        await r.StartAsync(new("Physics", null));
-        _devices.Last.Say(3);
-        _devices.Mics.Clear();
-        _devices.Last.Unplug();
-        await Until(() => cut is not null, "it was cut short");
-        Assert.Contains("disconnected", r.Status.Warning);
-        Assert.Contains(_place.Inbox, f => f.EndsWith("Physics.m4a"));
-        Assert.Equal("Physics", cut!.Again.Class);
-    }
-
-    [Fact]
     public async Task AMicrophoneThatDoesNotStartGivesWayToTheNext()
     {
         _devices.Refusing.Add("desk");
@@ -398,45 +370,6 @@ public class RecorderTests : IDisposable
         Assert.Contains(_place.Inbox, f => f.EndsWith("Physics.wav"));
     }
 
-    [Fact]
-    public async Task SilenceIsSaidAndWritten()
-    {
-        var r = New();
-        await r.StartAsync(new(null, null));
-        _devices.Last.Say(1);
-        for (var i = 0; i < 24; i++) { _devices.Last.Say(0.5, loud: 0); await Task.Delay(30); }
-        await Until(() => r.Status.Warning?.Contains("is it muted") == true, "the warning");
-        _devices.Last.Say(1);
-        await Until(() => r.Status.Warning?.Contains("muted") != true, "the warning goes");
-        await r.StopAsync();
-        var span = Assert.Single(Json(".capture.json")["silent_spans"]!.AsArray())!;
-        Assert.InRange((double)span["end"]! - (double)span["start"]!, 10, 14.01);   // the fake says seconds at once, between two looks
-    }
-
-    [Fact]
-    public async Task AnAppThatPlaysNothingLeavesSilenceNotAGap()
-    {
-        var r = New();
-        await r.StartAsync(new(null, new("app:1:player", "Player", true)));
-        _devices.Last.Say(0.2);
-        await Task.Delay(2500);
-        Assert.InRange(r.Status.Elapsed.TotalSeconds, 1.8, 2.8);
-        await r.StopAsync();
-        Assert.Equal("system_audio", (string)Json(".capture.json")["mode"]!);
-        Assert.Null(Json(".capture.json")["input"]);
-    }
-
-    [Fact]
-    public async Task AnAppThatIsClosedEndsTheRecording()
-    {
-        var r = New();
-        await r.StartAsync(new("Physics", new("app:1:player", "Player", true)));
-        _devices.Last.Say(3);
-        _devices.Last.Unplug();
-        await Until(() => r.Status is { State: RecorderState.Idle, Warning: not null }, "saved");
-        Assert.Contains(_place.Inbox, f => f.EndsWith("Physics.m4a"));
-    }
-
     [Theory]
     [InlineData("", "Meeting", "none")]
     [InlineData("Calculus", "Calculus", "lecture")]
@@ -518,6 +451,87 @@ public class RecorderTests : IDisposable
         Assert.False(new FfmpegEncoder(() => "/no/ffmpeg").ToM4a(wav, m4a, default));
     }
 
+}
+
+public class RecorderSilenceTests : RecorderTestBase
+{
+    [Fact]
+    public async Task SilenceIsSaidAndWritten()
+    {
+        var r = New();
+        await r.StartAsync(new(null, null));
+        _devices.Last.Say(1);
+        for (var i = 0; i < 24; i++) { _devices.Last.Say(0.5, loud: 0); await Task.Delay(30); }
+        await Until(() => r.Status.Warning?.Contains("is it muted") == true, "the warning");
+        _devices.Last.Say(1);
+        await Until(() => r.Status.Warning?.Contains("muted") != true, "the warning goes");
+        await r.StopAsync();
+        var span = Assert.Single(Json(".capture.json")["silent_spans"]!.AsArray())!;
+        Assert.InRange((double)span["end"]! - (double)span["start"]!, 10, 14.01);   // the fake says seconds at once, between two looks
+    }
+
+    [Fact]
+    public async Task AnAppThatPlaysNothingLeavesSilenceNotAGap()
+    {
+        var r = New();
+        await r.StartAsync(new(null, new("app:1:player", "Player", true)));
+        _devices.Last.Say(0.2);
+        await Task.Delay(2500);
+        Assert.InRange(r.Status.Elapsed.TotalSeconds, 1.8, 2.8);
+        await r.StopAsync();
+        Assert.Equal("system_audio", (string)Json(".capture.json")["mode"]!);
+        Assert.Null(Json(".capture.json")["input"]);
+    }
+}
+
+public class RecorderUnpluggedTests : RecorderTestBase
+{
+    [Fact]
+    public async Task AnotherMicrophoneGoesOnWhenOneIsUnplugged()
+    {
+        var r = New();
+        await r.StartAsync(new(null, null));
+        _devices.Last.Say(1);
+        _devices.Mics.RemoveAt(0);
+        _devices.Opened[0].Unplug();
+        await Until(() => _devices.Last.Name == "Own", "the second microphone");
+        await Until(() => r.Status.Warning?.Contains("goes on from Own") == true, "the warning");
+        _devices.Opened[0].Say(5);   // what still comes from the old one does not count
+        _devices.Last.Say(1);
+        var file = await r.StopAsync();
+        Assert.Equal(2, RecordingFiles.Mp4Seconds(file!), 2);
+    }
+
+    [Fact]
+    public async Task WithNoMicrophoneLeftItIsSaved()
+    {
+        CutShort? cut = null;
+        var r = New();
+        r.WasCutShort += c => cut = c;
+        await r.StartAsync(new("Physics", null));
+        _devices.Last.Say(3);
+        _devices.Mics.Clear();
+        _devices.Last.Unplug();
+        await Until(() => cut is not null, "it was cut short");
+        Assert.Contains("disconnected", r.Status.Warning);
+        Assert.Contains(_place.Inbox, f => f.EndsWith("Physics.m4a"));
+        Assert.Equal("Physics", cut!.Again.Class);
+    }
+
+    [Fact]
+    public async Task AnAppThatIsClosedEndsTheRecording()
+    {
+        var r = New();
+        await r.StartAsync(new("Physics", new("app:1:player", "Player", true)));
+        _devices.Last.Say(3);
+        _devices.Last.Unplug();
+        await Until(() => r.Status is { State: RecorderState.Idle, Warning: not null }, "saved");
+        Assert.Contains(_place.Inbox, f => f.EndsWith("Physics.m4a"));
+    }
+}
+
+public class RecorderFullDiskTests : RecorderTestBase
+{
     /// <summary>A disk that is full for a while: /dev/full would never take anything, so a small file system stands in.</summary>
     [Fact]
     public async Task ADiskThatTakesNothingForAWhileCostsNothing()

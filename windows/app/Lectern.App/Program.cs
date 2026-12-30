@@ -1,3 +1,4 @@
+using Lectern.Core;
 using Lectern.Windows;
 
 namespace Lectern.App;
@@ -8,16 +9,61 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        string? After(string name) => Array.IndexOf(args, name) is >= 0 and var at && at + 1 < args.Length ? args[at + 1] : null;
+        bool Has(string name) => args.Contains(name);
+        string? After(string name) => Array.IndexOf(args, name) is >= 0 and var at && at + 1 < args.Length && !args[at + 1].StartsWith("--") ? args[at + 1] : null;
 
-        if (args.Contains("--uitest")) return UiTest.Run(After("--uitest") ?? ".");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write($"Lectern ended: {e.ExceptionObject}");
+        if (Has("--uitest")) return UiTest.Run(After("--uitest") ?? ".");
+        if (Has("--selftest-record")) return SelfTest.RecordUntilKilled(After("--file-mic")!);
+        if (Has("--selftest")) return SelfTest.Run(After("--selftest"));
+        if (Has("--quit")) return OneLectern.Quit(PathsOf.Support(), Has("--save"), TimeSpan.FromSeconds(85));
+        if (Has("--agent")) return Agent(After("--agent") ?? "draft");
+        return Window(After("--file-mic"), show: !Has("--background"), record: Has("--record"));
+    }
 
-        using var services = LecternServices.Create(After("--file-mic"));
-        var app = new App();
-        app.InitializeComponent();
-        using var shell = new Shell(services.Services);
-        // At sign-in only the tray icon comes, not the window.
-        app.Startup += (_, _) => { if (!args.Contains("--background")) shell.Show(); };
-        return app.Run();
+    /// <summary>One pass of the engine, for Task Scheduler and after a recording.</summary>
+    static int Agent(string which)
+    {
+        var paths = PathsOf.Resolve(SettingsStore.ChosenMeetings(PathsOf.Support()));
+        Log.File = paths.LogFile();
+        using var stop = new CancellationTokenSource();
+        using var told = OneLectern.WhenAgentsStop(paths.Support, stop.Cancel);
+        return AgentRun.Run(which, paths, new ChildProcesses(), stop.Token);
+    }
+
+    /// <summary>`--record` starts a recording at once, also in the Lectern that already runs.</summary>
+    static int Window(string? fileMicrophone, bool show, bool record)
+    {
+        var support = PathsOf.Support();
+        OneLectern? one = null;
+        // The other one may just be ending. Then this one takes over.
+        for (var tries = 0; tries < 20 && (one = OneLectern.Take(support)) is null; tries++)
+            if (record ? OneLectern.Ask(support, "record", 500) == "recording" : !show || OneLectern.Ask(support, "show", 500) == "shown") return 0;
+        if (one is null) return 1;
+        using (one)
+        {
+            using var services = LecternServices.Create(new(fileMicrophone));
+            var app = new App();
+            app.InitializeComponent();
+            // A mistake on a page must not end the recording behind it.
+            app.DispatcherUnhandledException += (_, e) => { Log.Write($"window: {e.Exception}"); e.Handled = true; };
+            using var shell = new Shell(services.Services);
+            services.ShowWindow += () => app.Dispatcher.BeginInvoke(shell.Show);
+            app.Startup += (_, _) =>
+            {
+                // At sign-in only the tray icon comes, not the window.
+                if (show) shell.Show();
+                if (record) _ = services.Recorder.StartAsync(new(null, null));
+                one.Listen(asked =>
+                {
+                    if (asked == "show") { app.Dispatcher.BeginInvoke(shell.Show); return "shown"; }
+                    if (asked == "record") { _ = services.Recorder.StartAsync(new(null, null)); return "recording"; }
+                    if (asked == "quit" && services.Recorder.IsRecording) return "recording";
+                    app.Dispatcher.BeginInvoke(() => app.Shutdown());   // the recording is saved on the way out
+                    return "quitting";
+                });
+            };
+            return app.Run();
+        }
     }
 }

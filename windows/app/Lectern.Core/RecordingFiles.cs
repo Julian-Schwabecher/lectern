@@ -126,8 +126,10 @@ public sealed class RecordingFiles(LecternPaths paths, ISoundEncoder encoder)
         // The engine waits a minute for a file that is still arriving. This one is whole.
         try { if (dest.StartsWith(paths.Inbox, StringComparison.OrdinalIgnoreCase) && File.Exists(dest)) File.WriteAllBytes(dest + ".ready", []); }
         catch (Exception e) when (Files.IsBusy(e)) { }
-        // The sound goes last but for its ticket: without the ticket a left-over sound would be saved again.
-        if (File.Exists(wav)) Files.Retry(() => File.Delete(wav));
+        // The sound goes last but for its ticket: without the ticket a left-over sound would be saved again. When the live
+        // draft or a virus scanner holds it, the ticket stays too, and it is thrown away later.
+        try { if (File.Exists(wav)) Files.Retry(() => File.Delete(wav)); }
+        catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: {Path.GetFileName(wav)} is saved and goes later: {e.Message}"); return dest; }
         foreach (var end in Sidecars.Append(".saving.m4a").Append(".ticket.json")) TryDelete(Beside(wav, end));
         return dest;
     }
@@ -136,6 +138,7 @@ public sealed class RecordingFiles(LecternPaths paths, ISoundEncoder encoder)
     static string Place(string sound, string folder, string stem, Action<string> about)
     {
         var end = Path.GetExtension(sound);
+        var copy = false;
         for (var n = 1; ; n++)
         {
             var free = n == 1 ? stem : $"{stem} ({n})";
@@ -143,7 +146,7 @@ public sealed class RecordingFiles(LecternPaths paths, ISoundEncoder encoder)
             var dest = Path.Combine(folder, free + end);
             var from = sound;
             string? part = null;
-            if (!string.Equals(Path.GetPathRoot(Path.GetFullPath(sound)), Path.GetPathRoot(Path.GetFullPath(folder)), StringComparison.OrdinalIgnoreCase))
+            if (copy || !string.Equals(Path.GetPathRoot(Path.GetFullPath(sound)), Path.GetPathRoot(Path.GetFullPath(folder)), StringComparison.OrdinalIgnoreCase))
             {
                 part = Path.Combine(folder, $".{Path.GetFileNameWithoutExtension(sound)}.part");
                 TryDelete(part);
@@ -158,6 +161,7 @@ public sealed class RecordingFiles(LecternPaths paths, ISoundEncoder encoder)
             about(dest);
             try { Files.Retry(() => { if (File.Exists(dest)) throw new FileTaken(); File.Move(from, dest); }); return dest; }
             catch (FileTaken) { if (part is not null) TryDelete(part); }
+            catch (Exception e) when (part is null && Files.IsBusy(e)) { copy = true; n--; }   // somebody reads it: a copy can still be made
             catch { if (part is not null) TryDelete(part); throw; }
         }
     }
@@ -185,6 +189,7 @@ public sealed class RecordingFiles(LecternPaths paths, ISoundEncoder encoder)
             if (IsHeld(wav)) continue;
             var ticket = ReadTicket(wav) ?? new RecordingTicket { StartedAt = File.GetCreationTime(wav) };
             var seconds = Wav.Seconds(wav);
+            if (seconds > 0 && AlreadySaved(wav, ticket) is { } there) { Finish(wav, there); continue; }
             if (seconds <= 0)
             {
                 TryDelete(wav);

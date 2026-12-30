@@ -1,0 +1,86 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using Lectern.Core;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Lectern.Tests;
+
+public sealed class LibrarySearchTests(ITestOutputHelper output) : IDisposable
+{
+    readonly LibraryBox box = new();
+    public void Dispose() => box.Dispose();
+
+    [Fact]
+    public async Task Every_word_in_the_lecture_or_its_title_whatever_the_case_and_accents()
+    {
+        box.Lecture("2026-10-05 09.00 Fourier", "Waves", id: "old",
+            turns: [LibraryBox.Turn(10, "Schrödinger wrote the wave equation"), LibraryBox.Turn(100, "the equation again")]);
+        box.Lecture("2026-10-06 09.00 Other", "Algebra", id: "new", turns: [LibraryBox.Turn(5, "an equation of a line")]);
+        var library = await box.Open();
+
+        var hits = library.Search("EQUATION");
+        Assert.Equal(["new", "old", "old"], hits.Select(h => h.Lecture.Id));
+        Assert.Equal([9.0, 14, 101], hits.Select(h => h.Time!.Value));
+
+        var one = library.Search("schrodinger wave").Single();
+        Assert.Equal((10.0, "Schrödinger wrote the wave equation"), (one.Time!.Value, one.Snippet));
+
+        var titled = library.Search("fourier equation");
+        Assert.Equal((null, "Fourier"), (titled[0].Time, titled[0].Snippet));
+        Assert.Equal(3, titled.Count);
+
+        Assert.Equal(12, library.Search("\"the wave\"").Single().Time);
+        Assert.Empty(library.Search("\"equation wave\""));
+        Assert.Empty(library.Search("equation nowhere"));
+        Assert.Empty(library.Search("  "));
+        Assert.Equal("new", library.Search("equation", "algebra").Single().Lecture.Id);
+        Assert.Throws<OperationCanceledException>(() => library.Search("equation", null, new CancellationToken(true)));
+    }
+
+    [Fact]
+    public async Task A_changed_file_is_searched_as_it_is_now()
+    {
+        var path = box.Lecture("t", turns: [LibraryBox.Turn(1, "first words")]);
+        var library = await box.Open();
+        Assert.Single(library.Search("first"));
+
+        await File.WriteAllTextAsync(path, """{"schema_version": 1, "turns": [{"start": 3, "text": "second words, and a longer file than before"}]}""");
+        await library.RefreshAsync();
+
+        Assert.Empty(library.Search("first"));
+        Assert.Equal(3, library.Search("second").Single().Time);
+    }
+
+    [Fact]
+    public async Task A_semester_is_searched_at_once()
+    {
+        string[] vocabulary = [.. Enumerable.Range(0, 4000).Select(i => $"w{i:x}" + new string('a', i % 7)), "the", "integral", "Zürich", "of"];
+        var random = new Random(1);
+        for (var l = 0; l < 400; l++)
+        {
+            var turns = new JsonObject[100];
+            for (var t = 0; t < turns.Length; t++)
+                turns[t] = LibraryBox.Turn(t * 40, string.Join(' ', Enumerable.Range(0, 100).Select(_ => vocabulary[random.Next(vocabulary.Length)])));
+            if (l == 7) turns[60] = LibraryBox.Turn(2400, "a needle here");
+            box.Lecture($"2026-{1 + l % 12:00}-{1 + l % 28:00} 09.00 Lecture {l}", $"Class{l % 5}", turns: turns);
+        }
+        var clock = Stopwatch.StartNew();
+        var library = await box.Open();
+        output.WriteLine($"scan: {clock.ElapsedMilliseconds} ms");
+        clock.Restart();
+        library.Search("needle");
+        output.WriteLine($"first search, with the reading: {clock.ElapsedMilliseconds} ms");
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+
+        foreach (var query in new[] { "needle", "nothingsaysthis", "integral zurich", "the", "\"of the\"" })
+        {
+            clock.Restart();
+            var hits = library.Search(query);
+            output.WriteLine($"search {query}: {clock.Elapsed.TotalMilliseconds:0} ms, {hits.Count} hits");
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1));
+        }
+        Assert.Equal(2401, library.Search("needle").Single().Time);
+        output.WriteLine($"managed memory with all texts: {before / 1_000_000} MB");
+    }
+}
