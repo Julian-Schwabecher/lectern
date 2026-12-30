@@ -661,6 +661,29 @@ private final class AccountSyncChecks {
                 same(m.memory.notes["damaged"], 1, "\(what) is reported")
             }
         }
+        // The number of a write that this Mac sent, without an answer, on an old version
+        let p = await pair(), one2 = FakeAccountSealer(key: "key").recordID(ref("one")), a = p.macs[0]
+        var olds: [AccountRecord] = [p.server.now.records[one2]!]
+        for text in ["second", "third"] {
+            a.edit("one") { $0.text = Data(text.utf8) }
+            await a.sync()
+            olds.append(p.server.now.records[one2]!)
+        }
+        p.server.refuse[one2] = .other("strange")
+        a.edit("one") { $0.text = Data("the newest".utf8) }
+        await a.sync()
+        let sent = a.memory.entries[one2]?.pending.last?.writeID ?? ""
+        check(!sent.isEmpty, "a write is under way")
+        for (rev, writeID, body) in [(Int64(1), sent, Data("x".utf8)), (olds[1].rev, olds[1].writeID, olds[1].body!)] {
+            var s = p.server.now, r = olds[1]
+            s.last += 1
+            (r.rev, r.writeID, r.body, r.seq) = (rev, writeID, body, s.last)
+            s.records[one2] = r
+            p.server.now = s
+            await a.sync()
+        }
+        same(a.shelf.items[ref("one")]?.text, Data("the newest".utf8), "a borrowed write number opens no way back")
+
         // A real deletion from before the lecture came back
         let w = await pair(), id = FakeAccountSealer(key: "key").recordID(ref("one")), one = w.macs[0].shelf.items[ref("one")]!
         w.macs[0].shelf.delete(ref("one"))

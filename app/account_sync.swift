@@ -343,7 +343,7 @@ final class AccountEngine: @unchecked Sendable {
             memory.entries[r.id] = e
             return
         }
-        if let p = e.pending.first(where: { $0.writeID == r.writeID }) {   // ours, and the answer was lost
+        if let p = e.pending.first(where: { $0.writeID == r.writeID && r.rev == $0.base + 1 }) {   // ours, and the answer was lost
             settle(&e, r, p.content)
             e.mine = p.content == nil
             memory.entries[r.id] = e

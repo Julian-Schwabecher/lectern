@@ -217,6 +217,57 @@ def two_with_one_id(box: Box):
     same(body(a.read(key))["turns"], body(item)["turns"], "the better one counts")
 
 
+@case("account_shelf", "names-that-were-taken-before")
+def names_taken(box: Box):
+    "A lecture is still the same one under a name that another had, as an equal copy, and when its better version is what is left."
+    a = Mac(box, "a")
+    other = STEM.replace("14.10", "16.10")
+    folder = a.transcripts / "Calculus"
+    def move(old, new):
+        for ending in (".json", ".md", ".srt", ".notes.md"):
+            if (p := folder / f"{old}{ending}").exists():
+                p.rename(folder / f"{new}{ending}")
+    one, two = full(a), full(a, stem=other)
+    a.list()
+    turns = {key: a.read(key)["fields"]["name"] for key in (one, two)}
+    move(STEM, "aside"), move(other, STEM), move("aside", other)
+    same(sorted(a.list()), sorted((one, two)), "after two swapped their names")
+    same((a.read(one)["fields"]["name"], a.read(two)["fields"]["name"]), (turns[two], turns[one]), "and their names")
+    move(STEM, other + " x"), move(other, STEM)
+    same(sorted(a.list()), sorted((one, two)), "after one took the other's")
+    a.read(one)
+    for ending in (".json", ".md", ".srt", ".notes.md"):
+        shutil.copy2(folder / f"{STEM}{ending}", folder / f"{STEM} copy{ending}")
+    a.list()
+    for ending in (".json", ".md", ".srt", ".notes.md"):
+        (folder / f"{STEM}{ending}").unlink()
+    same(sorted(a.list()), sorted((one, two)), "with an equal copy left")
+    # A draft, and its accurate version beside it
+    b = Mac(box, "b")
+    key = full(b, status="draft")
+    b.list(), b.read(key)
+    full(b, stem=other)
+    better = b.transcripts / f"Calculus/{other}.json"
+    better.write_text(json.dumps({**load_json(better), "id": key}))
+    b.list()
+    for f in (b.transcripts / "Calculus").glob(f"{STEM}.*"):
+        f.unlink()
+    same((list(b.list()), b.read(key)["rank"]), ([key], 3), "with the better one left")
+
+
+@case("account_shelf", "a-worse-version-without-subtitles")
+def worse(box: Box):
+    "An accurate transcript that is replaced by a draft without subtitles can be had back."
+    a = Mac(box, "a")
+    key = full(a)
+    item = a.read(key)
+    files = {k: v for k, v in body(item)["account_files"].items() if k == ".md"}
+    draft_of_it = changed(item, text={"engine": "cohere", "status": "draft", "account_files": files})
+    draft_of_it["rank"] = 1
+    same((a.write(draft_of_it, over=item), a.read(key)["rank"]), (True, 1), "replaced")
+    same(sorted(f.rsplit("/", 1)[-1] for f in a.files("Replaced/account")), sorted(f"{STEM}{e}" for e in (".json", ".md", ".srt", ".notes.md")), "what was kept")
+
+
 @case("account_shelf", "deletes-the-file-that-was-chosen")
 def deletes_chosen(box: Box):
     "Delete everywhere on a second file with the same id takes that file only, and is no deletion for the other Macs."

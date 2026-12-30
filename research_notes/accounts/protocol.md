@@ -84,7 +84,7 @@ AES-GCM with CryptoKit. The person's key is 32 random bytes, and separate keys f
 Two more things the app doesn't take the server's word for:
 
 - **Deletions.** The app sends a deletion as a normal record with a sealed body that says so (`"deleted": true` in the header). The server's own `deleted` stays false, and a record that comes with `deleted: true` counts as damaged: nothing on the Mac is deleted for it.
-- **Old versions.** Within one epoch a `rev` that isn't higher than the one the Mac remembers, with another `write_id`, counts as damaged too. After a restored backup the rules above apply.
+- **Old versions.** Within one epoch a `rev` that isn't higher than the one the Mac remembers, with another `write_id`, counts as damaged too. This protects against a server that is broken, not fully against one that lies: it can claim to have been restored from a backup, which is what a new epoch or a lower `last_seq` says, and then the rules above apply. It can't read or make up anything that way, but it can bring back an old version.
 
 ## Errors of the server
 

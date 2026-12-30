@@ -421,9 +421,11 @@ class Shelf:
         if was and was["at"] in rels:
             chosen = was["at"]
         else:
-            new = [r for r in rels if r not in seen] if was and was["text"] else rels   # it was renamed. Or it was never read here
-            may = new or [r for r in rels if self.text_at(r, key) == was["text"]]
-            best = min(may, key=lambda r: (-self.worth(r)[0], self.worth(r)[1], len(r), r), default=None)
+            # It was renamed. Or it was never read here
+            new = [r for r in rels if (seen.get(r) or {}).get("id") != key] if was and was["text"] else rels
+            may = new or [r for r in rels if self.text_at(r, key, Path(was["at"]).stem) == was["text"]
+                          or not self.in_cloud(r) and self.worth(r)[0] > was["rank"]]
+            best = min(may, key=lambda r: (-self.worth(r)[0], self.worth(r)[1], -self.date(r), len(r), r), default=None)
             if best is None or was and was["text"] and len(rels) > 1 and self.worth(best)[0] < was["rank"]:
                 return None
             chosen = best
@@ -432,9 +434,9 @@ class Shelf:
             self.chose(key, tm.TRANSCRIPTS / chosen, self.worth(chosen)[0], mark)
         return chosen
 
-    def chose(self, key: str, j: Path, rank: int, mark: str | None = None) -> None:
+    def chose(self, key: str, j: Path, rank: int, mark: str | None = None, text: str | None = None) -> None:
         self.where[key] = j
-        text = (self.known["chosen"].get(key) or {}).get("text")
+        text = text or (self.known["chosen"].get(key) or {}).get("text")
         self.known["chosen"][key] = {"at": str(j.relative_to(tm.TRANSCRIPTS)), "mark": mark, "rank": rank, "text": text}
         self.known_changed = True
 
@@ -448,11 +450,23 @@ class Shelf:
         head = None if self.in_cloud(rel) else tm.lecture_head(tm.TRANSCRIPTS / rel)
         return (rank_of(head), tm.made_elsewhere(head)) if head else (3, False)
 
-    def text_at(self, rel: str, key: str) -> str | None:
+    def date(self, rel: str) -> int:
+        st = (self.known["lectures"][rel]["files"].get(".json") or [None])[0]
+        return st[1] if st else 0
+
+    @staticmethod
+    def text_mark(item: dict, old: str | None = None) -> str:
+        """A digest of the text. `old`: a name that the pages may still have in them, as in a copy made by Finder."""
+        d = json.loads(item["text"])
+        if old and isinstance(d.get(FILES), dict):
+            d[FILES] = {k: renamed_text(v, old, NAME) if k.endswith(".md") else v for k, v in d[FILES].items()}
+        return tm.digest(compact(d).encode())
+
+    def text_at(self, rel: str, key: str, old: str) -> str | None:
         if self.in_cloud(rel):
             return None
         try:
-            return tm.digest(self.read_at(tm.TRANSCRIPTS / rel, key)[0]["text"])
+            return self.text_mark(self.read_at(tm.TRANSCRIPTS / rel, key)[0], old)
         except (Trouble, OSError):
             return None
 
@@ -467,7 +481,7 @@ class Shelf:
             with contextlib.suppress(Trouble, OSError):
                 j = tm.TRANSCRIPTS / rel
                 if not self.in_cloud(rel) and alike(self.read_at(j, item["id"])[0], item):
-                    self.chose(item["id"], j, rank(item))
+                    self.chose(item["id"], j, rank(item), text=self.text_mark(item))
                     return True
         return False
 
@@ -579,7 +593,7 @@ class Shelf:
         try:
             item = item_at(j, key, d, raw)
             c = self.known["chosen"].get(key)
-            if c and tm.TRANSCRIPTS / c["at"] == j and c["text"] != (text := tm.digest(item["text"])):
+            if c and tm.TRANSCRIPTS / c["at"] == j and c["text"] != (text := self.text_mark(item)):
                 c["text"], self.known_changed = text, True
             return item, d
         except (TypeError, ValueError, AttributeError, KeyError):   # not as Lectern writes it
@@ -606,7 +620,7 @@ class Shelf:
                 others = self.others(item["id"], None)
                 if self.is_there(item, others):
                     return True
-                if any(map(self.in_cloud, others)) or self.arriving(item):
+                if any(self.in_cloud(r) and self.came_just_now(tm.TRANSCRIPTS / r) for r in others) or self.arriving(item):
                     return False
                 self.create(item)
                 return True
@@ -721,7 +735,7 @@ class Shelf:
             data, files = self.built(item, j, None, audio)
             cls = None if data.get("alternate_of") else item["class"]
             tm.save(*((j.with_name(j.stem + ending), text) for ending, text in files.items()), *tm.owe_copy(j, cls), (j, json.dumps(data, indent=2)))
-        self.chose(item["id"], j, rank(item))
+        self.chose(item["id"], j, rank(item), text=self.text_mark(item))
         self.owes_index = True
         tm.share(j, cls)
         return j
@@ -765,7 +779,7 @@ class Shelf:
             steps.append((j.with_name(f"{j.stem}.fast.json"), json.dumps(tm.stamped(d, "draft"), indent=2), j))
         if tm.is_accurate(d) and not tm.is_accurate(data):   # hardly meant: the better one can be had back
             steps += [(tm.unique_dest(tm.REPLACED / "account" / rel, p.name), p.read_bytes())
-                      for ending in (".json", ".md", ".srt") if (p := j.with_name(j.stem + ending)).exists()]
+                      for ending in (".json", ".md", ".srt") if (ending == ".json" or ending in files) and (p := j.with_name(j.stem + ending)).exists()]
         for ending in TEXTS:
             p = j.with_name(j.stem + ending)
             if ending in files:
@@ -778,7 +792,7 @@ class Shelf:
         cls = None if data.get("alternate_of") else item["class"]
         dated = [] if better else [j]   # study notes newer than the transcript stay current
         tm.save(*steps, *tm.owe_copy(j, cls), (j, json.dumps(data, indent=2), *dated))
-        self.chose(item["id"], j, rank(item))
+        self.chose(item["id"], j, rank(item), text=self.text_mark(item))
         tm.share(j, cls)
 
     @staticmethod
