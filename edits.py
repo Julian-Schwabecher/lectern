@@ -155,23 +155,29 @@ def carry_names(old: dict, new: dict) -> None:
     heard: dict[str, float] = {}
     under: dict[str, dict[str | None, float]] = {}
     for t in new.get("all_turns") or new["turns"]:
-        label, length, covered = own_label(t), max(t["end"] - t["start"], 0.01), 0.0
-        tally = under.setdefault(label, {})
+        label, length = own_label(t), max(t["end"] - t["start"], 0.01)
+        tally, then = under.setdefault(label, {}), []
         for i in range(bisect_left(ends, t["start"]), len(was)):
             start, end, name = was[i]
             if start >= t["end"]:
                 break
             both = min(t["end"], end) - max(t["start"], start)
             if both > 0:
-                # A question asked while the lecturer talks lies inside both turns. It was the one that is as short.
-                tally[name] = tally.get(name, 0) + both * both / max(end - start, 0.01)
-                covered += both
+                then.append((both * both / (end - start), start, end, name))
+        # A question asked while the lecturer talks lies inside both turns. It was the one that is as short: where two
+        # talked at once, the time counts for the turn that fits this one best, and only for that one.
+        free = [(t["start"], t["end"])]
+        for _, start, end, name in sorted(then, key=lambda row: -row[0]):
+            for a, b in free:
+                if (both := min(b, end) - max(a, start)) > 0:
+                    tally[name] = tally.get(name, 0) + both
+                    heard[label] = heard.get(label, 0) + both
+            free = [piece for a, b in free for piece in ((a, min(b, start)), (max(a, end), b)) if piece[1] > piece[0]]
         said[label] = said.get(label, 0) + length
-        heard[label] = heard.get(label, 0) + min(covered, length)
     behind, given = voices_behind(new) if new.get("all_turns") else {}, set()
     for label, tally in under.items():
         name = max(tally, key=tally.get, default=None)
-        if not name or tally[name] < SAME_VOICE * sum(tally.values()) or heard[label] < HEARD_BEFORE * said[label]:
+        if not name or tally[name] < SAME_VOICE * sum(tally.values()) or heard.get(label, 0) < HEARD_BEFORE * said[label]:
             continue
         given.add(name)
         if new.get("all_turns"):
