@@ -1,6 +1,8 @@
 """A corrected paragraph: it is in every file, a click on a word still finds it, later versions keep it, and the word list is offered terms only."""
 from __future__ import annotations
 
+import json
+
 from bed import PIPELINE, RUN, Box, case, expect, load_json, same, tone
 from suites.edits import edit
 from suites.nightly import NEWEST, NIGHT, STEM, accurate, course, draft, night, turn
@@ -265,6 +267,18 @@ def typed_in_two(box: Box):
           "correct Fourier = Put Back What Lectern Heard", "until 20 Corrected in", *back,
           "correct Only when", "correct always so", *back, "click Save", "until 20 Corrected in", "refute Return saves")
     same(texts(j), [HEARD, "Is that ever so?", TALK[2]["text"]], "the JSON at the end")
+
+
+@case("corrections", "typed-and-renamed", timeout=180)
+def typed_and_renamed(box: Box):
+    "What was typed in one paragraph is still there after the lecture got its topic, and with it another name, while another one was being corrected."
+    j = lecture(box)
+    now = j.with_name(f"{STEM} – Series.json")
+    box.write("meetings/renames.json", json.dumps({f"Calculus/{STEM}": f"Calculus/{STEM} – Series"}))
+    drive(box, "resize 1100x760", "page Lectures", "open-lecture 0", "correct always so", "retype always so = ever so", "correct fury",
+          f"shell for e in md srt json; do mv '{j.with_suffix('')}'.$e '{now.with_suffix('')}'.$e; done", "refresh",
+          "sees Return saves", "click Cancel", "sees Return saves", "retype ever so = ever so", "click Save", "until 20 Corrected in")
+    same(texts(now), [HEARD, "Is that ever so?", TALK[2]["text"]], "the JSON under its new name")
 
 
 def stopped(box: Box, *how):

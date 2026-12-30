@@ -689,18 +689,27 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         applyFilter(keepSelection: true, keepOpen: true)
     }
 
-    /// The open lecture got its topic, and with it another name. It is still the same one.
+    /// The name a lecture has now, by its place in Transcripts, as in "Calculus/2026-11-05 14.10 Calculus". Nil when it was not renamed.
+    private func newName(_ old: URL) -> String? {
+        guard let data = try? Data(contentsOf: meetingsDir.appendingPathComponent("renames.json")),
+              let names = try? JSONSerialization.jsonObject(with: data) as? [String: String] else { return nil }
+        return names[placeInTranscripts(old)]
+    }
+    private func placeInTranscripts(_ json: URL) -> String {
+        let path = json.deletingPathExtension().path
+        return path.range(of: "/Transcripts/", options: .backwards).map { String(path[$0.upperBound...]) } ?? path
+    }
+    private func listed(_ name: String) -> URL? { lectures.first { placeInTranscripts($0.json) == name }?.json }
+
+    /// The open lecture got its topic, and with it another name. It is still the same one, and so is what was typed in it.
     private func followRename() {
-        guard let old = selectedJSON, !lectures.contains(where: { $0.json == old }),
-              let data = try? Data(contentsOf: meetingsDir.appendingPathComponent("renames.json")),
-              let names = try? JSONSerialization.jsonObject(with: data) as? [String: String] else { return }
-        // By their places in Transcripts, as in "Calculus/2026-11-05 14.10 Calculus".
-        let place = { (json: URL) -> String in
-            let path = json.deletingPathExtension().path
-            return path.range(of: "/Transcripts/", options: .backwards).map { String(path[$0.upperBound...]) } ?? path
+        for (old, typed) in unsaved where !lectures.contains(where: { $0.json == old }) {
+            guard let now = newName(old).flatMap(listed) else { continue }
+            unsaved[old] = nil
+            unsaved[now, default: []].insert(contentsOf: typed, at: 0)
         }
-        guard let name = names[place(old)] else { return }
-        guard let now = lectures.first(where: { place($0.json) == name })?.json else {
+        guard let old = selectedJSON, !lectures.contains(where: { $0.json == old }), let name = newName(old) else { return }
+        guard let now = listed(name) else {
             // The list does not have the new name yet. It opens again as soon as it does.
             if wantedJSON == nil { wantedJSON = lectureFileURL(name + ".json") }
             return
@@ -1613,6 +1622,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         let old = turn.stored
         saveEdit(lecture.json, editRequest("text", doc, turn, ["text": text])) { [weak self] answer in
             guard let self else { return }
+            let id = self.openedJSON == id ? id : self.newName(id).flatMap(self.listed) ?? id   // renamed while it was saved
             let problem = answer.ok ? nil : answer.problem
             if problem == nil, typed != nil { self.forgetTyped(turn, in: id) }
             guard self.openedJSON == id else { return }   // another lecture is open now

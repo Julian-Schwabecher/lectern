@@ -290,9 +290,12 @@ def lined_up(old: dict, turns: list[dict], others: list[dict] | None = None) -> 
 
     # From the last word before a correction that both versions have, to the first one after it.
     gaps: list[list] = []
-    for _, _, j1, j2 in edits:
+    swapped = set()   # the gaps in which something was heard that is not in the corrected text
+    for i1, i2, j1, j2 in edits:
         left = max((j for j in match if j < j1), default=None)
         right = min((j for j in match if j >= j2), default=None)
+        if i2 > i1:
+            swapped.add((left, right))
         if gaps and gaps[-1] == [left, right]:
             continue
         gaps.append([left, right])
@@ -313,6 +316,8 @@ def lined_up(old: dict, turns: list[dict], others: list[dict] | None = None) -> 
             for t in dict.fromkeys(places):
                 at = [s[1] for s in gone if s[0] == t]
                 todo.setdefault(t, []).append((at[0], at[-1] + 1, text if t == home else []))
+        elif text and (left is None or right is None) and (left, right) in swapped:
+            return None   # what was misheard is not here: in the next paragraph, say, where it would stay beside its correction
         elif left is not None:
             t, i = said[match[left]][:2]
             todo.setdefault(t, []).append((i + 1, i + 1, text))
@@ -518,6 +523,10 @@ def selftest() -> int:
               (0, ["That is all of it", "Fourier is what we need"]), f"the first word, {gap} s after another speaker")
         check(beside("what is that", "that Fourier is what we need", "that fury is what we need", gap=gap, edit=1, second="that fury a is what we need"),
               (0, ["what is that", "that Fourier is what we need"]), f"the same word on both sides of {gap} s")
+    moved = {"turns": [_turn("today we look at the series of fury"), {**_turn("so what is that good for", 3.55), "speaker": "Speaker 2"}]}
+    correct_text(moved, {"turn": 0, "text": "today we look at the series of Fourier"})
+    check(carried(_turn("today we look at the series of"), {**_turn("fury so what is that good for", 3.05), "speaker": "Speaker 2"}, old=moved)[:2],
+          (1, ["today we look at the series of", "fury so what is that good for"]), "the misheard word is in the next paragraph now")
     talk = [_turn("that is small because it decays", 0.0), {**_turn("wait does it decay", 1.6), "speaker": "Speaker 2"}]
     both = {"turns": copy.deepcopy(talk)}
     correct_text(both, {"turn": 0, "text": "that is small because it is bounded"})
