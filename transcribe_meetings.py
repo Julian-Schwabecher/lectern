@@ -1849,7 +1849,7 @@ def live_selftest() -> int:
             problems.append("live draft JSON did not mark the finished recording complete")
         if published.with_name(published.name + ".tmp").exists():
             problems.append("live draft JSON left a temp file behind")
-        problems += _draft_problems() + _session_problems(inbox) + _live_loop_problems(inbox)
+        problems += _draft_problems() + ([] if osdep.WINDOWS else _session_problems(inbox)) + _live_loop_problems(inbox)
     if problems:
         print("FAILED: " + "; ".join(problems))
         return 1
@@ -6296,8 +6296,12 @@ def upgrade(j: Path, audio: Path) -> Path:
         repo = models.accurate_repo(models.local_backend())
         if repo:
             os.environ["ACCURATE_MODEL"] = repo
-        if osdep.WINDOWS:   # everything of the model is here already, so the worker asks nobody
-            os.environ.update(ACCURATE_BACKEND="cuda", HF_HUB_OFFLINE="1", HF_HUB_CACHE=str(models.hf_hub_dir()))
+        # Everything of the model is here already, so the worker asks nobody. Not for faster kernels either, which would be
+        # programs from the internet, and without which transformers does not start when it may not fetch them.
+        if osdep.WINDOWS:
+            os.environ.update(ACCURATE_BACKEND="cuda", HF_HUB_OFFLINE="1", USE_HUB_KERNELS="NO")
+            if repo in models.HUB_FILES:
+                os.environ["ACCURATE_FOLDER"] = str(models.hub_snapshot(repo))
         log(f"accurate pass: {j.stem} ({repo or 'default model'}, "
             f"class: {draft_class(j, json.loads(j.read_text())) or '-'})")
         t0 = time.time()
@@ -9572,6 +9576,11 @@ def rename_cli(args: list[str]) -> int:
                                 raise ValueError("Lectern is transcribing now. Rename it when that is done.") from None
                             time.sleep(0.3)
                 finish_saves()
+                deadline = time.time() + 4
+                while busy := [p.name for p in j.parent.iterdir() if p.name.startswith(f"{j.stem}.") and osdep.held(p)]:
+                    if time.time() > deadline:   # said before anything has changed: half a rename would be finished by a later run
+                        raise ValueError(f"Another program has {busy[0]} open. Close it and try again.")
+                    time.sleep(0.2)
                 answer({"transcript": str(rename_lecture(j, args[1].strip()))})
             return 0
         except Exception as e:

@@ -237,7 +237,7 @@
         "menu": "Light, Cohere Nano",
         "name": "Cohere Transcribe 2.0 Nano",
         "ram_gb": 1.9,
-        "disk_mb": 918,
+        "disk_mb": 916,
         "vram_gb": 4,
         "for": "an NVIDIA card with 4 GB",
         "cuda": "CohereLabs/cohere-transcribe-2.0-nano",

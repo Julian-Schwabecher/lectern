@@ -41,6 +41,7 @@ SAYS = ("Good morning. Today we look at the second law of thermodynamics. Heat f
         "and never the other way by itself. Please read chapter seven before the next lecture.")
 REPLY = ("Excuse me, I have a question. Does the entropy of a refrigerator go down, or does it go up when the motor is running all day?")
 MODELS = Path(os.environ.get("LECTERN_TEST_MODELS") or Path.home() / ".cache/lectern-test-models")
+SPEAKERS = "speaker-diarization"
 CASES: list = []
 TMP = Path()     # set in main()
 CLIPS = Path()
@@ -94,8 +95,8 @@ class Box:
         # The models by a path with an é in it, as in the profile of somebody with such a name.
         subprocess.run(["cmd", "/c", "mklink", "/J", str(self.support / "Models"), str(MODELS)], check=True, capture_output=True)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("ACCURATE", "MODEL_", "LECTERN_"))}
-        self.env.update(LECTERN_SUPPORT=str(self.support), MEETINGS_DIR=str(self.meetings), PYTHONUTF8="1", TEMP=str(self.temp), TMP=str(self.temp),
-                        CLASSIFIER="rules", NOTES="0", LECTERN_GPU="none", LAUNCH_AGENTS_DIR=str(self.root / "agents"), CLAUDE_BIN="no-claude-here",
+        self.env.update({"LECTERN_GPU": "none"}, LECTERN_SUPPORT=str(self.support), MEETINGS_DIR=str(self.meetings), PYTHONUTF8="1", TEMP=str(self.temp), TMP=str(self.temp),
+                        CLASSIFIER="rules", NOTES="0", LAUNCH_AGENTS_DIR=str(self.root / "agents"), CLAUDE_BIN="no-claude-here",
                         ONNX_THREADS="2", **settings)
 
     def start(self, *args: object, script: str = "transcribe_meetings.py", engine: Path = ROOT, **more) -> subprocess.Popen:
@@ -258,7 +259,7 @@ def documents_and_power():
 def self_tests():
     "The engine's own tests, those that need no program of the Mac's."
     names = ("split", "index", "json", "slides", "acoustics", "live", "naming", "confidence", "chapters", "backfill-words", "math", "questions")
-    box = Box("selftests")
+    box = Box("selftests", LECTERN_GPU="NVIDIA GeForce RTX 3060,12288,591.44,8.6")
 
     def one(name: str) -> str:
         proc = box.start(f"--selftest-{name}")
@@ -296,7 +297,7 @@ def what_a_pc_is_offered():
 def downloads():
     "A download that was cut off goes on where it was, tells how far it is, and one that arrived damaged is not kept."
     box = Box("downloads", FLUIDAUDIO_MODELS=str(TMP / "fresh models"))
-    fresh = TMP / "fresh models" / "speaker-diarization"
+    fresh = TMP / "fresh models" / SPEAKERS / "onnx"
     lines = box.run("download", "--draft", "--progress", script="models.py", stderr=subprocess.DEVNULL, env={"FLUIDAUDIO_MODELS": str(MODELS)}).splitlines()
     same(json.loads(lines[-1]), {"finished": True}, "with everything there")
     fresh.mkdir(parents=True)
@@ -304,7 +305,7 @@ def downloads():
 import models, transcribe_meetings as tm
 from pathlib import Path
 name, (where, size, sha) = max(models.ONNX_FILES["speaker-diarization"].items(), key=lambda f: f[1][1])
-whole = Path({str(MODELS)!r}) / "speaker-diarization" / name
+whole = Path({str(MODELS)!r}) / {SPEAKERS!r} / "onnx" / name
 dest = Path({str(fresh)!r}) / name
 part = dest.with_name(name + ".part")
 part.write_bytes(whole.read_bytes()[:size // 2])
@@ -349,7 +350,7 @@ def a_recording_becomes_a_transcript():
         true(j.with_suffix(end).stat().st_size > 100, f"the {end}")
     true(b"\r\n" not in j.read_bytes(), "the same line ends as on a Mac")
     entry = box.json(box.transcripts / "index.json")["lectures"][0]
-    same((entry["json"], "\\" in json.dumps(entry)), (j.relative_to(box.transcripts).as_posix(), False), "index.json")
+    same((entry["json"], "\\" in json.dumps(entry, ensure_ascii=False)), (j.relative_to(box.transcripts).as_posix(), False), "index.json")
     same([p.name for p in box.inbox.rglob("*") if p.is_file()], [], "left in the Inbox")
     same([p.suffix for p in (box.meetings / "Processed").rglob("*") if p.is_file()], [".m4a"], "in Processed")
     same(box.json(box.caches / "meeting-transcriber.ready")["transcript"], str(j), "what finished last")
@@ -421,6 +422,8 @@ f = Path({str(folder)!r})
 tm.save((f / "a.md", "new"), (f / "there.txt", f / "moved.txt"), (f / "a.json", "new"), (f / "gone.txt", None))
 """], env=box.env, capture_output=True, text=True)
         true(out.returncode in (0, 9), out.stderr)
+        for plan in (box.caches / "meeting-transcriber-saves").iterdir():   # an empty one is left alone for a minute
+            os.utime(plan, (time.time() - 120,) * 2)
         box.python("import transcribe_meetings as tm\ntm.finish_saves()")
         now = {p.name: p.read_text() for p in folder.iterdir()}
         old = {"a.json": "old", "a.md": "old", "gone.txt": "old", "moved.txt": "moves"}
@@ -435,7 +438,7 @@ tm.save((f / "a.md", "new"), (f / "there.txt", f / "moved.txt"), (f / "a.json", 
 
 @case()
 def held_open():
-    "A recording another program has open waits while the others are done. A lecture with an open file is renamed whole or not at all."
+    "A recording another program has open waits while the others are done. A lecture with an open file is not renamed by half."
     box = Box("held")
     held = box.drop("2026-11-04 14.10 Held.m4a", "short.m4a")
     box.drop("2026-11-05 14.10 Free.m4a", "short.m4a")
@@ -453,11 +456,7 @@ def held_open():
         true("open" in answer["error"], f"the reason: {answer}")
     box.run("--write-index")
     now = {p.name: p.read_bytes() for p in j.parent.iterdir()}
-    kept = all(now.get(name) == was for name, was in before.items())
-    if not kept:   # the next run finishes it
-        box.run()
-        true(not any(name in {p.name for p in j.parent.iterdir()} for name in before), "half of the lecture has its old name")
-        j = next(p for p in box.lectures() if "Entropy" in p.name)
+    true(all(now.get(name) == was for name, was in before.items()), f"nothing of the lecture has changed: {sorted(now)}")
     answer = json.loads(box.run("--rename", j, "Heat: what is it?", stderr=subprocess.DEVNULL))
     new = Path(answer["transcript"])
     same((new.name, new.exists(), j.exists()), ("Heat. what is it.json", True, False), "the renamed lecture")
@@ -555,10 +554,9 @@ def by_night_on_a_card():
     (engine / "accurate_worker.py").write_text("""
 import json, os, sys, wave
 from pathlib import Path
-hub, repo = Path(os.environ["HF_HUB_CACHE"]), os.environ["ACCURATE_MODEL"]
+repo = os.environ["ACCURATE_MODEL"]
 assert os.environ["ACCURATE_BACKEND"] == "cuda" and os.environ["HF_HUB_OFFLINE"] == "1"
-folder = hub / ("models--" + repo.replace("/", "--"))
-assert (folder / "snapshots" / (folder / "refs/main").read_text() / "config.json").is_file()
+assert repo == "CohereLabs/cohere-transcribe-2.0-nano" and (Path(os.environ["ACCURATE_FOLDER"]) / "config.json").is_file()
 wave.open(sys.argv[1]).close()
 segments = json.load(open(sys.argv[2], encoding="utf-8"))["segments"]
 turns = [{"speaker": s[2], "start": s[0], "end": s[1], "text": s[3] or "", "kept_draft": False} for s in segments]
@@ -569,7 +567,7 @@ print("1 pieces of up to 30 s; 0 failed", file=sys.stderr)
     os.rmdir(box.support / "Models")   # the junction, not what it leads to
     hub = box.support / "Models"
     hub.mkdir()
-    for folder in ("parakeet-ultra", "speaker-diarization"):
+    for folder in ("parakeet-ultra", SPEAKERS):
         subprocess.run(["cmd", "/c", "mklink", "/J", str(hub / folder), str(MODELS / folder)], check=True, capture_output=True)
     box.python("""
 import models
@@ -583,10 +581,10 @@ for repo in ("CohereLabs/cohere-transcribe-2.0-nano",):
     ref.parent.mkdir(parents=True)
     ref.write_text(models.HUB_FILES[repo][0])
 """)
-    tools = box.support / "venv/Lib/site-packages/transformers"
-    tools.mkdir(parents=True)
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(box.support / "venv")], check=True)
+    (box.support / "venv/Lib/site-packages/transformers").mkdir(parents=True)
     box.run(engine=engine)
-    said = box.run("--nightly", "--force", engine=engine, env={"VENV_PYTHON": sys.executable})
+    said = box.run("--nightly", "--force", engine=engine)
     data = box.json(box.lectures()[0])
     true("upgraded 1 transcript" in said, said)
     same(data["engine"], "cohere-asr", "who wrote it")
