@@ -527,6 +527,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     /// Where Copy writes: the clipboard, or a private pasteboard in the self-test.
     var pasteboard = NSPasteboard.general
     var onRecord: () -> Void = {}
+    var onDeleted: () -> Void = {}
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -1014,7 +1015,8 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     /// Right-click a lecture.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        guard lecture(atRow: table.clickedRow) != nil else { return }
+        guard let x = lecture(atRow: table.clickedRow) else { return }
+        defer { addDeleteEverywhere(x, to: menu) }
         for (title, action) in [("Copy Transcript", #selector(copyClickedRow)), ("Show in Finder", #selector(revealClickedRow))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
@@ -1029,6 +1031,38 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     @objc private func revealClickedRow() {
         guard let x = lecture(atRow: table.clickedRow) else { return }
         NSWorkspace.shared.activateFileViewerSelecting([dragFile(x) ?? x.json])
+    }
+
+    /// Only while a Lectern account is in use.
+    private func addDeleteEverywhere(_ x: PipelineStatus.Lecture, to menu: NSMenu) {
+        guard AccountController.shared.inUse else { return }
+        menu.addItem(.separator())
+        let item = NSMenuItem(title: "Delete everywhere…", action: #selector(deleteEverywhere(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = x.json
+        menu.addItem(item)
+    }
+    @objc private func deleteEverywhere(_ sender: NSMenuItem) {
+        guard let json = sender.representedObject as? URL, let x = lectures.first(where: { $0.json == json }), confirmDeleteEverywhere(x.title) else { return }
+        Task {
+            var problem = ""
+            do { if try await !AccountController.shared.deleteEverywhere(json) { problem = "Lectern is working on it just now. Try again in a few minutes." } }
+            catch { problem = AccountText.problem(error) }
+            if !problem.isEmpty {
+                let alert = NSAlert()
+                alert.messageText = "The lecture was not deleted"
+                alert.informativeText = problem
+                alert.runModal()
+            }
+            onDeleted()
+        }
+    }
+    /// Tests: what a right click on this row offers about the account.
+    func uitestAccountMenu(row: Int) -> NSMenu {
+        let menu = NSMenu()
+        let all = (0..<table.numberOfRows).compactMap { lecture(atRow: $0) }
+        if all.indices.contains(row) { addDeleteEverywhere(all[row], to: menu) }
+        return menu
     }
 
     // MARK: reader

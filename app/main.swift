@@ -2550,6 +2550,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Feedback.selftest(URL(fileURLWithPath: args[i + 1]))
             exit(0)
         }
+        // The optional account's own checks (account_client.swift, account_sync_tests.swift, account_shelf.swift).
+        for (flag, check) in [("--selftest-account-client", accountClientSelftest), ("--selftest-account-sync", accountSyncSelftest),
+                              ("--selftest-account-shelf", accountShelfSelftest)] {
+            if let i = args.firstIndex(of: flag), i + 1 < args.count { exit(check(URL(fileURLWithPath: args[i + 1]))) }
+        }
         // `--selftest-math <out>`: spoken maths → LaTeX, and the notation Lectures would show.
         if let i = args.firstIndex(of: "--selftest-math"), i + 1 < args.count {
             selftestMath(URL(fileURLWithPath: args[i + 1]))
@@ -2656,6 +2661,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // The model that names lectures comes right after these tools, so a first setup has not come to it yet.
             downloads.naming = !accurateToolsReady()
             startDownloads(savedPlan(), recheck: true)
+        }
+        accountParts = .real
+        MainActor.assumeIsolated {
+            AccountController.shared.busy = { [unowned self] in self.isRecording || self.converting || !self.mayLook }
+            AccountController.shared.start()
         }
         startReminders(test: args.contains("--test-reminder"))
         startDraftWatch()
@@ -2896,9 +2906,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.informativeText = "Settings, models, naming, the menu bar, integrations, and Advanced settings go back to their defaults. Canvas, cloud keys, and Lectern's Google Calendar sign-in are forgotten. Recordings, transcripts, word lists, downloaded models, and the recordings folder stay."
         alert.addButton(withTitle: "Reset")
         alert.addButton(withTitle: "Cancel")
+        if let account = MainActor.assumeIsolated({ AccountController.shared.resetWarning }) { alert.informativeText += " " + account }
         if #available(macOS 11, *) { alert.buttons.first?.hasDestructiveAction = true }
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
+        MainActor.assumeIsolated { AccountController.shared.forgetThisMac() }
         applyFactoryReset()
     }
 
