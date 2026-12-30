@@ -37,9 +37,12 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from xml.etree import ElementTree
 
+import sys
+sys.dont_write_bytecode = True  # a compiled copy beside it would break the Mac app's signature
+import osdep
 from runtime import beside
 
-CACHE = Path(os.environ.get("CACHES_DIR") or Path.home() / "Library/Caches").expanduser() / "meeting-transcriber-slides"
+CACHE = Path(os.environ.get("CACHES_DIR") or osdep.caches_dir()).expanduser() / "meeting-transcriber-slides"
 FOLDERS = ("Slides", "Resources", "Other")
 ADMIN = re.compile(r"syllabus|outline|schedule|office|assignment|lists|rubric|demo|basic information", re.I)
 MIN_SIM = 0.28      # weakest 2-minute match that earns a marker (2026-10-22: lectures with their own
@@ -89,7 +92,7 @@ def _write_cache(cached: Path, pages: list[str]) -> None:
     try:
         CACHE.mkdir(parents=True, exist_ok=True)
         part.write_text(json.dumps(pages))
-        os.replace(part, cached)
+        osdep.replace(part, cached)
     except OSError:
         with contextlib.suppress(OSError):
             part.unlink()
@@ -108,7 +111,11 @@ def _cached_pages(path: Path, extract) -> list[str]:
 def pdf_pages(pdf: Path) -> list[str]:
     """Text of each page, cached by path + size + modification time. Raises when pdftotext fails."""
     def extract() -> list[str]:
-        exe = shutil.which("pdftotext") or "/opt/homebrew/bin/pdftotext"
+        exe = shutil.which("pdftotext")
+        if osdep.WINDOWS and not exe:   # as good as nobody has it there. pypdf comes with Lectern's Python
+            import pypdf
+            return [page.extract_text() for page in pypdf.PdfReader(pdf).pages]
+        exe = exe or "/opt/homebrew/bin/pdftotext"
         p = subprocess.run([exe, "-q", str(pdf), "-"], capture_output=True, encoding="utf-8", errors="replace",
                            timeout=120, check=True)
         return p.stdout.split("\f")
@@ -191,7 +198,7 @@ def load_attached(anchor: Path | None) -> list[tuple[str, Path]]:
             name = str(item.get("name") or stored).strip()
         else:
             continue
-        if not stored or "/" in stored or stored in (".", ".."):
+        if not stored or "/" in stored or "\\" in stored or stored in (".", ".."):
             continue
         path = folder / stored
         if path.is_file() and path.suffix.lower() in DECK_EXTS:
@@ -286,7 +293,7 @@ def course_dir(lectures_folder: Path | None) -> Path | None:
 def meetings_dir() -> Path:
     return Path(os.environ.get(
         "MEETINGS_DIR",
-        Path.home() / "Library/Mobile Documents/com~apple~CloudDocs/Meetings",
+        osdep.meetings_dir(),
     )).expanduser()
 
 
@@ -305,7 +312,7 @@ def has_slide_pdfs(course: Path | None) -> bool:
 
 def canvas_course_dir(cls: str | None) -> Path | None:
     """Meetings/Canvas/<class>/, where Make word lists keeps that class's Canvas files."""
-    if not cls or "/" in cls or cls in (".", ".."):
+    if not cls or "/" in cls or "\\" in cls or cls in (".", ".."):
         return None
     folder = meetings_dir() / "Canvas" / cls
     return folder if folder.is_dir() else None

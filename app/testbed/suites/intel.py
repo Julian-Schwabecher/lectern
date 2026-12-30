@@ -26,9 +26,10 @@ OTHERS = "meeting-transcriber"
 
 
 def models(box: Box, *folders: str) -> None:
-    """The models as a download leaves them: every file in its full length, with nothing in it."""
+    """The models as a download on an Intel Mac leaves them: every file in its full length, with nothing in it."""
+    folders = folders or ("parakeet-tdt-0.6b-v2", "speaker-diarization")   # Windows has more of them
     for folder, files in box.python("import models\nout({f: {n: s for n, (_, s, _) in files.items()} for f, files in models.ONNX_FILES.items()})").items():
-        for name, size in files.items() if not folders or folder in folders else ():
+        for name, size in files.items() if folder in folders else ():
             os.truncate(box.write(f"fluid-models/{folder}/onnx/{name}", ""), size)
 
 

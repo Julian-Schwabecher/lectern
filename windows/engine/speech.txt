@@ -1,0 +1,6 @@
+# transcribe.cpp, which runs Cohere Transcribe on the processor. The installer's Python has these two (windows/setup/build.py).
+# A Python without them: pip install --require-hashes --no-deps -r speech.txt
+transcribe-cpp==0.6.0 \
+    --hash=sha256:332a5bd73a62b6d63d6b2f06e4b52d9b3c2322de3674ba34609e75947cfae6b1
+transcribe-cpp-native==0.6.0 \
+    --hash=sha256:962831b15077339d2b2fbf3a70d8ade163e67941577f5ffbee3797e5a7d20d4f

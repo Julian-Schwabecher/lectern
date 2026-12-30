@@ -22,6 +22,7 @@ from pathlib import Path
 # Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
 # the app's signature, and macOS checks it when an update is first opened, after the agents have already run from it.
 sys.dont_write_bytecode = True
+import osdep
 from naming import clip_words, says_enough, word_count
 from runtime import runtime_python
 
@@ -42,6 +43,8 @@ SYSTEM = (
 def app_support() -> Path:
     if os.environ.get("LECTERN_SUPPORT"):
         return Path(os.environ["LECTERN_SUPPORT"])
+    if osdep.WINDOWS:
+        return osdep.app_support()
     new = Path.home() / "Library/Application Support/Lectern"
     old = Path.home() / "Library/Application Support/MeetingRecorder"
     if new.exists() or not old.exists():
@@ -52,7 +55,7 @@ def app_support() -> Path:
 def venv_python() -> Path:
     if os.environ.get("VENV_PYTHON"):
         return Path(os.environ["VENV_PYTHON"])
-    return app_support() / "venv/bin/python"
+    return osdep.venv_python(app_support() / "venv")
 
 
 def hf_hub_dir() -> Path:
