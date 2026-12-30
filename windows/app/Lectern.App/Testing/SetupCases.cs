@@ -216,6 +216,10 @@ public static partial class UiTest
             field.Offer(Key.R, ModifierKeys.Shift);
             await Stage.Settle();
             s.Check(s.Says("Add Ctrl, Alt or the Windows key") && s.Fakes.Settings.Current.RecordShortcut is null, "refused, with the reason");
+            s.Fakes.Settings.ShortcutProblem = "Another app already uses Ctrl+Alt+R.";
+            field.Offer(Key.R, ModifierKeys.Control | ModifierKeys.Alt);
+            await Stage.Settle();
+            s.Check(s.Says("Another app already uses Ctrl+Alt+R."), "a shortcut another app holds, with the reason");
         }),
         new("settings-save-failed", async s =>
         {

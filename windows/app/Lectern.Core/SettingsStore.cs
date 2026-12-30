@@ -15,6 +15,7 @@ public sealed class SettingsStore : ISettingsStore
 
     public Settings Current { get; private set; }
     public event Action<Settings>? Changed;
+    public string? ShortcutProblem { get; set; }
 
     public SettingsStore(LecternPaths paths, IScheduledTasks tasks, string lecternExe)
     {

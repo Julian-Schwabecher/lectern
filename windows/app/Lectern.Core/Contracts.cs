@@ -138,6 +138,8 @@ public interface ISettingsStore
 {
     Settings Current { get; }
     event Action<Settings>? Changed;
+    /// <summary>Why the shortcut that is set does not work, such as another app holding it, or null.</summary>
+    string? ShortcutProblem => null;
     /// <summary>Saves, and brings the agents' files and the scheduled tasks in line.</summary>
     void Save(Settings settings);
 }

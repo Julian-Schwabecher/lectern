@@ -13,8 +13,6 @@ public sealed class LecternServices : IDisposable
     public Services Services { get; }
     /// <summary>The shortcut of Settings was pressed, or a notification without a button was clicked.</summary>
     public event Action? ShowWindow;
-    /// <summary>Why the shortcut of Settings does not work, or null.</summary>
-    public string? ShortcutProblem { get; private set; }
 
     readonly LecternOptions _options;
     readonly HiddenWindow _window = new();
@@ -98,8 +96,8 @@ public sealed class LecternServices : IDisposable
         if (s.RecordShortcut == _shortcut) return;
         _shortcut = s.RecordShortcut;
         var parsed = Core.Shortcut.Parse(_shortcut);
-        ShortcutProblem = string.IsNullOrWhiteSpace(_shortcut) ? null : parsed is null ? "A shortcut needs Ctrl, Alt or Win, and one more key." : null;
-        if (!_window.SetShortcut(parsed)) ShortcutProblem = $"Another app already uses {parsed}.";
+        _settings.ShortcutProblem = string.IsNullOrWhiteSpace(_shortcut) ? null : parsed is null ? "A shortcut needs Ctrl, Alt or Win, and one more key." : null;
+        if (!_window.SetShortcut(parsed)) _settings.ShortcutProblem = $"Another app already uses {parsed}.";
     }
 
     /// <summary>Starts a recording, and stops and saves the one that runs.</summary>

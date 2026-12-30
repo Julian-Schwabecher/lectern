@@ -122,11 +122,12 @@ public sealed class SettingsPage : ContentControl
         clear.FontSize = 12;
         var keys = new Row(Icons.Keyboard, "Shortcut to record from anywhere", what, Ui.Across(4, shortcut, clear));
         shortcut.Picked += picked => Save(x => x with { RecordShortcut = picked });
-        shortcut.Hint += hint => keys.About = hint != "" ? hint : shortcut.Listening ? "Ctrl, Alt or Windows with another key. Esc cancels, Delete removes it." : what;
+        shortcut.Hint += hint => keys.About = hint != "" ? hint : shortcut.Listening ? "Ctrl, Alt or Windows with another key. Esc cancels, Delete removes it." : shell.S.Settings.ShortcutProblem ?? what;
         shortcut.Click += (_, _) => keys.About = "Ctrl, Alt or Windows with another key. Esc cancels, Delete removes it.";
         fills.Add(() =>
         {
             shortcut.Value = Now.RecordShortcut;
+            if (!shortcut.Listening) keys.About = shell.S.Settings.ShortcutProblem ?? what;
             clear.Visibility = Now.RecordShortcut is null ? Visibility.Collapsed : Visibility.Visible;
         });
 

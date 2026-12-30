@@ -195,6 +195,7 @@ public sealed class FakeSettings : ISettingsStore
     public int Saves { get; private set; }
     /// <summary>Saving fails with these words.</summary>
     public string? Refuse { get; set; }
+    public string? ShortcutProblem { get; set; }
     public void Save(Settings settings)
     {
         if (Refuse is { } why) throw new IOException(why);
