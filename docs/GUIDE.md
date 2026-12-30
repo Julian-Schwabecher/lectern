@@ -299,7 +299,9 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
   it had no recording for a draft, or why it did not start.
   **Last run** is when the accurate pass last ran. While a draft is running, a card at the
   top right of the window names the current step; when the draft transcript is ready,
-  that card offers **Open**.
+  that card offers **Open**. **Report a problem…** at the bottom, also in the **Help** menu
+  beside **Suggest something…**, opens a form on GitHub in your browser, with the version of Lectern and, for a
+  problem, macOS, the chip and the memory filled in. Nothing is posted until you submit it.
 - **All Lectures:** every recording, newest first, under Today, Yesterday, Last 7 days, and then
   by month, including unsorted ones. A class in the sidebar lists only its own. Pick a lecture to
   read it in the window: speakers, times, slide lines and marks.
