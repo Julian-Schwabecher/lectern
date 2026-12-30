@@ -149,6 +149,8 @@ def linux_cases(box: Box):
     same((bool(left), sorted(left - run.ON_LINUX)), (True, []), "suites with such cases that do not run on Linux")
     text = (REPO / ".github/workflows/mac-tests.yml").read_text()
     ran = re.search(r"run\.py (.+?) --part", text)
+    jobs = re.split(r"^  (?=\w+:$)", text, flags=re.M)
+    same([j.split(":")[0] for j in jobs if "| tee \"$REPORTS" in j and "shell: bash -eo pipefail" not in j], [], "jobs that are green when their tests fail")
     same(sorted(ran[1].split()) if ran else None, sorted(run.ON_LINUX), "the suites that the workflow runs on Linux")
 
 
