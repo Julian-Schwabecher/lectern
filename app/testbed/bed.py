@@ -46,6 +46,7 @@ CACHE = BED / "cache"            # kept between runs: recognized timetable photo
 COMPILED = CACHE / "python"
 PIPELINE = REPO / "transcribe_meetings.py"
 BUILT_APP = APP / "build" / "Lectern.app"
+LINUX = sys.platform == "linux"  # GitHub's Linux machines run the cases that need neither the app nor macOS, without the guard
 REAL_HOME = Path.home()
 REAL_SUPPORT = REAL_HOME / "Library/Application Support/Lectern"
 # The app under test runs as its own app, so macOS keeps its preferences apart from the installed Lectern's.
@@ -57,7 +58,7 @@ os.environ.setdefault("TZ", "America/Toronto")
 os.environ["USER"] = os.environ["LOGNAME"] = pwd.getpwuid(os.getuid()).pw_name
 time.tzset()
 OWN_FOLDERS = ("Caches", "HTTPStorages", "Saved Application State", "WebKit")  # where macOS keeps things per bundle ID
-GRAPHICS = Path(os.confstr(65538) or tempfile.gettempdir())   # and what it compiled to draw an app's windows (_CS_DARWIN_USER_CACHE_DIR)
+GRAPHICS = Path((not LINUX and os.confstr(65538)) or tempfile.gettempdir())   # and what it compiled to draw an app's windows (_CS_DARWIN_USER_CACHE_DIR)
 
 
 class Skip(Exception):
@@ -78,6 +79,7 @@ class Case:
     known: str = ""               # a known bug: the case must keep failing until the mark is removed
     batch: Callable | None = None  # several cases answered by one process: batch(cases) -> rows
     file: str = ""                # the suite file it was registered in, such as suites.windows
+    linux: bool = False           # on GitHub a Linux machine runs it, and the Macs leave it out (--without-linux)
 
     def __post_init__(self) -> None:
         frame = sys._getframe(1)
@@ -89,11 +91,12 @@ class Case:
 CASES: list[Case] = []
 
 
-def case(suite: str, name: str, *, timeout: int = 60, serial: bool = False, known: str = "", args: tuple = ()):
+def case(suite: str, name: str, *, timeout: int = 60, serial: bool = False, known: str = "", args: tuple = (),
+         linux: bool = False):
     """Register a case. `args` are passed after the box, for cases made in a loop."""
     def add(fn: Callable) -> Callable:
         CASES.append(Case(suite, f"{suite}-{name}" if not name.startswith(f"{suite}-") else name,
-                          (lambda box: fn(box, *args)), (fn.__doc__ or "").strip(), timeout, serial, known))
+                          (lambda box: fn(box, *args)), (fn.__doc__ or "").strip(), timeout, serial, known, linux=linux))
         return fn
     return add
 
@@ -225,6 +228,10 @@ def guard_profile() -> str:
 """
 
 
+def guarded(cmd: list[str]) -> list[str]:
+    return ["/usr/bin/sandbox-exec", "-f", str(RUN.guard), *cmd] if RUN.guard else cmd
+
+
 def clone_app(folder: Path, bundle_id: str = BUNDLE_ID, source: Path = BUILT_APP) -> Path:
     """A copy of the built app with its own bundle ID. A rebuild during the run does not disturb it."""
     dest = folder / bundle_id / "Lectern.app"
@@ -339,6 +346,7 @@ class Box:
             "PYTHONDONTWRITEBYTECODE": "1",
             **({} if RUN.coverage else {"PYTHONPYCACHEPREFIX": str(COMPILED)}),   # see compile_python
             "PYTHONUTF8": "1",
+            **({"PYTHONPATH": str(FAKES / "linux")} if LINUX else {}),
             "BED_CALLS": str(self.calls_dir),
             "BED_PLANS": str(self.plans),
             "MEETINGS_DIR": str(self.meetings),
@@ -411,7 +419,7 @@ class Box:
         self._before_the_night(cmd)
         cmd = [str(c) for c in cmd]
         merged = self._with(env)
-        full = ["/usr/bin/sandbox-exec", "-f", str(RUN.guard), *cmd] if RUN.guard else cmd
+        full = guarded(cmd)
         proc = subprocess.Popen(full, env=merged, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                 errors="replace", stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
                                 cwd=str(cwd or self.root), start_new_session=True)
@@ -450,7 +458,7 @@ class Box:
         merged = self._with(env)
         said = self.root / f"started-{len(self._started) + 1}.log"
         with open(said, "wb") as log:
-            proc = subprocess.Popen(["/usr/bin/sandbox-exec", "-f", str(RUN.guard), *map(str, cmd)], env=merged,
+            proc = subprocess.Popen(guarded([str(c) for c in cmd]), env=merged,
                                     stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                     cwd=str(self.root), start_new_session=True)
         proc.said = said
@@ -571,7 +579,7 @@ def _alive(group: int) -> bool:
 def at_work(plans: Path | None = None) -> list[tuple[int, Path]]:
     """Every process that was started for a sandbox, or for this one, with the plans folder it was given.
     Its process group is not enough: whatever the app starts gets a group of its own."""
-    said = subprocess.run(["/bin/ps", "-AEwwo", "pid=,command="], capture_output=True, text=True, errors="replace").stdout
+    said = subprocess.run(["/bin/ps", *(("axeww", "-o") if LINUX else ("-AEwwo",)), "pid=,command="], capture_output=True, text=True, errors="replace").stdout
     found = [(int(m[1]), Path(m[2])) for m in re.finditer(r"^ *(\d+) .*? BED_PLANS=(/\S+)", said, re.M)]
     return [(pid, folder) for pid, folder in found if plans in (None, folder)]
 

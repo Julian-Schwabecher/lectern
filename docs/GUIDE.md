@@ -760,7 +760,7 @@ labs, office hours and the like are left out.
   install scripts, the recorder when the lid closes or the app dies, and every page
   of the window. `app/testbed/README.md` says what each suite covers and how to add
   a case.
-  GitHub runs the test bed on three of its own Macs for `main` and for every pull
+  GitHub runs the test bed on two of its own Macs and two Linux machines for `main` and for every pull
   request that is ready for review (`.github/workflows/mac-tests.yml` says how to start it
   for another branch), so it need not run on yours: `gh run watch` follows
   a run, `gh run download` fetches its logs and pictures. The cases that play a lecture
