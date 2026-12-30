@@ -255,11 +255,13 @@ internal sealed class ScheduleWeek : Grid
                 grid.Children.Add(box.At(i + 1));
             }
             if (days[i] != Clock.Today) continue;
-            // Over the blocks, so the class that is on does not hide it.
+            // The dot is over the class that is on, the line only beside it: across, it would strike out the name.
             var dot = new Ellipse { Width = 7, Height = 7, HorizontalAlignment = HorizontalAlignment.Left };
             var red = new Rectangle { Height = 1.5, VerticalAlignment = VerticalAlignment.Center };
             dot.SetResourceReference(Shape.FillProperty, "RecordBrush");
             red.SetResourceReference(Shape.FillProperty, "RecordBrush");
+            var busy = blocks.Any(b => b.Day == Clock.Today && b.Slot.State is SlotState.OnNow or SlotState.Recording);
+            if (busy) (red.Width, red.HorizontalAlignment) = (0, HorizontalAlignment.Left);
             now = new() { Height = 7, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, Children = { red, dot } };
             Panel.SetZIndex(now, 1);
             grid.Children.Add(now.At(i + 1));

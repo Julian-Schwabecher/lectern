@@ -222,7 +222,7 @@ internal sealed class ScheduleEditor : ContentControl
         // Three lines, so that what is wrong still shows under them in a small window.
         var form = new StackPanel
         {
-            Width = 360,
+            MinWidth = 360,
             Children =
             {
                 Pair(Field("Class", cls), Field("Room", room)), Pair(Field("Weekday", day), Field("Kind", kind)),

@@ -133,9 +133,8 @@ public sealed class Reader : Grid, IReaderState
 
         list.SetResourceReference(StyleProperty, "PlainList");
         list.ItemContainerStyle = (Style)Application.Current.FindResource("ReaderItem");
-        var view = new FrameworkElementFactory(typeof(ReaderRowView));
-        view.SetValue(ReaderRowView.ReaderProperty, this);
-        list.ItemTemplate = new DataTemplate { VisualTree = view };
+        list.SetValue(ReaderRowView.ReaderProperty, this);
+        list.ItemTemplate = new DataTemplate { VisualTree = new(typeof(ReaderRowView)) };
         list.Padding = new(12, 8, 12, 24);
         VirtualizingPanel.SetCacheLength(list, new(1));
         VirtualizingPanel.SetCacheLengthUnit(list, VirtualizationCacheLengthUnit.Page);

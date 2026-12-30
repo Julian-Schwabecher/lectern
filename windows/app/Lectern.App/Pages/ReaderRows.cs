@@ -117,7 +117,9 @@ public sealed class WordText : FrameworkElement
 /// <summary>Any row: the time at the left, then the speaker and the words, or the mark, or the slide.</summary>
 public sealed class ReaderRowView : ContentControl
 {
-    public static readonly DependencyProperty ReaderProperty = DependencyProperty.Register("Reader", typeof(IReaderState), typeof(ReaderRowView), new(null, (d, _) => ((ReaderRowView)d).Build()));
+    /// <summary>Set on the list, and every row in it has it.</summary>
+    public static readonly DependencyProperty ReaderProperty = DependencyProperty.RegisterAttached("Reader", typeof(IReaderState), typeof(ReaderRowView),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits, (d, _) => (d as ReaderRowView)?.Build()));
     private WordText? words;
 
     public ReaderRowView()

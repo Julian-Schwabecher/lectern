@@ -283,9 +283,8 @@ public sealed class LectureList : ListBox
     public LectureList()
     {
         SetResourceReference(StyleProperty, "PlainList");
-        var view = new FrameworkElementFactory(typeof(LectureRow));
-        view.SetValue(LectureRow.ListProperty, this);
-        ItemTemplate = new DataTemplate { VisualTree = view };
+        SetValue(LectureRow.ListProperty, this);
+        ItemTemplate = new DataTemplate { VisualTree = new(typeof(LectureRow)) };
     }
 
     public double Offset
@@ -313,7 +312,8 @@ public sealed class LectureList : ListBox
 
 public sealed class LectureRow : ContentControl
 {
-    public static readonly DependencyProperty ListProperty = DependencyProperty.Register("List", typeof(LectureList), typeof(LectureRow));
+    public static readonly DependencyProperty ListProperty = DependencyProperty.RegisterAttached("List", typeof(LectureList), typeof(LectureRow),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits, (d, _) => (d as LectureRow)?.Build()));
 
     public LectureRow()
     {
