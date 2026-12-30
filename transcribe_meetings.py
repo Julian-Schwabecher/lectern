@@ -2309,7 +2309,7 @@ def stem_start(stem: str) -> datetime | None:
 def transcript_start(j: Path) -> datetime | None:
     """Start time of an existing transcript: from its name, else its Otter header."""
     t = stem_start(j.stem)
-    if t and stem_parts(j.stem, j.parent.name)[1]:
+    if t and not has_code_for_time(j.stem, j.parent.name):
         return t
     for extra in (".otter.txt", ".import.txt"):
         companion = j.with_name(j.stem + extra)
@@ -4626,6 +4626,12 @@ def stem_parts(stem: str, cls: str | None) -> tuple[str, str | None, str] | None
     return day, hhmm, rest
 
 
+def has_code_for_time(stem: str, cls: str | None) -> bool:
+    """Whether what looks like the time in a name is the code of its class: "2026-10-19 18.06 04". Not so in "2026-10-19 14.10_a"."""
+    parts = stem_parts(stem, cls)
+    return bool(parts and not parts[1] and re.match(r"\d{4}-\d{2}-\d{2} \d{2}\.\d{2}(?= |$)", stem))
+
+
 def clean_topic(topic: str) -> str:
     t = re.sub(r'[\\/:*?"<>|#^\[\]]', " ", topic)  # not safe in file names or Obsidian links
     t = " ".join(t.split()).strip(" .-–")
@@ -4857,8 +4863,7 @@ def lecture_kind(cls: str | None) -> str:
 def lecture_title(stem: str, cls: str | None = None) -> str:
     """The readable name: the stem without its date and start time."""
     m = re.match(r"^\d{4}-\d{2}-\d{2}(?: \d{2}\.\d{2})?\s*", stem)
-    parts = stem_parts(stem, cls)
-    title = parts[2].strip() if parts else stem[m.end():].strip() if m else stem
+    title = stem_parts(stem, cls)[2].strip() if has_code_for_time(stem, cls) else stem[m.end():].strip() if m else stem
     return title or stem
 
 
@@ -4867,8 +4872,7 @@ def lecture_started_at(stem: str, cls: str | None = None) -> str | None:
     m = re.match(r"^(\d{4}-\d{2}-\d{2})(?: (\d{2})\.(\d{2}))?", stem)
     if not m:
         return None
-    parts = stem_parts(stem, cls)
-    timed = not parts or parts[1]
+    timed = not has_code_for_time(stem, cls)
     day, hour, minute = m.group(1), timed and m.group(2) or "00", timed and m.group(3) or "00"
     return f"{day}T{hour}:{minute}:00"
 
@@ -5892,8 +5896,7 @@ def draft_turns_for_accurate(d: dict) -> list[dict]:
 def recorded_span(j: Path, d: dict) -> tuple[datetime, datetime] | None:
     """Start (from the "YYYY-MM-DD HH.MM" file name) and end of a recording."""
     m = re.match(r"(\d{4}-\d{2}-\d{2} \d{2}\.\d{2})", j.stem)
-    parts = stem_parts(j.stem, draft_class(j, d))
-    if not m or parts and not parts[1]:
+    if not m or has_code_for_time(j.stem, draft_class(j, d)):
         return None
     start = datetime.strptime(m[1], "%Y-%m-%d %H.%M")
     return start, start + timedelta(seconds=d.get("duration") or 0)
@@ -6822,8 +6825,7 @@ def write_notes(j: Path) -> None:
     course = f"{class_folder(cls).parent.name} ({cls})"
     t0 = time.time()
     when = re.match(r"\d{4}-\d{2}-\d{2}(?: \d{2}\.\d{2})?", j.stem)
-    parts = stem_parts(j.stem, cls)
-    label = " ".join(filter(None, parts[:2])) if parts else when[0] if when else j.stem
+    label = when[0][:10] if has_code_for_time(j.stem, cls) else when[0] if when else j.stem
     ans = notes.build(d, course, label, lambda system, schema, prompt: claude_json(
         "NOTES", NOTES_MODEL, system, schema, prompt, NOTES_TIMEOUT, "notes"))
     try:

@@ -527,12 +527,16 @@ for c in json.loads(sys.argv[1]):
     rows[c] = [first, [named("current", n, c, None) for n in first], [t.identity_fields(n, c)["started_at"][11:16] for n in first],
                [t.lecture_name(n, c) for n in first]]
 rows["again"] = [named("course-number", n, "Linear Algebra", None) for n in ("2026-10-19 18.06 04", "2026-10-19 18.06 Linear Algebra")]
+from pathlib import Path
+joined = [f"2026-10-19 14.10{end}" for end in ("_foo", "-foo", ", x", ".22 x")]
+rows["joined"] = [[t.lecture_started_at(n, "MATH101")[11:16], t.lecture_title(n, "MATH101"), str(t.recorded_span(Path(f"/tmp/MATH101/{n}.json"), {})[0])[11:16]] for n in joined]
 rows["generic"] = [named("current", f"2026-10-19 18.06{n}", "18.06", None) for n in (" Meeting", " 18.06 (2)", " TUT0204")]
 out(rows)""", json.dumps(codes))
     for c in codes:
         names = [f"2026-10-19 18.06 {c} – Chain rule", f"2026-10-19 {c} 04", f"2026-10-19 {c} Chain rule"]
         same(got[c], [names, names, ["18:06", "00:00", "00:00"], names], f"the names in {c}, the same named again, and their start")
     same(got["again"], ["2026-10-19 Linear Algebra 18.06 04", "2026-10-19 18.06 01"], "a class whose course folder is 18.06")
+    same(got["joined"], [["14:10", title, "14:10"] for title in ("_foo", "-foo", ", x", ".22 x")], "a time with no blank behind it")
     same(got["generic"][:2], ["2026-10-19 18.06 18.06", "2026-10-19 18.06 18.06 (2)"], "names that say the time")
 
 
