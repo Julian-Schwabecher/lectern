@@ -55,8 +55,6 @@ public sealed class WordListText
     public string Match => string.Join(", ", lines.Where(l => Is(l.Text, "@match:")).SelectMany(l => After(l.Text).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)));
     public string About => First("@about:");
     public string Folder => First("@folder:");
-    /// <summary>Words for a folder of recordings that is no class.</summary>
-    public bool NoClass => lines.Any(l => l.Text.Trim().Equals("@noclass", StringComparison.OrdinalIgnoreCase));
 
     public void SetMatch(string value) => Set(0, Match, value);
     public void SetAbout(string value) => Set(1, About, value);

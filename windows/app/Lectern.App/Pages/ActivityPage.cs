@@ -207,7 +207,7 @@ public sealed class ActivityPage : ContentControl
             elapsed.Text = Format.Time(shell.S.Recorder.Status.Elapsed.TotalSeconds);
             // The last words are the news.
             var words = shell.S.Engine.LiveDraft?.Trim() ?? "";
-            if (words.Length > 120) words = "…" + words[words.IndexOf(' ', words.Length - 120)..];
+            if (words.Length > 120) words = "…" + words[(words.IndexOf(' ', words.Length - 120) + 1)..];
             row.About = words == "" ? "The words show up here while you record." : words;
         });
         return row;

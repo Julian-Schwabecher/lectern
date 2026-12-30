@@ -56,6 +56,13 @@ public sealed class ClassesPage : ContentControl
         Content = page;
 
         SizeChanged += (_, _) => Fit();
+        // Also from the list of classes, not only from a field of the class.
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.S || Keyboard.Modifiers != ModifierKeys.Control || editor is null) return;
+            e.Handled = true;
+            _ = editor.Save();
+        };
         var s = shell.S;
         this.Live(a => s.Library.Changed += a, a => s.Library.Changed -= a, () => { Fill(); _ = editor?.Reload(); });
         Window? window = null;
@@ -92,7 +99,7 @@ public sealed class ClassesPage : ContentControl
     {
         var names = Names();
         var lectures = shell.S.Library.Lectures;
-        var all = names.Select(n => (Name: n, Lectures: lectures.Count(l => l.Class == n), OneOff: OneOff(n))).ToList();
+        var all = names.Select(n => (Name: n, Lectures: lectures.Count(l => l.Class == n))).ToList();
         var now = string.Join("\n", all.Select(c => $"{c} {ClassColours.Index(c.Name)}"));
         if (now != shown || list.Items.Count != all.Count)
         {
@@ -100,7 +107,7 @@ public sealed class ClassesPage : ContentControl
             var focus = list.IsKeyboardFocusWithin;
             picking = true;
             list.Items.Clear();
-            foreach (var (name, count, oneOff) in all) list.Items.Add(Item(name, Format.Join(oneOff ? "One-off" : null, Format.Count(count, "lecture"))));
+            foreach (var (name, count) in all) list.Items.Add(Item(name, Format.Count(count, "lecture")));
             picking = false;
             Select(editor?.Class);
             if (focus) (list.SelectedItem as ListBoxItem)?.Focus();
@@ -109,8 +116,6 @@ public sealed class ClassesPage : ContentControl
         if (editor is { Dirty: false } && !names.Contains(editor.Class)) Close();
         Fit();
     }
-
-    private bool OneOff(string cls) => WordListText.Read(shell.Words.PathOf(cls)).Text is { } text && new WordListText(text).NoClass;
 
     private static ListBoxItem Item(string name, string about)
     {

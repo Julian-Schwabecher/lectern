@@ -5,7 +5,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using Lectern.App.Parts;
 using Lectern.App.Shell;
 
@@ -66,12 +65,6 @@ public sealed class ClassesEditor : DockPanel
         Children.Add(tools);
         Children.Add(body);
 
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key != Key.S || Keyboard.Modifiers != ModifierKeys.Control) return;
-            e.Handled = true;
-            _ = Save();
-        };
         State();
         _ = Load();
     }
