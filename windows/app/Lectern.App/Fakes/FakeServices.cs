@@ -184,6 +184,15 @@ public sealed class FakeSettings : ISettingsStore
 {
     public Settings Current { get; private set; } = new();
     public event Action<Settings>? Changed;
-    public void Save(Settings settings) { Current = settings; Changed?.Invoke(settings); }
+    public int Saves { get; private set; }
+    /// <summary>Saving fails with these words.</summary>
+    public string? Refuse { get; set; }
+    public void Save(Settings settings)
+    {
+        if (Refuse is { } why) throw new IOException(why);
+        Saves++;
+        Current = settings;
+        Changed?.Invoke(settings);
+    }
     public void Set(Func<Settings, Settings> change) => Save(change(Current));
 }
