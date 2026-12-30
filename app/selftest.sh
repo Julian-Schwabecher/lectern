@@ -52,7 +52,7 @@ SET=(-reminderOn YES -reminderMinutes 10 -micInputUID '' -scheduleCleared NO -me
 page_text() {
   /usr/bin/python3 -c '
 import sys
-pages = ["[Today]", "[Schedule]", "[Activity]", "[Lectures]", "[General]", "[Recording]", "[Menu bar]", "[Models]", "[Dictionary]", "[Integrations]"]
+pages = ["[Today]", "[Schedule]", "[Activity]", "[Lectures]", "[General]", "[Recording]", "[Menu bar]", "[Models]", "[Dictionary]", "[Integrations]", "[Account]"]
 lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
 want = "[" + sys.argv[2] + "]"
 start = next((i for i, line in enumerate(lines) if line == want), None)

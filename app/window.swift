@@ -31,15 +31,17 @@ class DropView: NSView {
 /// The pages of the window, then the panes of Settings.
 enum Page: Int, CaseIterable {
     case today, schedule, activity, lectures
-    case general, recording, menuBar, models, dictionary, integrations
+    case general, recording, menuBar, models, dictionary, integrations, account
     static let main: [Page] = [.today, .schedule, .activity, .lectures]
-    static let settings: [Page] = [.general, .recording, .menuBar, .models, .dictionary, .integrations]
-    var inSettings: Bool { Self.settings.contains(self) }
+    /// Account is only there when this copy of Lectern knows a server.
+    static var settings: [Page] { [.general, .recording, .menuBar, .models, .dictionary, .integrations] + (accountShown ? [.account] : []) }
+    static var shown: [Page] { main + settings }
+    var inSettings: Bool { !Self.main.contains(self) }
     var title: String {
-        ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Menu bar", "Models", "Dictionary", "Integrations"][rawValue]
+        ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Menu bar", "Models", "Dictionary", "Integrations", "Account"][rawValue]
     }
     var symbol: String {
-        ["sun.max", "calendar", "arrow.triangle.2.circlepath", "doc.text", "gearshape", "mic", "menubar.rectangle", "cpu", "character.book.closed", "puzzlepiece.extension"][rawValue]
+        ["sun.max", "calendar", "arrow.triangle.2.circlepath", "doc.text", "gearshape", "mic", "menubar.rectangle", "cpu", "character.book.closed", "puzzlepiece.extension", "person.crop.circle"][rawValue]
     }
 }
 
@@ -291,9 +293,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var side: [Side] = []
     private var sideSync = false
     private(set) lazy var settingsWindow: SettingsWindow = {
-        let w = SettingsWindow(Dictionary(uniqueKeysWithValues: Page.settings.map { ($0, pages[$0]!.scroll) }))
+        let w = SettingsWindow(Dictionary(uniqueKeysWithValues: Page.allCases.filter(\.inSettings).map { ($0, pages[$0]!.scroll) }))
         w.onSelect = { [weak self] page in self?.fillPage(page) }
         w.onDrop = { [weak self] url in self?.onFile(url) }
+        w.onLeaveAccount = { [weak self] in MainActor.assumeIsolated { self?.accountCard.closed() } }
         settingsMade = w
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w.window, queue: .main) { [weak self] _ in
             guard let self, !self.window.isVisible, !self.window.isMiniaturized, self.handOverWindow?.window.isVisible != true else { return }
@@ -341,6 +344,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// Kept across a Schedule rebuild: NSSecureTextField drops its value when it leaves the view.
     private var canvasURLDraft = ""
     private var canvasTokenDraft = ""
+    private let accountCard = MainActor.assumeIsolated { AccountCard() }
     private var dictionaryBusy = false
     private var dictionaryNote = ""
     // Transfer assistant, kept across the 15 s refresh so a source or preview is not wiped.
@@ -511,7 +515,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         window.titlebarAppearsTransparent = true
         window.toolbarStyle = .unified
         window.autorecalculatesKeyViewLoop = true   // pages are rebuilt while the window is up
-        for p in Page.settings + [.schedule] { pages[p] = PageView() }
+        for p in Page.allCases where p.inSettings || p == .schedule { pages[p] = PageView() }
+        pages[.account]!.add(accountCard.view)
         pages[.today] = today.page
         pages[.activity] = activity.page
         buildModels()
@@ -525,6 +530,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         window.toolbar = toolbar
 
         recordings.onRecord = { [weak self] in self?.recordHere() }
+        recordings.onDeleted = { [weak self] in self?.refresh() }
         recordings.onHandOver = { [weak self] lecture in self?.handOver(only: lecture) }
         let holder = WindowDrop()
         holder.onDrop = { [weak self] url in self?.onFile(url) }
@@ -3286,6 +3292,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         case .schedule: fillSchedule()
         case .dictionary: fillDictionary()
         case .integrations: fillIntegrations()
+        case .account: MainActor.assumeIsolated { accountCard.fill() }
         case .general, .menuBar: syncSettingsControls()
         case .models:
             syncSettingsControls()
@@ -3487,7 +3494,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                      "Lectern menu: " + (NSApp.mainMenu?.items.first?.submenu?.items ?? [])
                          .filter { !$0.isSeparatorItem }.map(\.title).joined(separator: ", "),
                      "class icons this macOS has no picture for: " + ClassIcons.missing.joined(separator: ", ")]
-        for p in Page.allCases {
+        for p in Page.shown {
             lines.append("[\(p.title)]")
             lines += pageLines(p)
         }
@@ -3511,7 +3518,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             try? rep.representation(using: .png, properties: [:])?.write(to: url)
         }
         let first = current
-        for p in Page.allCases {
+        for p in Page.shown {
             select(p)
             (p.inSettings ? settingsWindow.window : window).contentView?.layoutSubtreeIfNeeded()
             if p == .lectures {

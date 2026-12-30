@@ -91,6 +91,7 @@ swiftc -j "$(/usr/sbin/sysctl -n hw.ncpu)" -target "$MACOS_TARGET" -O -framework
   "$HERE/schedule.swift" "$HERE/schedule_ocr.swift" "$HERE/schedule_review.swift" "$HERE/missed.swift" "$HERE/advanced.swift" "$HERE/demo.swift" \
   "$HERE/recording.swift" "$HERE/library.swift" "$HERE/correct.swift" "$HERE/word_offer.swift" "$HERE/speaker_names.swift" "$HERE/today.swift" "$HERE/activity.swift" "$HERE/week.swift" "$HERE/settings_window.swift" "$HERE/more_settings.swift" "$HERE/class_colour.swift" "$HERE/math.swift" "$HERE/system_audio.swift" "$HERE/mic_input.swift" "$HERE/key_clicks.swift" "$HERE/live_draft.swift" "$HERE/unsaved.swift" "$HERE/update.swift" "$HERE/icon_picker.swift" "$HERE/menu_bar.swift" "$HERE/menu_bar_editor.swift" "$HERE/cloud_clients.swift" "$HERE/canvas.swift" "$HERE/hotkey.swift" "$HERE/dictionary.swift" "$HERE/naming_scheme.swift" "$HERE/google_calendar.swift" "$HERE/transfer.swift" "$HERE/hand_over.swift" "$HERE/factory_reset.swift" "$HERE/slides.swift" \
   "$HERE/phone_link_types.swift" "$HERE/phone_link.swift" "$HERE/phone_cloud.swift" "$HERE/phone_cloud_fake.swift" "$HERE/phone_inbox.swift" "$HERE/phone_card.swift" "$HERE/uitest.swift" \
+  "$HERE/account_types.swift" "$HERE/account_client.swift" "$HERE/account_crypto.swift" "$HERE/account_sync.swift" "$HERE/account_sync_tests.swift" "$HERE/account_shelf.swift" "$HERE/account_page.swift" \
   -o "$OUT/Contents/MacOS/Lectern"
 cp "$HERE/Info.plist" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$OUT/Contents/Info.plist"
@@ -105,7 +106,7 @@ cp "$HERE/icon/Lectern.icns" "$OUT/Contents/Resources/Lectern.icns"
 mkdir -p "$OUT/Contents/Resources/Icons"
 cp -R "$HERE/icon/tiles/11" "$HERE/icon/tiles/26" "$OUT/Contents/Resources/Icons/"
 cp "$HERE/icon/palettes.tsv" "$OUT/Contents/Resources/Icons/palettes.tsv"
-for f in transcribe_meetings.py edits.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py corrections.py slides.py cloud_clients.py runtime.py models.json watchdog.sh install-accurate.sh install-runtime.sh accurate-tools.txt; do
+for f in account_shelf.py transcribe_meetings.py edits.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py corrections.py slides.py cloud_clients.py runtime.py models.json watchdog.sh install-accurate.sh install-runtime.sh accurate-tools.txt; do
   cp "$ROOT/$f" "$OUT/Contents/Resources/Pipeline/$f"
 done
 # Speech on an Intel Mac. It is in both versions: transcribe_meetings.py names it, and is the same file in both.
