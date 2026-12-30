@@ -208,6 +208,8 @@ def with_app(clip: Path, says: str, work: Path) -> None:
     print(f"  draft: {time.monotonic() - started:.0f} s")
     check("the draft run succeeds", done.returncode == 0, (done.stdout + done.stderr)[-1500:])
     log = SUPPORT / "Logs/meeting-transcriber.log"
+    if log.exists():
+        shutil.copyfile(log, work / "engine.log")  # the workflow keeps it
     found = list((meetings / "Transcripts").rglob("*.json"))
     check("there is one transcript", len(found) == 1, log.read_text("utf-8", "replace")[-3000:] if log.exists() else found)
     if found:

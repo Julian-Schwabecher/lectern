@@ -148,7 +148,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.has.outputs.agent == 'yes'
         with:
-          path: ${{ env.LOCALAPPDATA }}\Lectern\Models
+          path: ~\AppData\Local\Lectern\Models
           key: windows-models-${{ hashFiles('models.json', 'models.py') }}
       - name: Install, transcribe a clip and uninstall
         if: ${{ !cancelled() && steps.has.outputs.agent == 'yes' }}
@@ -167,5 +167,4 @@ jobs:
           path: |
             ${{ runner.temp }}\setup\*.log
             ${{ runner.temp }}\app\*.log
-            ${{ env.LOCALAPPDATA }}\Lectern\Logs
           if-no-files-found: ignore
