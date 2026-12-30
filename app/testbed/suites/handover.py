@@ -189,6 +189,9 @@ EDITS = {   # what somebody made of a .md, and what the file has of it
     "properties": (f"---\ntags: [x]\nsecret: yes\n---\n# T\n\n{TOP}\n\n---\n\n{LINE}\n", LINE),
     "no line under the top": (f"# T\n\n{TOP}\n\n{LINE}\n", LINE),
     "a note at the top": (f"# T\n\n{TOP}\n\nAsk about this!\n\n--- \n\n{LINE}\n\n---\n\nMore.\n", f"Ask about this!\n\n{LINE}\n\n---\n\nMore."),
+    "a second recording": (f"# T\n\n{TOP}\n- Second recording of this lecture; the clearer one is `secret.md`\n\n---\n\n## One\n\n{LINE}\n", f"## One\n\n{LINE}"),
+    "a heading at the top": (f"# T\n\n## Mine\n\nAsk.\n\n{TOP}\n\n---\n\n{LINE}\n", f"## Mine\n\nAsk.\n\n\n{LINE}".replace("\n\n\n", "\n\n")),
+    "no properties": ("---\n\nInstructor: The kept words.\n\n---\n\nMore.\n", "Instructor: The kept words.\n\n---\n\nMore."),
     "Windows line ends": (f"# T\n\n{TOP}\n\n---\n\n{LINE}\n\n{LINE}\n".replace("\n", "\r\n"), f"{LINE}\n\n{LINE}"),
 }
 
@@ -199,14 +202,16 @@ def hand_edits(box: Box):
     noted(box)
     folder, env = saves(box)
     for i, (md, _) in enumerate(EDITS.values()):
-        path = lecture(box, f"Calculus/2026-09-0{i + 1} 09.10 Calculus – L{i}", "Old words of the JSON.")
+        path = lecture(box, f"Calculus/2026-08-{i + 10} 09.10 Calculus – L{i}", "Old words of the JSON.")
         path.with_suffix(".md").write_bytes(md.encode())
     path = lecture(box, "Calculus/2026-09-09 09.10 Calculus – Latin", "Old words of the JSON.")
     path.with_suffix(".md").write_bytes(f"# T\n\n---\n\n{LINE} Café.\n".encode("cp1252"))
+    path = lecture(box, "Calculus/2026-09-10 09.10 Calculus – Wide", "Old words of the JSON.")
+    path.with_suffix(".md").write_bytes(f"# T\n\n{TOP}\n\n---\n\n{LINE}\n".encode("utf-16"))
     drive(box, "page Lectures", "hand-over Calculus", "until 5 Drag it into", "click Save…", "sees Saved:", env=env)
     text = (folder / "Calculus.txt").read_text()
     got = [part.split("=" * 60, 1)[1].strip() for part in re.split(r"=" * 60 + r"\nLECTURE \d+ OF \d+\n", text)[1:]]
-    same(dict(zip([*EDITS, "another encoding"], got)), {**{k: want for k, (_, want) in EDITS.items()}, "another encoding": f"{LINE} Café."}, "each lecture")
+    same(dict(zip([*EDITS, "another encoding", "UTF-16"], got)), {**{k: want for k, (_, want) in EDITS.items()}, "another encoding": f"{LINE} Café.", "UTF-16": LINE}, "each lecture")
     expect("secret" not in text and "Old words" not in text, "facts from the top, or the older words, are in the file")
 
 

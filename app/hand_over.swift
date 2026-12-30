@@ -37,12 +37,15 @@ enum HandOver {
     static func body(of lecture: PipelineStatus.Lecture) -> String? {
         guard FileManager.default.fileExists(atPath: lecture.transcript.path) else { return turns(lecture.json) }
         guard let data = try? Data(contentsOf: lecture.transcript) else { return nil }
-        let md = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) ?? String(decoding: data, as: UTF8.self)
+        let wide = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+        let md = (wide ? String(data: data, encoding: .utf16) : nil) ?? String(data: data, encoding: .utf8)
+            ?? String(data: data, encoding: .windowsCP1252) ?? String(decoding: data, as: UTF8.self)
+        guard !md.contains("\0") else { return nil }
         return spoken(md) ?? turns(lecture.json)
     }
 
     /// The lines lecture_files in transcribe_meetings.py writes over the transcript.
-    private static let facts = try! NSRegularExpression(pattern: #"^\s*- (Recorded file: `|Length: \d|Audio quality: (good|fair|poor)|Left out: \d|Speakers \(\d|Fast draft \(|Accurate pass \(|Imported text; |\*\*.+\*\* \(.* talking\) — first said: )"#)
+    private static let facts = try! NSRegularExpression(pattern: #"^\s*- (Recorded file: `|Length: \d|Audio quality: (good|fair|poor)|Left out: \d|Speakers \(\d|Fast draft \(|Accurate pass \(|Imported text; |Second recording of this lecture; |\*\*.+\*\* \(.* talking\) — first said: )"#)
     private static func isFact(_ line: String) -> Bool { facts.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil }
 
     /// Only what Lectern put at the top goes, so a line of their own there stays, also when the --- under it is gone.
@@ -51,12 +54,12 @@ enum HandOver {
         func rule(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespaces) == "---" }
         // Properties, as Obsidian puts them before everything else.
         if let first = lines.first, rule(first), let end = lines.dropFirst().firstIndex(where: rule),
-           lines[1..<end].allSatisfy({ $0.range(of: #"^(\s.*|- .*|[\w -]+:.*|)$"#, options: .regularExpression) != nil }) { lines.removeFirst(end + 1) }
+           lines[1..<end].allSatisfy({ $0.range(of: #"^(\s.*|- .*|[\w -]+:.*)$"#, options: .regularExpression) != nil }) { lines.removeFirst(end + 1) }
         var kept: [String] = [], titled = false, i = 0
         while i < lines.count {
             let line = lines[i]
             // The transcript starts here.
-            if line.hasPrefix("## ") || line.range(of: #"^\*\*.+?\*\* \[\d"#, options: .regularExpression) != nil { break }
+            if line.range(of: #"^\*\*.+?\*\* \[\d"#, options: .regularExpression) != nil { break }
             i += 1
             if rule(line) { break }
             if !titled, line.hasPrefix("# ") { titled = true; continue }

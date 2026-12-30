@@ -296,7 +296,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         w.onDrop = { [weak self] url in self?.onFile(url) }
         settingsMade = w
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w.window, queue: .main) { [weak self] _ in
-            guard let self, !self.window.isVisible, !self.window.isMiniaturized else { return }
+            guard let self, !self.window.isVisible, !self.window.isMiniaturized, self.handOverWindow?.window.isVisible != true else { return }
             self.timer?.invalidate(); self.timer = nil
         }
         watchSight(of: w.window)
@@ -802,7 +802,14 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var handOverWindow: HandOverWindow?
     func handOver(_ cls: String? = nil, only: PipelineStatus.Lecture? = nil) {
         let made = handOverWindow ?? HandOverWindow()
-        if handOverWindow == nil { handOverWindow = made; watchSight(of: made.window) }
+        if handOverWindow == nil {
+            handOverWindow = made
+            watchSight(of: made.window)
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: made.window, queue: .main) { [weak self] _ in
+                guard let self, !self.window.isVisible, !self.window.isMiniaturized, self.settingsMade?.window.isVisible != true else { return }
+                self.timer?.invalidate(); self.timer = nil
+            }
+        }
         made.show(lastStatus.lectures.isEmpty ? readPipelineStatus() : lastStatus, cls: cls ?? recordings.classFilter ?? recordings.openClass, only: only)
     }
     @objc private func handOverClass(_ sender: NSMenuItem) { handOver(sender.representedObject as? String) }
