@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # A quick check on Linux, in Docker: makes the installer with Inno Setup under Wine and runs test_install.py there, with
 # the stand-in and, if the branch has all it takes, with the real app and models. Wine is not Windows. It has no Task
 # Scheduler and no sound card, so this finds mistakes early and proves nothing; .github/workflows/windows-tests.yml does.
