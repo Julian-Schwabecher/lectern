@@ -18,6 +18,9 @@ public enum MarkKind { DidntFollow, Matters, Deadline }
 
 public sealed record AudioSource(string Id, string Name, bool IsApp);
 
+/// <summary>Class null: the class or event that is on now, and without one the transcript names it. Class "": New recording,
+/// chosen by hand while a class can be on. "One-off": a one-off. Anything else is a class or an event by name.
+/// Source null: the microphone of Settings.</summary>
 public sealed record RecordingRequest(string? Class, AudioSource? Source);
 
 public sealed record RecorderStatus(RecorderState State, string? Title, TimeSpan Elapsed, double Level, string? Warning);
@@ -30,9 +33,17 @@ public interface IRecorder
     IReadOnlyList<AudioSource> Apps();
     Task StartAsync(RecordingRequest request);
     void Mark(MarkKind kind);
-    /// <summary>Saves into the Inbox and returns the file.</summary>
+    /// <summary>Saves into the Inbox and returns the file. Null when it could not be saved: it is then in Unsaved.</summary>
     Task<string?> StopAsync();
+    /// <summary>The marks of the recording that is running.</summary>
+    IReadOnlyList<TimedNote> Marks => [];
+    /// <summary>Recordings that a crash or a failed save left behind. They are saved at the start; these need a click.</summary>
+    IReadOnlyList<UnsavedRecording> Unsaved => [];
+    Task SaveUnsavedAsync(string id) => Task.CompletedTask;
 }
+
+/// <summary>Seconds is 0 when its sound cannot be read. Problem says why it is not saved.</summary>
+public sealed record UnsavedRecording(string Id, string Title, DateTime StartedAt, double Seconds, bool Saving, string? Problem);
 
 public enum LectureState { Draft, Final, Failed }
 

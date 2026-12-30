@@ -7,6 +7,7 @@
     <RootNamespace>Lectern.App</RootNamespace>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
+    <StartupObject>Lectern.App.Program</StartupObject>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../Lectern.Windows/Lectern.Windows.csproj" /></ItemGroup>
 </Project>
