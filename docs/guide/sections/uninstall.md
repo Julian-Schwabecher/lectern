@@ -6,6 +6,8 @@ Quit Lectern, unload the launchd agents, and delete the apps. Recordings, transc
 
 If this Mac wakes at 1:30 for Lectern, turn that switch off in **Set up…** first. Without Lectern, open Terminal and run `sudo pmset repeat cancel`. It asks for your login password and removes every repeating wake.
 
+If the [link to your iPhone and iPad](settings.html#iphone-and-ipad) is on, turn it off first, in **Settings → Integrations**. That removes this Mac from iCloud. Otherwise this Mac's name stays there.
+
 ## Stop and remove the app
 
 Open Terminal, paste this, and press Return:
@@ -23,6 +25,8 @@ The first lines unload Lectern's background jobs and its start at login. The nam
 ## What stays
 
 Your recordings and transcripts stay where Set up… put them: `iCloud Drive/Meetings` by default, or `~/Documents/Lectern` without iCloud Drive, or the folder you chose. Word lists in `Vocab/` stay with that folder.
+
+What the link to your iPhone and iPad put in iCloud can stay too: recordings that still wait, and transcripts already sent. [Privacy](privacy.html#the-link-to-your-iphone-and-ipad) says how to delete it.
 
 These stay too. Delete them in Finder if you want nothing left (**Go → Go to Folder…** takes the path):
 

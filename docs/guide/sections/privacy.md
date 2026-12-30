@@ -2,7 +2,7 @@
 
 See what stays on the Mac, and which optional extras send data elsewhere.
 
-By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account.
+By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account. The [link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad), off until you turn it on, also stores data in your private iCloud database.
 
 <span id="default-everything-stays-on-this-mac"></span>
 
@@ -33,6 +33,7 @@ Each of these is off until you turn it on.
 | Settings → Models → Cloud clients | Audio for the assigned pass goes to that transcription API, with up to 40 terms: the class's word list first and then, for the accurate pass, words from an attached deck. Speaker labels still run on this Mac |
 | Settings → General → Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class. With them go the recording's title, start time and length, which classes met in that weekly slot before, and each class's name, `@about:` line and first 25 terms |
 | Settings → General → Claude → Write study notes | The whole transcript goes to Claude to write study notes, with its speakers and times, the slide markers, and the course name and date. The audio stays here |
+| Settings → Integrations → iPhone and iPad | The transcript and state of each recording from your iPhone or iPad, and this Mac's name, go to your private iCloud database. [What is stored](#the-link-to-your-iphone-and-ipad) |
 | Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists beside your recordings |
 | Schedule → Timetable → Google Calendar…, with a Google client of your own | A sign-in to Google, then read-only requests for the account's calendars and their events. Calendars in the macOS Calendar app need no such sign-in |
 
@@ -49,6 +50,28 @@ Both boxes hold for everything Lectern does: recordings, imported transcripts, t
 In 0.0.18 two things could still reach Claude with the boxes unticked, on a Mac that has Claude Code installed: an imported transcript whose title named no class (about 1,000 words of it), and commands run in Terminal. Later versions send neither. If you still have 0.0.18, [Running a script by hand](settings.html#running-a-script-by-hand) has the line that keeps Terminal commands on the Mac.
 
 Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-token.json`, readable only by you, and only after Canvas accepts it. Disconnect forgets the token. Word lists already written stay.
+
+## The link to your iPhone and iPad
+
+**Settings → Integrations → iPhone and iPad → Recordings from your iPhone or iPad** is off until you turn it on. While it is off, Lectern makes no call to iCloud for it at all. While it is on, this is stored in your private iCloud database:
+
+| What is stored | When it is removed |
+|---|---|
+| A recording that waits for this Mac: the audio with its file name, start time and time zone, length, class slot in the timetable, and marks | This Mac deletes it once it has the recording |
+| Then the state of the recording and its transcript (JSON), written by this Mac | When you delete the lecture on your iPhone or iPad |
+| This Mac's name and when it was last seen, written at most once a day | This Mac deletes them when you turn the link off |
+
+The link does not use iCloud Drive. The transcripts go back through iCloud even if your recordings folder is **This Mac only**.
+
+It is your own private database. It takes up your iCloud space, and Lectern's makers can't read it. Apple holds it as it holds your other iCloud data: encrypted in transit and on Apple's servers, with Apple holding the keys. If you use Advanced Data Protection, it is end-to-end encrypted, and Apple can't read it either.
+
+To delete all of it:
+
+1. Get the recordings that still wait onto this Mac first.
+2. Turn the link off.
+3. Open **System Settings → your name → iCloud → Storage** (**Manage…**) **→ Lectern**, and delete it.
+
+If the link is still on somewhere, that device writes its part again. Recordings that still wait are lost when you delete, unless your iPhone or iPad still has them.
 
 ## Recording permission
 

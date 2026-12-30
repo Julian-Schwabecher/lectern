@@ -1969,6 +1969,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var banner: NSPanel?
     private var bannerSlot: ClassSlot?
     private var draftWatch: Timer?
+    private var passesSeen: [String] = []
     private var sawDraftJob = false
     private var draftJobName = ""
     private var dismissedDraftRun = ""
@@ -2131,6 +2132,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onOpenTranscripts = { [unowned self] in self.openTranscripts() }
         w.onOpenInbox = { [unowned self] in self.openInbox() }
         w.onOpenLog = { [unowned self] in self.openLog() }
+        w.onFilesChanged = { [unowned self] in self.phoneLink?.folderChanged() }
         w.onDraftToastOpen = { [unowned self] in self.openDraftReady() }
         w.onDraftToastClose = { [unowned self] in self.closeDraftPopup(dismiss: true) }
         w.onWindowClosed = { [unowned self] in self.placeDraftPopup() }
@@ -2175,7 +2177,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.offerRest() }   // the lid and the screen know by then
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {   // the lid and the screen know by then
+                self.offerRest()
+                self.phoneLink?.check()
+            }
         }
         refresh()
 
@@ -2586,6 +2591,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 image: out.appendingPathComponent("integrations.png"))
             exit(0)
         }
+        // `--selftest-phone-card <folder>`: Integrations with the link to the iPhone and iPad in each of its states, one file for each.
+        if let i = args.firstIndex(of: "--selftest-phone-card"), i + 1 < args.count {
+            selftestPhoneCard(URL(fileURLWithPath: args[i + 1]))
+            exit(0)
+        }
         // What ended as it should and could not get to the Inbox: there may be a way now. A crash is for the user to save.
         if !args.contains(where: { $0.hasPrefix("--selftest") }) {
             for x in unsaved where x.ticket?.stopped == true && x.ticket?.saved == false && x.seconds > 0 { saveUnsaved(x.id) }
@@ -2626,11 +2636,54 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         startReminders(test: args.contains("--test-reminder"))
         startDraftWatch()
+        startPhoneLink()
         // `--record-demo <folder>`: drive the window through a short session and write PNG frames.
         // Used to film the GitHub lander; fixtures come from the environment, as in the self-tests.
         if let i = args.firstIndex(of: "--record-demo"), i + 1 < args.count {
             recordDemo(to: URL(fileURLWithPath: args[i + 1]))
         }
+    }
+
+    // MARK: the link to the iPhone and iPad (phone_link.swift)
+
+    /// The link, once this launch has started it. Never in a test run: nothing below reaches it then.
+    private(set) var phoneLink: PhoneLinkController?
+    /// The recording that was on its way when the link last said so.
+    private var phoneArriving: String?
+    /// The recordings folder was changed while one was on its way. It can still land in the old folder's Inbox, where no job looks.
+    private var phoneFoldersBefore: [URL] = []
+
+    /// With the link off this asks iCloud nothing.
+    func startPhoneLink() {
+        let link = PhoneLinkController.shared
+        phoneLink = link
+        link.shelf = { [unowned self] in self.phoneShelf() }
+        link.onChange = { [unowned self] in self.phoneLinkChanged() }
+        link.start()
+        phoneLinkChanged()
+    }
+
+    /// The recordings folder as it is now. nil until someone has said where recordings go, because looking there is the moment macOS asks
+    /// about it, and nil while what waits is still being moved to another folder: it would seem to be gone.
+    private func phoneShelf() -> PhoneShelf? {
+        guard mayLook, !folderPending, movesLeft == 0 else { return nil }
+        return makePhoneShelf(root: meetingsDir)
+    }
+
+    private func phoneLinkChanged() {
+        let was = phoneArriving
+        phoneArriving = phoneLink?.status.arriving
+        if was != nil, phoneArriving != was {
+            // It is in the Inbox now, or it did not come. launchd sees the Inbox itself and not the folder of a one-off, so the job is
+            // started as after every other arrival. It ends at once when there is nothing.
+            kickDraftAgent()
+            savedBeforeSetup()   // after Not now nobody has fetched what a draft needs
+            let before = phoneFoldersBefore
+            phoneFoldersBefore = []
+            before.forEach { moveWaiting(from: $0) }
+            statusWindowCache?.noteChange()
+        }
+        statusWindowCache?.phoneLinkChanged()
     }
 
     /// A new Mac gets the setup window, also when iCloud brought recordings from another one. An unfinished setup
@@ -2806,10 +2859,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// One after the other: a folder that is changed twice gets everything the first move is still copying.
     private let moves = DispatchQueue(label: "Lectern.moves", qos: .userInitiated)
+    /// How many folders are still being emptied.
+    private var movesLeft = 0
 
     /// The folder has changed, and the jobs with it. What was recorded so far stays in the old one, and is not missing because of that.
     private func folderChanged(from old: URL, _ made: [URL] = []) {
-        if !sameFolder(old, meetingsDir) { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "folderSince") }
+        if !sameFolder(old, meetingsDir) {
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "folderSince")
+            if phoneArriving != nil { phoneFoldersBefore.append(old) }
+        }
         moveWaiting(from: old, made)
     }
 
@@ -2818,9 +2876,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func moveWaiting(from old: URL, _ made: [URL] = []) {
         let new = meetingsDir
         guard !sameFolder(old, new) else { return }
+        movesLeft += 1
         moves.async {
             let left = takeAlong(from: old, to: new)
             DispatchQueue.main.async {
+                self.movesLeft -= 1
+                self.phoneLink?.folderChanged()
                 if !sameFolder(old, meetingsDir) {
                     // The words of the last lecture. Its transcript is made in the new folder, and nothing takes them away here.
                     if self.livePublished.map({ sameFolder($0.deletingLastPathComponent(), old) }) != true { removeLiveWords(old.appendingPathComponent("live-draft.json")) }
@@ -2864,7 +2925,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let alert = NSAlert()
         alert.messageText = "Factory reset Lectern?"
-        alert.informativeText = "Settings, models, naming, the menu bar, integrations, and Advanced settings go back to their defaults. Canvas, cloud keys, and Lectern's Google Calendar sign-in are forgotten. Recordings, transcripts, word lists, downloaded models, and the recordings folder stay."
+        alert.informativeText = factoryResetQuestion(phoneLinkOn: phoneLinkUse.status().isOn)
         alert.addButton(withTitle: "Reset")
         alert.addButton(withTitle: "Cancel")
         if #available(macOS 11, *) { alert.buttons.first?.hasDestructiveAction = true }
@@ -2873,7 +2934,31 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         applyFactoryReset()
     }
 
+    /// The link to the iPhone and iPad goes first, while it still knows what this Mac is called in iCloud.
     private func applyFactoryReset() {
+        guard !resetWaits else { return }
+        guard phoneLinkUse.status().isOn else { putFactorySettingsBack(); return }
+        resetWaits = true
+        status = Self.leavingPhoneLink
+        statusWindowCache?.noteChange()
+        turnPhoneLinkOff { [weak self] problem in
+            guard let self else { return }
+            self.resetWaits = false
+            if self.status == Self.leavingPhoneLink { self.status = "" }
+            // One can have begun while iCloud was asked. It is not disturbed.
+            guard !self.isRecording else {
+                self.status = "The factory reset was not done, because a recording has started. The link to your iPhone and iPad is off."
+                self.statusWindowCache?.noteChange()
+                return
+            }
+            self.putFactorySettingsBack(phoneProblem: problem)
+            if !problem.isEmpty { self.status = problem }
+        }
+    }
+    private var resetWaits = false
+    private static let leavingPhoneLink = "The factory reset begins when this Mac is removed from your iCloud."
+
+    private func putFactorySettingsBack(phoneProblem: String = "") {
         _ = factoryResetLectern()
         // A Mac that was never asked about its calendar starts without class times again, and isn't asked by a reset.
         startWithoutSchedule()
@@ -2890,7 +2975,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         applyMenuBar()
         RecordHotKeyCenter.shared.applyFromDefaults()
         fetchSchedule()
-        statusWindowCache?.reloadAfterFactoryReset()
+        statusWindowCache?.reloadAfterFactoryReset(phoneProblem: phoneProblem)
         refresh()
     }
 
@@ -3041,6 +3126,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Someone may come back from System Settings, where the calendar can be allowed.
     func applicationDidBecomeActive(_: Notification) {
+        phoneLink?.check()
         guard calendarWasRefused, !calendarRefused else { return }
         calendarWasRefused = false
         fetchSchedule()
@@ -3704,8 +3790,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func checkDraftJob() {
-        let job = readCurrentJobs().first { $0.kind == "draft" }
+        let jobs = readCurrentJobs(), job = jobs.first { $0.kind == "draft" }
         let ready = readReadyDraft()
+        // A pass that began, ended or went on to the next lecture: the state of one from the iPhone or iPad can be another.
+        let passes = jobs.map { "\($0.kind) \($0.name)" } + (ready.map { ["\($0.finished)"] } ?? [])
+        if passes != passesSeen {
+            passesSeen = passes
+            phoneLink?.folderChanged()
+        }
         if let job, draftsSince == nil { draftsSince = job.started ?? Date() }
         restoreDraftPopup()
         // Only a draft that finished after the first one this launch saw is news. A file left from
@@ -6346,6 +6438,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             quitsWhenSaved = true
             return .terminateCancel
         }
+        phoneLink?.stop()
         endRecording(shutdown ? .shutdown : .quit)
         return .terminateNow
     }
@@ -6355,6 +6448,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         signal(SIGTERM) { _ in }   // not SIG_IGN: the programs Lectern starts would inherit that, and could not be ended
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler { [weak self] in
+            self?.phoneLink?.stop()
             self?.endRecording(.shutdown)
             exit(0)
         }
