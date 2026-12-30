@@ -120,6 +120,7 @@ def forget_unplaced(data: dict, edit: dict) -> None:
 
 SAME_VOICE = 0.8   # a voice gets a name when at least this much of what it says was said under that name before
 HEARD_BEFORE = 0.5   # and when at least this much of it was heard before at all
+EDGE = 1.0   # seconds by which a turn can begin or end elsewhere in another version
 
 
 def carry_names(old: dict, new: dict) -> None:
@@ -166,13 +167,19 @@ def carry_names(old: dict, new: dict) -> None:
                 then.append((both * both / (end - start), start, end, name))
         # A question asked while the lecturer talks lies inside both turns. It was the one that is as short: where two
         # talked at once, the time counts for the turn that fits this one best, and only for that one.
-        free = [(t["start"], t["end"])]
+        free, pieces = [(t["start"], t["end"])], []
         for _, start, end, name in sorted(then, key=lambda row: -row[0]):
             for a, b in free:
                 if (both := min(b, end) - max(a, start)) > 0:
-                    tally[name] = tally.get(name, 0) + both
+                    moved = start < t["start"] or end > t["end"]   # that turn goes on outside this one
+                    pieces.append((name, both, moved and both <= EDGE))
                     heard[label] = heard.get(label, 0) + both
             free = [piece for a, b in free for piece in ((a, min(b, start)), (max(a, end), b)) if piece[1] > piece[0]]
+        # A short question that begins a little earlier now has a bit of the lecturer's turn. That says nothing about who asks.
+        edges = sum(both for _, both, edge in pieces if edge)
+        for name, both, edge in pieces:
+            if not edge or edges >= sum(b for _, b, _ in pieces) / 2:
+                tally[name] = tally.get(name, 0) + both
         said[label] = said.get(label, 0) + length
     behind, given = voices_behind(new) if new.get("all_turns") else {}, set()
     for label, tally in under.items():

@@ -238,6 +238,8 @@ def right_person(box: Box):
             (C, 35, 50, "a"), (B, 50, 55, "a"), (C, 55, 60, "a"), (B, 60, 65, "b"))),
         ("questions all through", [[["Alex", 0, 60, "a", A], *([C, n, n + 4, "c?", None] for n in range(5, 55, 10))]],
          new((B, 0, 61, "a"), *((A, n, n + 4, "c?") for n in range(5, 55, 10)))),
+        ("a short question with other edges", [[[A, 0, 30, "a", None], ["Alex", 30, 32, "b?", B], [A, 32, 60, "c", None]]], new((C, 0, 29.7, "a"), (A, 29.7, 32.3, "b?"), (C, 32.3, 60, "c"))),
+        ("more of the lecturer than edges", [[[A, 0, 30, "a", None], ["Alex", 30, 31, "b?", B], [A, 31, 60, "c", None]]], new((C, 0, 29.2, "a"), (A, 29.2, 31.8, "b?"), (C, 31.8, 60, "c"))),
         ("undone before", [[[A, 0, 60, "a", None]]], [[["Alex", 0, 60, "a", A]]]),
         ("students counted again", [[["Alex", 10, 14, "why?", "Student 1"]], ], [[["Instructor", 0, 10, "a", None], ["Student 1", 10, 14, "why?", None]],
             [["Instructor", 0, 10, "a", None], ["Student 1", 4, 5, "yes.", None], ["Student 2", 10, 14, "why?", None]]]),
@@ -252,6 +254,8 @@ def right_person(box: Box):
     same(got["inside"], [[[B, None], ["Alex", A]], [], []], "a question inside a turn")
     same(got["merged into a long paragraph"][:3], [[[w, None] for w in (C, B, C, B, C, B, C, B)], [], [["Alex", [[60, 65]]]]], "a voice that is mostly the lecturer")
     same(got["questions all through"], [[["Alex", B]] + [[A, None]] * 5, [], []], "a lecturer asked something all the time")
+    same(got["a short question with other edges"], [[[C, None], ["Alex", A], [C, None]], [], []], "a short question that begins and ends a little elsewhere")
+    same(got["more of the lecturer than edges"][:3], [[[C, None], [A, None], [C, None]], [], [["Alex", [[30, 31]]]]], "one with more of the lecturer in it than the question")
     same(got["undone before"], [[[A, None]], [], []], "a name that was taken back")
     same(got["students counted again"], [[["Instructor", None], ["Alex", "Student 1"]], [["Instructor", None], ["Student 1", None], ["Alex", "Student 2"]], []],
          "numbered one way on the page and another in all_turns")
