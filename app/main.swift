@@ -6440,6 +6440,12 @@ if CommandLine.arguments.contains("--apply-setup") {
     for note in applySetup(s) { print(note) }
     exit(0)
 }
+// The link to the iPhone and iPad, against an iCloud in a folder. No window, and nothing of the real iCloud.
+for (flag, run) in [("--selftest-phone-link", phoneLinkSelftest), ("--selftest-phone-inbox", phoneInboxSelftest)] {
+    if let i = CommandLine.arguments.firstIndex(of: flag), i + 1 < CommandLine.arguments.count {
+        exit(run(URL(fileURLWithPath: CommandLine.arguments[i + 1])))
+    }
+}
 
 let app = NSApplication.shared
 let delegate = App()
