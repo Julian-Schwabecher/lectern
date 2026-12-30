@@ -59,6 +59,11 @@ public static class Program
                     if (asked == "show") { app.Dispatcher.BeginInvoke(shell.Show); return "shown"; }
                     if (asked == "record") { _ = services.Recorder.StartAsync(new(null, null)); return "recording"; }
                     if (asked == "quit" && services.Recorder.IsRecording) return "recording";
+                    // Not for long: whoever asks waits a second, and a window that is stuck has nobody typing in it.
+                    var typed = false;
+                    try { app.Dispatcher.Invoke(() => typed = shell.Unsaved, System.Windows.Threading.DispatcherPriority.Send, default, TimeSpan.FromMilliseconds(600)); }
+                    catch (TimeoutException) { }
+                    if (typed) { app.Dispatcher.BeginInvoke(shell.Show); return "unsaved"; }
                     app.Dispatcher.BeginInvoke(() => app.Shutdown());   // the recording is saved on the way out
                     return "quitting";
                 });

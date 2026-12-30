@@ -24,14 +24,21 @@ public sealed partial class SetupPage
     private void Choose()
     {
         var now = shell.S.Settings.Current;
-        drafts = shell.S.Engine.DraftModels();
-        accurates = shell.S.Engine.AccurateModels();
         folder = now.MeetingsFolder is { Length: > 0 } chosen ? chosen : SetupFolder.Usual;
-        draft = drafts.Any(m => m.Id == now.DraftModel && m.FitsThisPc) ? now.DraftModel : drafts.FirstOrDefault(m => m.FitsThisPc)?.Id ?? now.DraftModel;
-        var keep = now.DraftModel != "" && (now.AccurateModel == "off" || accurates.Count == 0 || accurates.Any(m => m.Id == now.AccurateModel && m.FitsThisPc));
-        accurate = keep ? now.AccurateModel : accurates.FirstOrDefault(m => m.FitsThisPc)?.Id ?? "off";
         wake = now.WakeAtNight;
         atSignIn = now.RunAtSignIn;
+        ChooseModels();
+    }
+
+    /// <summary>Again when the engine has answered: only it knows what this PC can run.</summary>
+    private void ChooseModels()
+    {
+        var now = shell.S.Settings.Current;
+        drafts = shell.S.Engine.DraftModels();
+        accurates = shell.S.Engine.AccurateModels();
+        draft = drafts.Any(m => m.Id == now.DraftModel && m.FitsThisPc) ? now.DraftModel : drafts.FirstOrDefault(m => m.FitsThisPc)?.Id ?? now.DraftModel;
+        var keep = now.DraftModel != "" && (now.AccurateModel == "off" || accurates.Count == 0 || accurates.Any(m => m.Id == now.AccurateModel && m.FitsThisPc));
+        accurate = keep ? now.AccurateModel : accurates.FirstOrDefault(m => m.FitsThisPc && m.Id != "off")?.Id ?? "off";
     }
 
     private IEnumerable<ModelChoice> Chosen() => drafts.Where(m => m.Id == draft).Concat(accurates.Where(m => m.Id == accurate));

@@ -139,12 +139,13 @@ public sealed class EngineTests : IDisposable
     public async Task ModelsAsTheEngineSaysThem()
     {
         Folders.Put(Path.Combine(_f.Paths.Engine, "models.json"), """
-            {"fast": [{"id": "v2", "name": "Parakeet v2", "disk_mb": 450}],
-             "accurate": [{"id": "off", "menu": "Off, keep the draft", "name": "off"}, {"id": "cohere2", "name": "Cohere", "disk_mb": 4316}]}
+            {"fast": [{"id": "cohere-nano", "name": "The Mac's", "disk_mb": 510}], "accurate": [],
+             "windows": {"fast": [{"id": "v2", "name": "Parakeet v2", "disk_mb": 450}],
+             "accurate": [{"id": "off", "menu": "Off, keep the draft", "name": "off"}, {"id": "cohere2", "name": "Cohere", "disk_mb": 4316}]}}
             """);
         var engine = Engine();
         Assert.Equal([new("v2", "Parakeet v2", "", 450_000_000, false, true)], engine.DraftModels());
-        Assert.Equal([true, false], engine.AccurateModels().Select(m => m.FitsThisPc));
+        Assert.Equal([("cohere2", false)], engine.AccurateModels().Select(m => (m.Id, m.FitsThisPc)));
 
         Script.Put(_f.Paths.Python(), """
             echo '{"gpu": null, "fast": [{"id": "v2", "name": "Parakeet v2", "description": "English.", "download_bytes": 5, "ready": true, "fits": true}],'
@@ -171,6 +172,41 @@ public sealed class EngineTests : IDisposable
         await engine.DownloadAsync();
         Assert.Contains(seen, s => s is { Running: true, What: "Parakeet v2", Progress: 0.25 });
         Assert.Equal(new(false, null, 0.25, "it broke"), engine.Download);
+    }
+
+    [UnixFact]
+    public async Task TheAccuratePassGetsItsToolsToo()
+    {
+        Folders.Put(Path.Combine(_f.Paths.Engine, "install_accurate.py"));
+        Script.Put(_f.Paths.Python(), $$"""
+            case "$1 $2" in
+              *"models.py choices") echo '{"fast": [], "accurate": [{"id": "off", "fits": true, "ready": true}, {"id": "cohere2", "download_bytes": 0, "ready": true, "fits": true}]}' ;;
+              *"models.py download") echo '{"finished": true}' ;;
+              *install_accurate.py*) echo 'install-accurate: progress 50 100 torch'
+                mkdir -p "{{Path.GetDirectoryName(_f.Paths.VenvPython())}}" && touch "{{_f.Paths.VenvPython()}}" ;;
+            esac
+            """);
+        _settings.Save(new() { AccurateModel = "cohere2", SetUp = true });
+        var engine = Engine();
+        await engine.RefreshModelsAsync();
+        // The model is here, its tools are not: that is not ready.
+        Assert.Equal([("cohere2", false, 2_100_000_000)], engine.AccurateModels().Select(m => (m.Id, m.Ready, m.DownloadBytes)));
+
+        var seen = new List<DownloadStatus>();
+        engine.Changed += () => seen.Add(engine.Download);
+        await engine.ResumeAsync();
+        Assert.Contains(seen, s => s is { Running: true, What: "Tools for the accurate pass", Progress: 0.5 });
+        Assert.Equal(new(false, null, 1, null), engine.Download);
+        await Until(() => engine.AccurateModels()[0].Ready);
+    }
+
+    [UnixFact]
+    public async Task RunNowOnActivityIsTheAccuratePass()
+    {
+        var marker = Path.Combine(_f.Paths.Support, "started");
+        Engine(Script.Put(Path.Combine(_f.Paths.Support, "lectern"), $"echo \"$*\" >> \"{marker}\"\n")).RunAccurateNow();
+        await Until(() => File.Exists(marker) && File.ReadAllText(marker).EndsWith('\n'));
+        Assert.Equal("--agent nightly-now\n", File.ReadAllText(marker));
     }
 
     [UnixFact]

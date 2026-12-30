@@ -108,9 +108,12 @@ public interface IEngine
     DownloadStatus Download { get; }
     event Action? Changed;
     IReadOnlyList<ModelChoice> DraftModels();
+    /// <summary>Without "off", which every PC can choose.</summary>
     IReadOnlyList<ModelChoice> AccurateModels();
     Task DownloadAsync(CancellationToken stop = default);
     void RunNow();
+    /// <summary>The accurate pass now, whatever the hour.</summary>
+    void RunAccurateNow();
     void Retry(Job job);
 }
 

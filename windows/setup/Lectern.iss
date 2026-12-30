@@ -177,7 +177,9 @@ begin
     Sleep(500);
     Tries := Tries + 1;
   end;
-  if (Code <> 0) or (Running > 0) then
+  if Code = 4 then
+    Result := 'Something you typed in Lectern is not saved yet, so nothing was changed. Save or discard it, and start this again.'
+  else if (Code <> 0) or (Running > 0) then
     Result := 'Lectern is still working and did not close, so nothing was changed. '
       + 'Quit Lectern from its icon in the taskbar corner, wait a minute, and start this again.';
 end;
@@ -327,6 +329,20 @@ begin
     FindClose(Found);
 end;
 
+function HasFiles(const Folder: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := False;
+  if FindFirst(Folder + '\*', Found) then begin
+    repeat
+      if (Found.Name <> '.') and (Found.Name <> '..') then
+        Result := True;
+    until Result or not FindNext(Found);
+    FindClose(Found);
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Problem: String;
@@ -350,7 +366,9 @@ begin
     // that was never saved is in the folder Recording, and that stays whatever the answer is.
     Forget('runtime'); Forget('runtime.new'); Forget('runtime.old');
     Forget('venv'); Forget('venv.new'); Forget('venv.old');
-    Forget('Caches');
+    // A save that was cut off is finished by the next Lectern, from what is noted here. Without it a lecture stays half moved.
+    if not HasFiles(Support + '\Caches\meeting-transcriber-saves') then
+      Forget('Caches');
     if DirExists(Support + '\Models') then begin
       Size := FolderSize(Support + '\Models') div 1000000;
       if SuppressibleMsgBox('Remove the speech models too (' + IntToStr(Size) + ' MB)? Lectern would download them again.',

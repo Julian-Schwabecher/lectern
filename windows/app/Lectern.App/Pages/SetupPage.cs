@@ -77,7 +77,15 @@ public sealed partial class SetupPage : ContentControl
             under.Clear();
             if (window is not null) window.Activated -= OnActivated;
         };
-        this.Live(a => shell.S.Engine.Changed += a, a => shell.S.Engine.Changed -= a, FillClosing);
+        this.Live(a => shell.S.Engine.Changed += a, a => shell.S.Engine.Changed -= a, () =>
+        {
+            if (step <= 2 && !(drafts.SequenceEqual(shell.S.Engine.DraftModels()) && accurates.SequenceEqual(shell.S.Engine.AccurateModels())))
+            {
+                ChooseModels();
+                if (step == 2) Go(2);
+            }
+            FillClosing();
+        });
         Go(0);
     }
 

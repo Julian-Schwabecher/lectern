@@ -185,6 +185,7 @@ public sealed class FakeEngine : IEngine
         }
     }
     public void RunNow() => Done.Add("run");
+    public void RunAccurateNow() => Done.Add("run accurate");
     public void Retry(Job job) { Done.Add($"retry {job.Name}"); Jobs = [.. jobs.Select(j => j == job ? j with { Stage = JobStage.Waiting, Detail = null } : j)]; }
 }
 

@@ -73,6 +73,7 @@ public sealed class LecternServices : IDisposable
         if (_settings.Current.SetUp) Task.Run(() =>
         {
             try { _settings.Sync(); } catch (Exception e) { Log.Write($"tasks: {e.Message}"); }
+            _ = _engine.ResumeAsync();
         });
     }
 

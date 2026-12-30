@@ -94,7 +94,10 @@ public sealed partial class WordLists
     {
         try
         {
-            Files.WriteWhole(Path.Combine(_paths.Vocab, name + ".txt"), text);
+            // Only a new file: a list that is there but could not be seen, as on a network folder, is the user's.
+            Directory.CreateDirectory(_paths.Vocab);
+            using var list = new FileStream(Path.Combine(_paths.Vocab, name + ".txt"), FileMode.CreateNew, FileAccess.Write);
+            list.Write(new System.Text.UTF8Encoding(false).GetBytes(text));
         }
         catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"vocab: {name}.txt could not be written: {e.Message}"); }
         Forget();

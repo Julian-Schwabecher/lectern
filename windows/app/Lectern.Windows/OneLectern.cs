@@ -91,7 +91,8 @@ public sealed class OneLectern : IDisposable
     }
 
     /// <summary>
-    /// 0: nothing of Lectern runs any more. 3: a recording is running, and nothing was changed. 1: it did not end in time.
+    /// 0: nothing of Lectern runs any more. 3: a recording is running, and nothing was changed. 4: the same, for
+    /// something typed that is not saved. 1: it did not end in time.
     /// The engine ends with the Lectern that started it, so only Lecterns are counted.
     /// </summary>
     public static int Quit(string support, bool save, TimeSpan patience)
@@ -106,6 +107,7 @@ public sealed class OneLectern : IDisposable
                 switch (Ask(support, save ? "quit save" : "quit", 1000))
                 {
                     case "recording": return 3;
+                    case "unsaved": return 4;
                     case "quitting": asked = true; break;
                 }
             }

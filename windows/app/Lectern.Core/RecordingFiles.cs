@@ -101,7 +101,7 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
         var sound = wav;
         var m4a = Beside(wav, ".saving.m4a");
         // An m4a when one can be made, else the sound as it was recorded: the engine reads both.
-        if (convert && encoder.ToM4a(wav, m4a, stop) && Mp4Seconds(m4a) > Wav.Seconds(wav) - 2) sound = m4a;
+        if (convert && encoder.ToM4a(wav, m4a, stop) && Mp4Seconds(m4a) > Wav.Seconds(wav) - 2 && IsOnDisk(m4a)) sound = m4a;
         else TryDelete(m4a);
         try
         {
@@ -117,6 +117,19 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
             TryDelete(m4a);
             throw;
         }
+    }
+
+    /// <summary>Windows keeps what was written in memory for a while. The raw recording goes right after this, so a
+    /// power cut in that time would leave neither.</summary>
+    static bool IsOnDisk(string file)
+    {
+        try
+        {
+            using var written = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+            written.Flush(flushToDisk: true);
+            return true;
+        }
+        catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: {Path.GetFileName(file)} stays a .wav: {e.Message}"); return false; }
     }
 
     string Finish(string wav, string dest)

@@ -253,7 +253,7 @@ public sealed class ActivityPage : ContentControl
     {
         try
         {
-            shell.S.Engine.RunNow();
+            shell.S.Engine.RunAccurateNow();
             shell.Say("The accurate pass started.", Tone.Good);
         }
         catch (Exception e) { shell.Say($"The accurate pass did not start: {e.Message}", Tone.Bad); }

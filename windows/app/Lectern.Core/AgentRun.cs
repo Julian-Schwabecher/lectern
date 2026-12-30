@@ -3,13 +3,15 @@ using System.Text;
 
 namespace Lectern.Core;
 
-/// <summary>`Lectern.exe --agent draft|nightly`: no window. Sets up what the engine is started with, runs one pass and
+/// <summary>`Lectern.exe --agent draft|nightly|nightly-now`: no window. Sets up what the engine is started with, runs one pass and
 /// writes what it says into the log.</summary>
 public static class AgentRun
 {
     /// <summary>`stop` is for Lectern.exe --quit: the pass is ended, and its exit code comes back.</summary>
     public static int Run(string which, LecternPaths paths, IChildProcesses children, CancellationToken stop = default)
     {
+        var now = which == "nightly-now";   // Run now: whatever the hour
+        if (now) which = "nightly";
         if (which is not ("draft" or "nightly")) return 2;
         Log.File ??= paths.LogFile();
         if (!File.Exists(paths.Python()) || !File.Exists(paths.Script()))
@@ -19,7 +21,7 @@ public static class AgentRun
         }
         if (stop.IsCancellationRequested) return 0;
 
-        var start = Python(paths, paths.Script(), which == "nightly" ? ["--nightly"] : []);
+        var start = Python(paths, paths.Script(), now ? ["--nightly", "--force"] : which == "nightly" ? ["--nightly"] : []);
         Prepare(start, which, paths);
         start.Environment["LECTERN_AGENT"] = which;   // an agent's own run needs its yes to Claude on disk
         try
@@ -100,6 +102,10 @@ public static class AgentRun
         env["PATH"] = Path.Combine(paths.Runtime(), "bin") + (string.IsNullOrEmpty(path) ? "" : Path.PathSeparator + path);
         env["PYTHONUTF8"] = "1";
         env["PYTHONUNBUFFERED"] = "1";
+        // Those of another Python on this PC would keep ours from starting, or give it other packages.
+        env.Remove("PYTHONHOME");
+        env.Remove("PYTHONPATH");
+        env["PYTHONNOUSERSITE"] = "1";
         env["HF_HUB_DISABLE_TELEMETRY"] = "1";
         env.Remove("ANTHROPIC_API_KEY");   // Claude runs on the signed-in account, never on a key that bills
         env.Remove("LECTERN_AGENT");

@@ -6515,8 +6515,9 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
 REMOTE_JOBS = CACHES / "meeting-transcriber-remote"  # one .json per job sent
 CLOUD_ANSWERS = CACHES / "meeting-transcriber-cloud"  # what a client has read of a lecture not finished yet
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=15",
-            "-o", "ServerAliveCountMax=4", "-o", "ControlMaster=auto", "-o", "ControlPersist=60",
-            "-o", f"ControlPath={Path.home()}/.ssh/cm-meeting-%C"]
+            "-o", "ServerAliveCountMax=4"]
+if os.name != "nt":  # one connection for all of them. Windows' ssh has no sockets for that, and stumbles over a space in the path
+    SSH_OPTS += ["-o", "ControlMaster=auto", "-o", "ControlPersist=60", "-o", f"ControlPath={Path.home()}/.ssh/cm-meeting-%C"]
 WORKER_TIMEOUT = float(os.environ.get("WORKER_TIMEOUT", "0"))  # seconds for one lecture on this Mac; 0: by its length
 LOST_HOURS = 6     # a job without a result after this long is sent again
 RETRY_HOURS = 24   # a draft whose job failed is sent again after this long

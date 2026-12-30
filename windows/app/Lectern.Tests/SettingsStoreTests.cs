@@ -107,6 +107,42 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void SettingsHeldAtTheStartAreNotWrittenOver()
+    {
+        var mine = Path.Combine(_f.Paths.Support, "mine");
+        Store().Save(new() { MeetingsFolder = mine, DraftModel = "v2", SetUp = true, NightStart = 3 });
+        var before = File.ReadAllText(Settings);
+        SettingsStore store;
+        using (new FileStream(Settings, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal(mine, SettingsStore.ChosenMeetings(_f.Paths.Support));
+            store = Store();
+            Assert.True(store.Current.SetUp);   // or the first-run setup would open
+            Assert.Equal(mine, store.Current.MeetingsFolder);
+            Assert.Throws<IOException>(() => store.Save(store.Current with { Reminders = false }));
+            store.Sync();
+        }
+        Assert.Equal(before, File.ReadAllText(Settings));
+        // The change was made to what stood in for the settings, so it is asked for again, and only then saved.
+        Assert.Throws<IOException>(() => store.Save(store.Current with { Reminders = false }));
+        Assert.Equal(("v2", 3, true), (store.Current.DraftModel, store.Current.NightStart, store.Current.Reminders));
+        store.Save(store.Current with { Reminders = false });
+        Assert.Equal(("v2", 3, false), (Store().Current.DraftModel, Store().Current.NightStart, Store().Current.Reminders));
+    }
+
+    [Fact]
+    public void AFailedSaveDoesNotLeaveClaudeOn()
+    {
+        var store = Store();
+        store.Save(new() { SetUp = true });
+        using (new FileStream(Settings, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.ThrowsAny<Exception>(() => store.Save(store.Current with { ClaudeNotes = true, ClaudeSorts = true }));
+        Assert.False(store.Current.ClaudeNotes);
+        foreach (var file in new[] { AgentFiles.Draft(_f.Paths), AgentFiles.Nightly(_f.Paths) })
+            Assert.Equal(("rules", "0"), (AgentFiles.Read(file)!["CLASSIFIER"], AgentFiles.Read(file)!["NOTES"]));
+    }
+
+    [Fact]
     public void ATaskThatFailedIsTriedAgain()
     {
         var failing = new Failing();

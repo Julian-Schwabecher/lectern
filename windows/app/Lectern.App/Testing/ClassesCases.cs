@@ -194,7 +194,7 @@ public static partial class UiTest
             s.Fakes.Engine.Jobs = [new("Limits and continuity", JobStage.Waiting, null, "For the accurate pass, tonight after 1:00")];
             await Activity(s);
             await s.Press("Run now");
-            s.Check(s.Fakes.Engine.Done.Contains("run") && s.Says("The accurate pass started."), "it runs and says so");
+            s.Check(s.Fakes.Engine.Done.Contains("run accurate") && s.Says("The accurate pass started."), "it runs and says so");
         }),
     ];
 

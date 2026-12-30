@@ -28,7 +28,7 @@ public sealed class Engine : IEngine, IDisposable
 
     IReadOnlyList<Job> _jobs = [];
     readonly Dictionary<string, string> _retryProblems = [];
-    Process? _agent;
+    Process? _agent, _night;
     bool _again;
 
     IReadOnlyList<ModelChoice>? _draftModels, _accurateModels;
@@ -259,23 +259,33 @@ public sealed class Engine : IEngine, IDisposable
         }
     }
 
+    public void RunAccurateNow()
+    {
+        // One that already runs has its hours, and a second one ends at once.
+        lock (_gate) if (!Closing && _night is not { HasExited: false }) StartAgent("nightly-now", ref _night);
+    }
+
     bool DraftRunning() => _agent is { HasExited: false } || Held(Path.Combine(_paths.Caches(), DraftLock));
 
     /// <summary>Not adopted: the pass has a job of its own for Python, and goes on when the window is closed.</summary>
     void StartDraft()
     {
-        if (Closing) return;
+        if (!Closing) StartAgent("draft", ref _agent);
+    }
+
+    void StartAgent(string which, ref Process? agent)
+    {
         var start = new ProcessStartInfo(_lecternExe) { UseShellExecute = false, CreateNoWindow = true };
         start.ArgumentList.Add("--agent");
-        start.ArgumentList.Add("draft");
+        start.ArgumentList.Add(which);
         try
         {
-            _agent?.Dispose();
-            _agent = Process.Start(start);
+            agent?.Dispose();
+            agent = Process.Start(start);
         }
         catch (System.ComponentModel.Win32Exception e)
         {
-            _agent = null;
+            agent = null;
             Log.Write($"the transcriber could not be started: {e.Message}");   // the task tries again within 10 minutes
         }
     }
@@ -335,7 +345,7 @@ public sealed class Engine : IEngine, IDisposable
     public IReadOnlyList<ModelChoice> AccurateModels()
     {
         if (DateTime.UtcNow - _asked > TimeSpan.FromMinutes(1)) _ = RefreshModelsAsync();
-        return _accurateModels ?? Catalogue("accurate");
+        return _accurateModels ?? Catalogue("accurate").FindAll(m => m.Id != "off");
     }
 
     void OnSettings(Settings settings)
@@ -368,7 +378,7 @@ public sealed class Engine : IEngine, IDisposable
                 if (!File.Exists(_paths.Python())) return;
                 var (code, output) = await RunPython("models.py", ["choices", "--json"]);
                 if (code != 0 || Answer(output) is not { } answer) return;
-                var (draft, accurate) = (Choices(answer["fast"]), Choices(answer["accurate"]));
+                var (draft, accurate) = (Choices(answer["fast"]), Choices(answer["accurate"]).Where(m => m.Id != "off").Select(WithTools).ToList());
                 var changed = _draftModels is null || !draft.SequenceEqual(_draftModels) || !accurate.SequenceEqual(_accurateModels!);
                 (_draftModels, _accurateModels) = (draft, accurate);
                 if (changed) Tell();
@@ -390,12 +400,35 @@ public sealed class Engine : IEngine, IDisposable
             string.Join(" ", new[] { Text(model, "description"), why }.Where(s => !string.IsNullOrEmpty(s))),
             Number(model, "download_bytes"), model["ready"]?.GetValueKind() == JsonValueKind.True, fits)];
 
+    // MARK: the tools of the accurate pass
+
+    const long ToolsBytes = 2_100_000_000;
+
+    /// <summary>Whether this choice still needs the tools that run its model on this PC. A GPU host has its own.</summary>
+    bool LacksTools(string accurate) => accurate is not ("off" or "") && !File.Exists(_paths.VenvPython()) && File.Exists(ToolsScript)
+        && AgentFiles.Read(AgentFiles.Nightly(_paths))?.GetValueOrDefault("ACCURATE_HOST") is not { Length: > 0 };
+
+    string ToolsScript => Path.Combine(_paths.Engine, "install_accurate.py");
+
+    ModelChoice WithTools(ModelChoice model) =>
+        model.FitsThisPc && LacksTools(model.Id) ? model with { Ready = false, DownloadBytes = model.DownloadBytes + ToolsBytes } : model;
+
+    /// <summary>At the start of Lectern: goes on with what was chosen and is not here yet, such as after the restart that
+    /// ends the setup. The passes fetch a missing model themselves, but not the tools.</summary>
+    public async Task ResumeAsync()
+    {
+        await RefreshModelsAsync();
+        var chosen = _settings.Current;
+        if ((_draftModels ?? []).Where(m => m.Id == chosen.DraftModel).Concat((_accurateModels ?? []).Where(m => m.Id == chosen.AccurateModel))
+            .Any(m => m is { Ready: false, FitsThisPc: true })) await DownloadAsync();
+    }
+
     static long Number(JsonObject of, string name) =>
         of[name] is JsonValue value && value.TryGetValue<double>(out var number) ? (long)number : 0;
 
     /// <summary>models.json of the engine, until it has answered: names and sizes, nothing known to be there.</summary>
     List<ModelChoice> Catalogue(string kind) =>
-    [.. from model in (Files.ReadObject(Path.Combine(_paths.Engine, "models.json"))?[kind] as JsonArray ?? []).OfType<JsonObject>()
+    [.. from model in (Files.ReadObject(Path.Combine(_paths.Engine, "models.json"))?["windows"]?[kind] as JsonArray ?? []).OfType<JsonObject>()
         let id = Text(model, "id") ?? ""
         select new ModelChoice(id, Text(model, id == "off" ? "menu" : "name") ?? id, "",
             Number(model, "disk_mb") * 1_000_000, Ready: id == "off", FitsThisPc: kind == "fast" || id == "off")];
@@ -438,6 +471,7 @@ public sealed class Engine : IEngine, IDisposable
                     75 => "Nothing answers. Check the network, then try again.",
                     _ => error ?? "The download stopped. The log says why.",
                 };
+                if (code == 0 && LacksTools(_settings.Current.AccurateModel)) error = await FetchTools(either.Token);
             }
         }
         catch (OperationCanceledException) { error = null; }
@@ -447,6 +481,29 @@ public sealed class Engine : IEngine, IDisposable
         Report(new(false, null, done ? 1 : Download.Progress, either.IsCancellationRequested ? null : error));
         lock (_gate) _choiceVersion++;
         _ = RefreshModelsAsync();
+    }
+
+    /// <summary>What went wrong, or null.</summary>
+    async Task<string?> FetchTools(CancellationToken stop)
+    {
+        const string what = "Tools for the accurate pass";
+        Report(new(true, what, 0, null));
+        var (code, _) = await RunPython("install_accurate.py", [], stop, line =>
+        {
+            AgentRun.AppendLine(_paths.LogFile(), line);
+            var parts = line.Split(' ', 5);
+            if (parts is ["install-accurate:", "progress", var done, var of, ..] && double.TryParse(done, CultureInfo.InvariantCulture, out var some)
+                && double.TryParse(of, CultureInfo.InvariantCulture, out var all) && all > 0)
+                Report(new(true, what, Math.Clamp(some / all, 0, 1), null));
+        });
+        return code switch
+        {
+            0 => null,
+            4 => "The tools for the accurate pass are here, but they find no NVIDIA card they can use. Update its driver, or choose Draft only.",
+            28 => "The disk is too full for the tools of the accurate pass.",
+            75 => "Nothing answers. Check the network, then try again.",
+            _ => "The tools for the accurate pass could not be installed. The log says why.",
+        };
     }
 
     void Report(DownloadStatus status)

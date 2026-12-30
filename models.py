@@ -42,11 +42,10 @@ import time
 import wave
 from pathlib import Path
 
-import osdep
-
 # Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
 # the app's signature, and macOS checks it when an update is first opened, after the agents have already run from it.
 sys.dont_write_bytecode = True
+import osdep
 from runtime import onnx_engine
 
 HERE = Path(__file__).resolve().parent
