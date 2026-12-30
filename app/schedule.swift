@@ -5177,8 +5177,8 @@ private func harmless(_ found: Set<String>, in text: UploadedText, grid: String?
     return []
 }
 
-/// Buildings that are written right behind a number with a dash: "2:00 PM - 3:20 PM 15-112 DH 2210". "26-100 KIN 216" is a room and a class.
-private let buildings: Set<String> = ["SCI", "DH", "WEH", "GHC", "BH", "HH", "SH", "MM", "CFA", "HBH", "TEP", "POS", "NSH"]
+/// Buildings, none of them a usual subject as POS is, that are written right behind a number with a dash: "2:00 PM - 3:20 PM 15-112 DH 2210". "26-100 KIN 216" is a room and a class.
+private let buildings: Set<String> = ["SCI", "DH", "WEH", "GHC", "BH", "HH", "SH", "MM", "CFA", "HBH", "TEP", "NSH"]
 
 /// "MATH1A", which is never a room.
 private func isDigitClass(_ code: String) -> Bool { has(code, #"^[A-Z]+\d[A-Z]"#) && isKnownSubject(subject(of: code)) }
@@ -5210,6 +5210,15 @@ private func isUnderClass(_ i: Int, isKnown: Bool, _ found: Set<String>, in line
     return isSure && lines[over..<i].contains(where: isName) && !(isKnown && lines[(i + 1)...].first { has($0, #"\w"#) }.map(isName) == true)
 }
 
+/// "SCI 110" alone on its line has the time under it, and nothing stands under that: a class. As the room of "18.06" over it, it would have the time above
+/// it, and the second time its own room.
+private func hasLastTime(_ i: Int, _ place: NSRange, _ found: Set<String>, in lines: [String]) -> Bool {
+    guard !has((lines[i] as NSString).replacingCharacters(in: place, with: ""), #"\w"#) else { return false }
+    let under = lines[(i + 1)...].prefix { line in !otherCodes(in: line).contains { found.contains($0.code) } }.filter { has($0, #"\w"#) }
+    guard let time = under.first, clockSpan(in: time) != nil else { return false }
+    return !under.dropFirst().contains { clockSpan(in: $0) == nil && (isOnlyPlace($0) || courseCode(in: $0, classes: [:]) != nil) }
+}
+
 /// The class that was read with a usual code is none, now that the class of its line is known: "DIS 104", "MW 110", "Physics II 12.0 units", "MATH-001A" for
 /// MATH1A, and the room of a class, "15-112" over its time and "DH 2210".
 private func isNoClass(_ code: String, beside found: Set<String>, in lines: [String]) -> Bool {
@@ -5223,12 +5232,14 @@ private func isNoClass(_ code: String, beside found: Set<String>, in lines: [Str
             let before = (line as NSString).substring(to: place.location), after = (line as NSString).substring(from: NSMaxRange(place))
             if let last = otherCodes(in: before).last(where: { found.contains($0.code) }) {
                 let between = (before as NSString).substring(from: NSMaxRange(last.range))
+                // "SCI 5 SCI 110" is a room and its class.
+                if buildings.contains(subject(of: last.code)), !has(between, #"\w"#) { return false }
                 if clockSpan(in: between) != nil { return !isKnown || isUnderClass(i, isKnown: true, found, in: lines) }
                 // "CS 2A TECH 144", as CS 2A is no room.
                 if isKnown || !has(between, #"\w"#) && !isBuilding && !has(last.code, #"^[A-Z]+\d[A-Z]"#) { return false }
             }
             if isBuilding, otherCodes(in: after).contains(where: { found.contains($0.code) }) { return true }
-            return !isTitle(after) && (isBuilding || isUnderClass(i, isKnown: isKnown, found, in: lines))
+            return !isTitle(after) && (isBuilding ? !hasLastTime(i, place, found, in: lines) : isUnderClass(i, isKnown: isKnown, found, in: lines))
         }
     }
 }

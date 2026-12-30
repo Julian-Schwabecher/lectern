@@ -23437,3 +23437,26 @@ END:VEVENT
 END:VCALENDAR
 -----
 MW 10:00-10:50 MATH101
+=====
+## a class of political science beside a number with a dot
+18.06 Linear Algebra
+MWF 9:00 AM - 9:50 AM
+POS 110 Government
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 18.06
+TR 11:00-12:15 POS110
+=====
+## a room with one digit before a class whose subject is also a building
+SCI 5 SCI 110 MWF 9:00 AM - 9:50 AM
+SCI 6 ENGL 210 TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 SCI110 @ ?
+TR 11:00-12:15 ENGL210 @ ?
+=====
+## a room with one digit before a class of political science
+SCI 6 POS 244 MWF 9:00 AM - 9:50 AM
+SCI 7 ENGL 210 TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 POS244 @ ?
+TR 11:00-12:15 ENGL210 @ ?

@@ -48,6 +48,7 @@ What a later version could learn. Those marked `open.txt` have a sample there.
 - In a calendar, a number that could be an hour (`9.30 Gym`) or that stands behind the words (`Meeting - 2.105`), and one digit behind a word that is no subject (`SOCCER 2`), with neither a section nor a kind such as `Lecture`.
 - A number between a class and its time (`MATH 101 Calculus`, then `12-345 MWF 9:00`) gives a wrong room, "Calculus 12" (`open.txt`).
 - Sections of a book behind a time (`Mon 9:00 AM 2.10 Limits`) are taken for classes (`open.txt`).
+- A class without a title whose subject is also a building at some schools (`MM 205`), under the time of a class with a code of the new kind and a title (`MATH 1A Calculus`): it is taken for the room, and its time goes to the class above.
 - `Math 1` in small letters is read as a code only at the start of a line with its time, where another class has one digit too. `Math 1A` is read anywhere.
 - A section of a lab with a number of three digits (`CHEM 1AL LAB 112`, `CHEM 101 LAB 112`) is taken for a lecture in the room Lab 112 (`open.txt`).
 - Capitals at the end of a title before a digit (`CALC WITH APPLI 1`) are taken for the room (`open.txt`).
