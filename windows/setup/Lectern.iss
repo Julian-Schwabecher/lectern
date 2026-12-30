@@ -7,7 +7,7 @@
 ; when it doesn't. And the runtime is never half replaced: the new one is unpacked beside the old one and renamed.
 
 #ifndef Fast
-  #define Pack "lzma2/max"
+  #define Pack "lzma2/normal"
 #else
   #define Pack "zip/1"
 #endif
@@ -41,6 +41,8 @@ UninstallDisplayName=Lectern
 OutputBaseFilename=Lectern-Setup-{#AppVersion}
 Compression={#Pack}
 SolidCompression=yes
+; Four blocks at a time: minutes faster, a few MB larger.
+LZMANumBlockThreads=4
 LZMAUseSeparateProcess=yes
 WizardStyle=modern
 
@@ -307,6 +309,24 @@ begin
     DeleteFile(Path);
 end;
 
+// For a test or a script: yes to both questions below, which nobody is there to answer: unins000.exe /SILENT /everything=yes.
+function Unasked: Integer;
+begin
+  Result := IDNO;
+  if ExpandConstant('{param:everything|no}') = 'yes' then
+    Result := IDYES;
+end;
+
+// The app keeps its choices, timetable and such as .json files right in the folder.
+function HasSettings: Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := FindFirst(Support + '\*.json', Found);
+  if Result then
+    FindClose(Found);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Problem: String;
@@ -323,22 +343,25 @@ begin
     end;
     EachTask('delete');
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Lectern');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\AppUserModelId\Lectern');  // its notifications
   end;
   if CurUninstallStep = usPostUninstall then begin
-    // Programs. The rest of the folder is the user's: only what is named here goes, and only after a yes.
+    // Programs. The rest of the folder is the user's: only what is named here goes, and only after a yes. A recording
+    // that was never saved is in the folder Recording, and that stays whatever the answer is.
     Forget('runtime'); Forget('runtime.new'); Forget('runtime.old');
     Forget('venv'); Forget('venv.new'); Forget('venv.old');
     Forget('Caches');
     if DirExists(Support + '\Models') then begin
       Size := FolderSize(Support + '\Models') div 1000000;
       if SuppressibleMsgBox('Remove the speech models too (' + IntToStr(Size) + ' MB)? Lectern would download them again.',
-           mbConfirmation, MB_YESNO, IDNO) = IDYES then
+           mbConfirmation, MB_YESNO, Unasked) = IDYES then
         Forget('Models');
     end;
-    if FileExists(Support + '\settings.json') or DirExists(Support + '\agents') then
-      if SuppressibleMsgBox('Remove Lectern''s settings too? Your recordings, transcripts and word lists stay in any case.',
-           mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then begin
-        Forget('settings.json'); Forget('agents'); Forget('Logs');
+    if HasSettings then
+      if SuppressibleMsgBox('Remove Lectern''s settings and timetable too? Your recordings, transcripts and word lists stay in any case.',
+           mbConfirmation, MB_YESNO or MB_DEFBUTTON2, Unasked) = IDYES then begin
+        DelTree(Support + '\*.json', False, True, False);
+        Forget('agents'); Forget('Logs');
       end;
     RemoveDir(Support);  // only if it is empty
   end;

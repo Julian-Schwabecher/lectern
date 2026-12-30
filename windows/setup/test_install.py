@@ -47,9 +47,9 @@ def setup(exe: Path, log: Path) -> int:
     return code
 
 
-def uninstall(log: Path) -> int:
+def uninstall(log: Path, *more: str) -> int:
     """The uninstaller goes on for a moment in a copy of itself."""
-    code = run(APP / "unins000.exe", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={log}").returncode
+    code = run(APP / "unins000.exe", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={log}", *more).returncode
     for _ in range(60):
         if code or not (APP / "unins000.exe").exists():
             break
@@ -180,6 +180,13 @@ def with_stub(exe: Path, stub: Path, work: Path) -> None:
     for path in keep:
         check(f"{path.relative_to(path.parents[1])} is still there", path.is_file())
 
+    print("Uninstall with everything")
+    check("Setup succeeds once more", setup(exe, work / "again.log") == 0)
+    check("it succeeds", uninstall(work / "everything.log", "/everything=yes") == 0)
+    check("models and settings are gone", not any(path.exists() for path in keep[1:4]))
+    check("the lecture and the unsaved recording are not", lecture.is_file() and keep[4].is_file())
+    shutil.rmtree(SUPPORT)
+
 
 def words(text: str) -> list[str]:
     return re.findall(r"[a-z']+", text.lower())
@@ -190,11 +197,9 @@ def with_app(clip: Path, says: str, work: Path) -> None:
     print("From the Inbox to a transcript")
     meetings = work / "Meetings"
     (meetings / "Inbox").mkdir(parents=True)
-    models = json.loads((APP / "engine/models.json").read_text("utf-8"))
     env = {**BARE, "MEETINGS_DIR": str(meetings), "SETTLE_SECONDS": "0", "PYTHONUTF8": "1"}
-    default = (models.get("windows") or models.get("intel") or models)["default_fast"]
     started = time.monotonic()
-    done = run(PYTHON, APP / "engine/models.py", "download", "--draft", default, env=env, timeout=1200)
+    done = run(PYTHON, APP / "engine/models.py", "download", "--draft", env=env, timeout=1200)
     print(f"  models: {time.monotonic() - started:.0f} s")
     check("the models come down", done.returncode == 0, (done.stdout + done.stderr)[-1500:])
     shutil.copyfile(clip, meetings / "Inbox/clip.wav")

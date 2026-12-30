@@ -112,9 +112,10 @@ def download(url: str, sha: str, dest: Path, tell) -> None:
             time.sleep(min(3 * (attempt + 1), 15))
             continue
         with open(part, "rb") as file:
-            if hashlib.file_digest(file, "sha256").hexdigest() == sha:
-                part.replace(dest)
-                return
+            right = hashlib.file_digest(file, "sha256").hexdigest() == sha
+        if right:
+            rename(part, dest)
+            return
         # Cut off without an error gives a file that is too short, which goes on. Anything else starts over.
         if attempt % 2:
             part.unlink()
