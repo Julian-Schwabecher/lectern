@@ -27,7 +27,7 @@ public static partial class UiTest
         {
             // Windows makes no window larger than GitHub's small screen, so the room comes from the closed menu.
             if (s.Small) return;
-            await s.Press("Show or hide names");
+            await s.Press("Show or hide names (Ctrl+B)");
             await Squeeze(s);
             s.Check(s.Says("Chapters") && s.Says("Your marks") && s.Says("Questions"), "the contents are beside it");
             var contents = s.All<ListBox>().First(l => Stage.NameOf(l) == "Contents");

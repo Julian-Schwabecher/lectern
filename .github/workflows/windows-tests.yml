@@ -1,10 +1,15 @@
-# Builds Lectern for Windows and tests it on GitHub's Windows machines (free for a public repository).
+# Builds Lectern for Windows, makes its installer and tests both on GitHub's Windows machines (free for a public
+# repository). Every push that touches Windows or the engine starts it; a newer push to the same branch replaces it.
+#   gh run watch                         follow the run
+#   gh run download <run-id>             the installer, the logs and the window pictures
+# Four machines work side by side: the app, its sound, the engine, and the installer from start to uninstall.
+# Parts of Lectern for Windows that are not on a branch yet are skipped there, with a notice on the run's page.
 name: Windows tests
 
 on:
   push:
     branches: ["**"]
-    paths: ["windows/**", "*.py", "models.json", ".github/workflows/windows-tests.yml"]
+    paths: ["windows/**", "!windows/README.md", "*.py", "models.json", ".github/workflows/windows-tests.yml"]
   workflow_dispatch:
 
 permissions:
@@ -15,42 +20,54 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  PYTHONUTF8: "1"
 
 jobs:
-  logic:
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: dotnet test windows/app/Lectern.Tests -c Release
-
-  # Recording from a file, a killed process, sleep, one Lectern at a time, and --quit, with the real Lectern.exe.
   app:
+    name: App
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: dotnet build windows/app/Lectern.slnx -c Release
-      - name: Self-test
-        shell: pwsh
+      - name: What is on this branch
+        id: has
+        shell: bash
+        run: windows/setup/parts.sh >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: dotnet build windows/app/Lectern.slnx -c Release
+      - name: Tests of the core
+        run: dotnet test windows/app/Lectern.Tests -c Release --no-build
+      # Lectern.exe is a window program: PowerShell waits for it only when its output is read.
+      - name: The app tests itself
+        if: ${{ !cancelled() && steps.has.outputs.selftest == 'yes' }}
+        timeout-minutes: 5
+        run: |
+          $exe = (Get-ChildItem windows/app/Lectern.App/bin/Release -Recurse -Filter Lectern.exe)[0].FullName
+          & $exe --selftest | Out-Host
+          if ($LASTEXITCODE) { throw "--selftest ended with $LASTEXITCODE" }
+      # Recording from a file, a killed process, sleep, one Lectern at a time, and --quit.
+      - name: The app as a program
+        if: ${{ !cancelled() && steps.has.outputs.exe_tests == 'yes' }}
+        timeout-minutes: 10
         run: ./windows/app/tests-of-the-exe.ps1
 
   # Every page with sample data, drawn far off the screen. The pictures are in the run's artifacts.
   window:
+    name: Window
     runs-on: windows-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         look: [light, dark, contrast]
+        part: [1, 2]
     env:
       UITEST_LOOK: ${{ matrix.look }}
+      UITEST_PART: ${{ matrix.part }}/2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,15 +90,16 @@ jobs:
           if (-not $run.WaitForExit(600000)) { $run.Kill(); throw 'It did not end after ten minutes.' }
           Get-Content "$env:RUNNER_TEMP\said.txt"
           if ($run.ExitCode -ne 0) { throw "exit code $($run.ExitCode)" }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: window-pictures-${{ matrix.look }}
+          name: window-pictures-${{ matrix.look }}-${{ matrix.part }}
           path: ${{ runner.temp }}/window
           retention-days: 5
 
   # GitHub's machines have no sound card. VB-CABLE is one that plays into its own microphone.
   sound:
+    name: Sound
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -90,5 +108,102 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: What is on this branch
+        id: has
+        shell: bash
+        run: windows/setup/parts.sh >> "$GITHUB_OUTPUT"
       - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1
-      - run: dotnet test windows/app/Lectern.Windows.Tests -c Release --logger "console;verbosity=normal"
+        if: steps.has.outputs.windows_tests == 'yes'
+      - name: Tests of what only Windows has
+        if: steps.has.outputs.windows_tests == 'yes'
+        run: dotnet test windows/app/Lectern.Windows.Tests -c Release --logger "console;verbosity=normal"
+      # The reader's own player, with a real file: plays, seeks, changes speed and stops.
+      - name: The player plays
+        if: ${{ !cancelled() && steps.has.outputs.uitest == 'yes' }}
+        env:
+          UITEST_ONLY: parts-player
+          UITEST_LOOK: light
+        run: |
+          dotnet build windows/app/Lectern.App -c Release -v quiet
+          $exe = (Get-ChildItem windows/app/Lectern.App/bin/Release -Recurse -Filter Lectern.exe)[0].FullName
+          & $exe --uitest "$env:RUNNER_TEMP\player" 2>&1 | Out-Host
+          if ($LASTEXITCODE) { Get-Content "$env:RUNNER_TEMP\player\problems*.txt"; throw "--uitest ended with $LASTEXITCODE" }
+
+  engine:
+    name: Engine
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: What is on this branch
+        id: has
+        shell: bash
+        run: windows/setup/parts.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: windows/setup/cache
+          key: setup-${{ hashFiles('windows/setup/build.py') }}
+      - name: The installer's Python and ffmpeg
+        run: python windows/setup/build.py --runtime-only
+      - name: The accurate pass's tools, with small packages
+        run: python windows/setup/test_accurate.py
+      - name: Engine tests
+        if: ${{ !cancelled() && steps.has.outputs.engine == 'yes' }}
+        run: |
+          $env:PATH = "$PWD\windows\setup\out\payload\runtime\bin;$env:PATH"
+          & windows/setup/out/payload/runtime/python/python.exe windows/engine/test.py
+          if ($LASTEXITCODE) { throw "windows/engine/test.py ended with $LASTEXITCODE" }
+
+  setup:
+    name: Installer
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: What is on this branch
+        id: has
+        shell: bash
+        run: windows/setup/parts.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: windows/setup/cache
+          key: setup-${{ hashFiles('windows/setup/build.py') }}
+      - name: Build the installer
+        run: python windows/setup/build.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Lectern-Setup
+          path: windows/setup/out/Lectern-Setup-*.exe
+          compression-level: 0
+          retention-days: 14
+      - name: Install, update and uninstall with a stand-in for the app
+        run: |
+          dotnet publish windows/setup/stub -c Release -o windows/setup/out/stub -v quiet
+          python windows/setup/test_install.py (Get-Item windows/setup/out/Lectern-Setup-*.exe) --stub windows/setup/out/stub --work "$env:RUNNER_TEMP\setup" --yes
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.has.outputs.agent == 'yes'
+        with:
+          path: ~\AppData\Local\Lectern\Models
+          key: windows-models-${{ hashFiles('models.json', 'models.py') }}
+      - name: Install, transcribe a clip and uninstall
+        if: ${{ !cancelled() && steps.has.outputs.agent == 'yes' }}
+        timeout-minutes: 25
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $says = "Good morning. Today we look at the second law of thermodynamics. Heat flows from a warm body to a cold body, and never the other way by itself. Please read chapter seven before the next lecture."
+          Set-Content "$env:RUNNER_TEMP\says.txt" $says -Encoding utf8
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $voice.SetOutputToWaveFile("$env:RUNNER_TEMP\clip.wav"); $voice.Speak($says); $voice.Dispose()
+          python windows/setup/test_install.py (Get-Item windows/setup/out/Lectern-Setup-*.exe) --clip "$env:RUNNER_TEMP\clip.wav" --says "$env:RUNNER_TEMP\says.txt" --work "$env:RUNNER_TEMP\app" --yes
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: setup-logs
+          path: |
+            ${{ runner.temp }}\setup\*.log
+            ${{ runner.temp }}\app\*.log
+          if-no-files-found: ignore

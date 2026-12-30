@@ -89,7 +89,7 @@ public static partial class UiTest
             app.Shutdown();
         };
         app.Run();
-        File.WriteAllLines(Path.Combine(folder, $"problems{Environment.GetEnvironmentVariable("UITEST_LOOK")}.txt"), problems);
+        File.WriteAllLines(Path.Combine(folder, $"problems{Environment.GetEnvironmentVariable("UITEST_LOOK")}{Environment.GetEnvironmentVariable("UITEST_PART")?[..1]}.txt"), problems);
         Console.Error.WriteLine(problems.Count == 0 ? "Every page is fine." : string.Join("\n", problems));
         return problems.Count == 0 ? 0 : 1;
     }
@@ -97,13 +97,16 @@ public static partial class UiTest
     private static async Task All(App app, string folder)
     {
         var only = Environment.GetEnvironmentVariable("UITEST_ONLY");
+        // "1/2": every second case, so that two machines share them.
+        var part = (Environment.GetEnvironmentVariable("UITEST_PART") ?? "1/1").Split('/').Select(int.Parse).ToArray();
+        var cases = Cases().Where(c => only is null or "" || c.Name.StartsWith(only)).Where((_, i) => i % part[1] == part[0] - 1).ToList();
         // GitHub draws the light, the dark and the high contrast pictures at the same time, on machines of their own.
         var look = Environment.GetEnvironmentVariable("UITEST_LOOK");
         foreach (var dark in new[] { false, true }.Where(d => look is null or "" || (look == "dark") == d))
         {
             Theme.Set(app, dark);
             foreach (var (width, height, small) in new[] { (1180.0, 760.0, false), (640.0, 520.0, true) })
-                foreach (var one in Cases().Where(c => only is null || c.Name.StartsWith(only)))
+                foreach (var one in cases)
                 {
                     at = $"{one.Name}-{(small ? "small" : "large")}-{(Theme.HighContrast ? "contrast" : dark ? "dark" : "light")}";
                     var fakes = new FakeServices(one.Empty);

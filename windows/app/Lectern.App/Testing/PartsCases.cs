@@ -327,6 +327,7 @@ public static partial class UiTest
             await Until(() => player.Duration > 0 || failed is not null);
             if (player.Duration <= 0)
             {
+                s.Check(Environment.GetEnvironmentVariable("LECTERN_TEST_SOUND") != "1", $"this PC has sound, but the file does not play: {failed}");
                 var foundation = File.Exists(Path.Combine(Environment.SystemDirectory, "mfplat.dll"));
                 var outputs = Player.Outputs;
                 var why = $"Media Foundation {(foundation ? "is there" : "is missing")}, {outputs} sound outputs, {failed ?? "no answer in 10 s"}";

@@ -242,7 +242,7 @@ public sealed class Reader : Grid, IReaderState
         length.Text = Format.Time(seconds);
         timeline.Set(seconds, [.. t.Chapters.Select(c => c.Time)], [.. t.Chapters.Select(c => c.Label)], [.. text.Questions.Select(q => (q.Start, q.End))],
             [.. t.Marks.Select(m => (m.Time, Marks.Of(m.Label).Title, Marks.Of(m.Label).Brush))]);
-        if (!again || player is null) Sound(lecture.AudioPath);
+        if (!again || player is null || audio != lecture.AudioPath) Sound(lecture.AudioPath);
         if (find is not null)
         {
             if (at is { } found) GoTo(found, play: false, scroll: false);
