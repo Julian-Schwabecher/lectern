@@ -1,0 +1,124 @@
+# The engine on Windows
+
+The same Python as on the Mac. What Windows does differently is in `osdep.py`; its speech engine is sherpa-onnx.
+This page is the contract between the app (`Lectern.Core`) and the engine: which commands there are, what they print, and
+which files they leave.
+
+`PY` is `%LOCALAPPDATA%\Lectern\runtime\python\python.exe`, `ENGINE` the folder with these Python files.
+
+## Starting it
+
+Always start `PY` with `CreateNoWindow`, and with this environment:
+
+| Variable | Value |
+|---|---|
+| `PYTHONUTF8` | `1`. Without it the engine starts itself a second time to get UTF-8, which costs a process. |
+| `LECTERN_SUPPORT` | the support folder, `%LOCALAPPDATA%\Lectern`. Left out: that one. |
+| `MEETINGS_DIR` | the Meetings folder. Left out: what the agents' files say, then `Documents\Lectern`. |
+| `LECTERN_AGENT` | `draft` or `nightly`, only from `Lectern.exe --agent …`. It marks an agent's own run: that needs its yes to Claude on disk. |
+| everything in the agent's `EnvironmentVariables` | as it stands in the file |
+
+The names in the agents' files, all text: `MEETINGS_DIR`, `TRANSCRIBE_WHEN` (`soon`, `plugged`, `overnight`; draft only), `NIGHT_START`,
+`NIGHT_END` (hours; the same hour twice is never), `CLASSIFIER` (`rules` or `haiku`), `NOTES` (`0` or `1`), `ACCURATE_HOST`
+(`me@gpu-box`, or left out), `ACCURATE_REMOTE_DIR`, `DIARIZER` (`pyannote`). Which models run is not in there but in `models.json` in the
+support folder: `{"fast": "<id>", "accurate": "<id>"}`.
+
+Standard output and standard error are the log: append both to `Logs\meeting-transcriber.log`. The commands below that print JSON
+print nothing else on standard output; their log is on standard error.
+
+**Stopping.** `TerminateProcess` on the process is the way to stop any of these commands. Everything it started ends with it (a job
+object), its locks go free, a save it was in the middle of is finished by the next run, and a download goes on where it was. Only the
+live draft is asked first, through its stop file.
+
+**Open files.** Open everything in Meetings and every recording with `FileShare.ReadWrite | FileShare.Delete`, and not for longer than
+needed. Windows does not let the engine rename or replace a file that is open without that. The engine tries for some seconds; then
+the recording waits in the Inbox, or the next run finishes the save. The player is the one that matters: close the file when it stops.
+
+## A pass
+
+| Command | What it does | Exit code |
+|---|---|---|
+| `PY ENGINE\transcribe_meetings.py` | drafts for all of the Inbox. Every 10 minutes, and at once after a recording or import. A second one that finds the first at work ends with 0. | 0; 1 when it can't work at all (the log says why) |
+| `… --nightly` | the accurate pass, inside its hours and on power; with a GPU host or a cloud client at any time | 0, 1 |
+| `… --nightly --force` | the same, now (Run now) | 0, 1 |
+| `… FILE…` | drafts of these files, wherever they are, whatever the hour | 0 |
+| `… --write-index` | `Transcripts\index.json` anew, after a rename, move or deletion | 0 |
+| `… --rename OLD.json NEW` | gives a lecture another title: all its files, its course copy and `renames.json`. NEW is the whole new name without an ending. Prints `{"transcript": "<path of the .json>"}` or `{"error": "…"}` | 0, 1 |
+| `… --retry NAME…` | takes files with these names from `Failed` back to where they were in the Inbox. Prints `{"moved": […], "failed": [{"name", "why"}]}`. Start a draft pass afterwards. | 0, 1 |
+
+A recording that the app itself puts in the Inbox gets an empty `<recording>.<ext>.ready` file beside it (`Physics.m4a` →
+`Physics.m4a.ready`), so it is taken at once. Any other file waits until it has been still for 60 seconds. Write the recording under a name that starts with a
+full stop and rename it when it is whole. The other files beside it (`.marks.json`, `.slot.json`, `.capture.json`, …) are the Mac's.
+
+## What a pass tells
+
+All in `Caches\`, each replaced in one step. Names starting with a full stop are half-written files: leave them.
+
+| File | Contents |
+|---|---|
+| `meeting-transcriber.job` (draft), `meeting-transcriber-nightly.job` (accurate) | the lecture at hand: `{"kind": "draft"\|"accurate", "name", "started": epoch seconds, "stage", "stages": […], "detail"?}`. Stages: `preparing`, `transcribing`, `sorting`, `naming`, `labeling`, `slides`, `rereading`, `checking`, `writing`. `detail` is short text such as `42%`. Not there: nothing is being done. A run that was killed leaves it: it counts only while the pass runs. |
+| `meeting-transcriber.ready` | the last draft or import that finished: `{"kind", "name", "finished", "title", "transcript"}`, or with `"failed": "<why>"` |
+| `meeting-transcriber.status` | text, a line each: `blocked <sentence>` (why nothing can be transcribed), `overnight`, `inbox <arrived> <name>`, `draft <written> <seconds> <path under Transcripts>`, `accurate off` / `accurate waits` / `accurate on <client>` |
+| `meeting-transcriber-failed.json` | `{"<name in Failed>": {"reason", "folder"?}}` |
+| `notices\*.json` | what the Mac shows as a notification: `{"title", "body", "at": epoch seconds}`. Show it and delete the file. The engine deletes those older than a day. |
+| `meeting-transcriber.lock`, `meeting-transcriber-nightly.lock` | locked while that pass runs |
+
+Running or not: ask Task Scheduler, or start the pass; a second one ends at once.
+
+## The live draft
+
+    PY ENGINE\transcribe_meetings.py --live <recording> --cache <base>.draft.json --stop-file <base>.stop
+       --publish <Meetings>\live-draft.json --title <title> --started-at 2026-11-04T19:10:00Z [--class <class>]
+
+with the draft agent's environment. `<recording>` is the file the recorder is writing: a WAV (16-bit or 32-bit float PCM, any rate
+and channels). Its header may say 0 or an old length; the engine goes by the size of the file. Flush at least every few seconds.
+
+`live-draft.json` is replaced after each stretch of about 90 seconds: `{"schema": 1, "stage": "live", "source", "title", "started_at", "duration",
+"committed", "complete", "engine", "asr_model", "class", "words": [{"text", "start", "end", "guessed", "confidence"}]}`.
+
+After Stop: create the stop file, put the finished recording in the Inbox with an empty `<name>.draft-pending` beside it, wait for the process
+(3 minutes at most, then terminate it), move the cache to `<name>.draft.json` beside the recording, delete `<name>.draft-pending`, and start a draft pass. If the
+process ended with another code than 0 there is no usable cache: leave it out. The pass then reads the recording itself.
+
+## Models
+
+| Command | What it prints |
+|---|---|
+| `PY ENGINE\models.py choices --json` | what this PC is offered, see below |
+| `PY ENGINE\models.py download --draft --progress` | fetches what a draft needs; `--overnight` only the accurate pass's model; neither: both. Goes on where a stopped one was. |
+| `PY ENGINE\models.py status --json` | `{"fast", "accurate", "fast_ready", "diarizer_ready", "accurate_ready", "missing": ["draft:<id>", "diarizer:pyannote", "accurate:<id>"]}` |
+| `PY ENGINE\models.py inventory --json` | what is on the disk: `{"total_bytes", "unused_bytes", "items": [{"id", "name", "role", "status", "bytes", "can_remove"}]}` |
+| `PY ENGINE\models.py remove <id> --json` | deletes one that is not in use |
+
+`--fast ID` and `--accurate ID` ask or fetch for another choice than the saved one.
+
+    {"gpu": {"name": "NVIDIA GeForce RTX 3060", "memory_gb": 12.0} or null,
+     "fast":     [{"id", "name", "description", "download_bytes", "ready", "fits", "why_not", "selected", "recommended"}],
+     "accurate": [the same; the first is "off"]}
+
+`fits` is false when this PC can't run it, and `why_not` says so in a sentence. On a PC without a suitable NVIDIA GPU everything but `off` is
+like that, unless a GPU host is set.
+
+`download --progress` prints one JSON object per line, at most two a second:
+
+    {"what": "Parakeet v2", "done": 104857600, "total": 482000000}
+    {"finished": true}
+    {"error": "…", "code": 28}
+
+`done` and `total` are bytes over everything this command fetches. The exit code is 0, 28 when the disk is full, 75 when nothing answers (offline), 1 for anything
+else. Checking a file that has arrived takes some seconds in which `done` stands still.
+
+## Importing
+
+    PY ENGINE\transcribe_meetings.py --preview-import [--from SOURCE] PATH…
+    PY ENGINE\transcribe_meetings.py --import-inbox   [--from SOURCE] [--pairings FILE] PATH…
+
+PATH is a file, folder or zip. Both print one JSON object. The preview changes nothing:
+`{"source", "lectures": [{"title", "date", "audio", "transcript", "summary", "extras", "source", "text_only", …}], "unmatched": [{"name", "kind", "why"?}], …}`.
+The import copies into the Inbox and prints `{"landed": […], "skipped": […], "failed": [{"title", "why"}]}`; start a draft pass when something landed.
+Never copy into the Inbox by hand what the preview paired: the pairs would lose each other.
+
+## Installing
+
+The private Python (3.12, x64) gets `requirements.txt` in this folder with `pip install --require-hashes --only-binary :all:`. The accurate pass on this PC is a venv of its own, made only when
+someone chooses it: see "The accurate pass" below.
