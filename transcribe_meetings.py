@@ -4175,6 +4175,33 @@ def load_capture(audio: Path | None) -> dict | None:
     }
 
 
+def origin_sidecar(audio: Path) -> Path:
+    """`lecture.m4a` → `lecture.origin.json`, written by the app beside a recording from your iPhone or iPad."""
+    return beside(audio, ".origin.json")
+
+
+def load_origin(audio: Path | None) -> dict | None:
+    """Which recording of your iPhone or iPad this is, {"id": UUID, "attempt": number}, or None for any other."""
+    if audio is None or not origin_sidecar(audio).is_file():
+        return None
+    try:
+        data = json.loads(origin_sidecar(audio).read_text())
+    except (OSError, ValueError):
+        log(f"could not read which recording from the iPhone or iPad {audio.name} is")
+        return None
+    return origin_of(data)
+
+
+def origin_of(said: object) -> dict | None:
+    """The two fields of an origin, if they are what they have to be."""
+    if not isinstance(said, dict):
+        return None
+    name, attempt = said.get("id"), said.get("attempt")
+    if not isinstance(name, str) or not name.strip() or type(attempt) is not int or attempt < 1:
+        return None
+    return {"id": name, "attempt": attempt}
+
+
 def move_slides(src: Path, dest: Path) -> None:
     """Keep an attached slide deck with the audio when the recording is moved."""
     try:
@@ -4198,7 +4225,7 @@ def recording_moves(src: Path, dest: Path) -> list[tuple]:
     live = [(f(dest), f(src)) for f in (ready_sidecar, draft_sidecar, draft_pending_sidecar)]
     unlock(src, *(old for _, old in live))
     moves = [(marks_sidecar(dest), marks_sidecar(src)), (slot_sidecar(dest), slot_sidecar(src)),
-             (capture_sidecar(dest), capture_sidecar(src))]
+             (capture_sidecar(dest), capture_sidecar(src)), (origin_sidecar(dest), origin_sidecar(src))]
     done = PROCESSED in dest.parents   # then the live draft is in the transcript
     moves += [] if done else live
     import slides
@@ -4313,6 +4340,8 @@ def take_back(src: Path) -> None:
     another app's transcript and so on, which are still there."""
     if INBOX not in src.parents:
         return
+    if origin_sidecar(src).exists():   # it came with all it has: what lies under its name elsewhere is another recording's
+        return
     known = [PROCESSED, *PROCESSED.glob("*/")] if PROCESSED.is_dir() and stem_start(src.stem) else []  # a name without a date can come again
     for folder in (FAILED, *known):
         with contextlib.suppress(OSError):
@@ -4321,7 +4350,9 @@ def take_back(src: Path) -> None:
                 continue
             texts = [(src.with_name(f.name), f) for f in import_transfer.find_companions(was) if not of_failed_import(f, was)]
             unlock(*(f for _, f in texts))
-            for new, old in [*recording_moves(was, src)[:-1], *texts]:
+            moves = [*recording_moves(was, src)[:-1], *texts]
+            moves.sort(key=lambda m: m[1] == origin_sidecar(was))   # last: with it, a run that was stopped here has moved all the others
+            for new, old in moves:
                 if not new.exists():
                     move(old, new)
 
@@ -4399,7 +4430,8 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
                   model: str | None = None, marks: list[dict] | None = None,
                   chapters: dict[int, str] | None = None, status: str = "draft",
                   acoustics: dict | None = None, slot: dict | None = None,
-                  capture: dict | None = None, all_turns: list[Turn] | None = None) -> tuple[str, str, dict]:
+                  capture: dict | None = None, all_turns: list[Turn] | None = None,
+                  origin: dict | None = None) -> tuple[str, str, dict]:
     """The Markdown, the subtitles and the JSON of a lecture that is going to be saved in out_dir.
 
     kept: for the accurate pass, how many turns kept the draft's text; quality: its rating;
@@ -4408,6 +4440,7 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
     chapters: turn index -> heading time, written as ## in the .md and as JSON entries;
     status: `draft` for the fast pass, `accurate` after the accurate pass;
     acoustics: peak, loudness, clipping, and rumble of the 16 kHz WAV;
+    origin: for a draft, which recording of your iPhone or iPad this is. The one in the JSON this replaces is kept;
     all_turns: every turn, when `turns` leaves out other speakers' side comments."""
     speakers = sorted({t.speaker for t in turns}, key=speaker_order)
     talk = {s: sum(t.end - t.start for t in turns if t.speaker == s) for s in speakers}
@@ -4471,6 +4504,9 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
     data = {"source": src.name, "duration": duration, "engine": engine, "asr_model": asr_model,
             "class": cls, "audio": stored_audio_path(audio), "speakers": speakers}
     data.update(identity_fields(stem, cls, previous))
+    origin = origin_of(previous.get("origin")) or origin
+    if origin:
+        data["origin"] = origin
     # Keep a slot field the previous JSON already has, and fill any that are missing.
     # Transcript `kind` stays class, one-off, or unsorted. Lecture vs tutorial is `meeting`.
     kept_slot = slot_fields(previous, slot)
@@ -5100,7 +5136,7 @@ def _process_file(src: Path) -> Path:
             md = write_outputs(stem, src, shown, duration, out_dir, also, engine=draft_engine(),
                                audio=audio_home, cls=cls, marks=marks, acoustics=acoustics,
                                slot=slot, capture=load_capture(src), markers=markers,
-                               all_turns=full)
+                               all_turns=full, origin=load_origin(src))
     if INBOX in src.parents:
         move_slides(src, audio_home)
     share(md.with_suffix(".json"), cls)
@@ -6558,6 +6594,8 @@ def back_to_draft(fast: dict, acc: dict, fj: Path, audio: Path | None, dest: Pat
     draft = dict(fast)
     if acc.get("id"):  # the draft of an old lecture has none
         draft.setdefault("id", acc["id"])
+    if acc.get("origin"):
+        draft.setdefault("origin", acc["origin"])
     if audio:  # for the nightly run
         draft["audio"] = stored_audio_path(audio)
     cls = None if acc.get("alternate_of") else cls  # a second recording of a lecture has no copy there
@@ -7604,9 +7642,18 @@ def capture_selftest() -> int:
             problems.append(f"input: {got['input']}")
         elif got["silent_spans"] != [{"start": 1.0, "end": 3.5}]:
             problems.append(f"silent spans: {got['silent_spans']}")
+        for said, want in (({"id": "6F96", "attempt": 2, "more": 1}, {"id": "6F96", "attempt": 2}), ({"id": "6F96", "attempt": True}, None),
+                           ({"id": "", "attempt": 1}, None), ({"id": "6F96", "attempt": 0}, None), (["6F96"], None)):
+            origin_sidecar(audio).write_text(json.dumps(said))
+            if load_origin(audio) != want:
+                problems.append(f"origin {said}: {load_origin(audio)}")
         dest = Path(tmp) / "Processed" / "lecture.m4a"
         dest.parent.mkdir()
         save(*recording_moves(audio, dest))
+        if not origin_sidecar(dest).is_file() or origin_sidecar(audio).exists():
+            problems.append("which recording of the iPhone or iPad it is did not move with the audio")
+        if import_transfer.is_companion(origin_sidecar(dest)):
+            problems.append("which recording of the iPhone or iPad it is passes for another app's transcript")
         if not capture_sidecar(dest).is_file() or capture_sidecar(audio).exists():
             problems.append("sidecar did not move with the audio")
         capture_sidecar(dest).write_text(json.dumps({

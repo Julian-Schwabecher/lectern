@@ -260,6 +260,8 @@ def run_checks(t, root: Path, choice: Path) -> list[str]:
         "input": {"name": "MacBook Pro Microphone", "uid": "BuiltInMicrophoneDevice", "automatic": True},
         "bitrate": 96000, "volume": 0.58, "silent_spans": [{"start": 1.0, "end": 3.5}],
     }))
+    # And what the app leaves beside a recording from the iPhone or iPad.
+    t.origin_sidecar(audio).write_text(json.dumps({"id": "6F9619FF-8B86-D011-B42D-00C04FC964FF", "attempt": 1}))
     wav = root / "tone.wav"
     with wave.open(str(wav), "wb") as w:
         w.setnchannels(1)
@@ -275,7 +277,7 @@ def run_checks(t, root: Path, choice: Path) -> list[str]:
         check(f"{engine} draft engine", take(f"{engine} draft", out / f"{name}.json")["engine"], engine)
     quiet(t.write_outputs, stem, audio, spoken, 16.0, out, engine="cohere", audio=audio,
           cls="Calc", marks=marks, acoustics=t.measure_acoustics(wav), slot=t.load_slot(audio),
-          capture=t.load_capture(audio))
+          capture=t.load_capture(audio), origin=t.load_origin(audio))
     draft = take("draft", out / f"{stem}.json")
     check("draft status", (draft["status"], draft["ready"]), ("draft", False))
 
@@ -289,8 +291,8 @@ def run_checks(t, root: Path, choice: Path) -> list[str]:
     check("accurate engine", accurate["engine"], "cohere-asr")
     check("accurate status", (accurate["status"], accurate["ready"]), ("accurate", True))
     check("the accurate file keeps the draft's id", accurate["id"], draft["id"])
-    carried = ("course", "meeting", "room", "scheduled_start", "acoustics", "capture")
-    check("the accurate file keeps the timetable slot and the acoustics",
+    carried = ("course", "meeting", "room", "scheduled_start", "acoustics", "capture", "origin")
+    check("the accurate file keeps the timetable slot, the acoustics, and which recording it is",
           [accurate.get(k) for k in carried], [draft[k] for k in carried])
     check(".fast.json is the draft, unchanged", kept, draft)
     check("the course folder's copy is the accurate file",

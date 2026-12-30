@@ -12,7 +12,8 @@ Each lecture has `<name>.json` beside `<name>.md` and `<name>.srt`, in `Meetings
 
 - Read `<name>.json`. It is always the newest version of the lecture.
 - Skip `<name>.fast.json`. After the accurate pass, the draft is kept as `<name>.fast.json` and `<name>.json` is rewritten with the accurate text.
-- Other `.json` files are not transcripts. `<name>.marks.json`, `<name>.slot.json`, `<name>.capture.json`, and `<name>.slides.json` sit beside the recording, and `notices.json` and `renames.json` are in `Meetings/`. A transcript is a file that has `schema_version` (or, before version 1, `turns`).
+- Other `.json` files are not transcripts. `<name>.marks.json`, `<name>.slot.json`, `<name>.capture.json`, `<name>.slides.json`, and `<name>.origin.json` sit beside the recording, and `notices.json` and `renames.json` are in `Meetings/`. A transcript is a file that has `schema_version` (or, before version 1, `turns`).
+- Beside a recording from your iPhone or iPad, `<name>.origin.json` says which one it is. It moves with the recording, and the transcript has the same as `origin`.
 - `Transcripts/index.json` is the [catalog](#the-catalog) of the current lectures. Other tools can read this file instead of walking folders.
 - While a lecture is still recording, `Meetings/live-draft.json` is the live handoff.
 
@@ -78,7 +79,7 @@ Until the accurate pass finishes, `<name>.json` is the fast draft. After that pa
 
 The accurate JSON keeps the draft fields and adds the rest. `status` becomes `accurate` and `ready` becomes `true`. `engine` becomes `cohere-asr`, `qwen3-asr` when Qwen3-ASR ran, or `cloud-asr` when a cloud client ran. `asr_model` stays the draft model id. When the class has an `@folder` and one voice has at least 60% of the talking time, `speakers` and each turn's `speaker` become `Instructor` and `Student 1`, `Student 2`, … in the order they first speak. Other recordings keep `Speaker N`. On a lecture, `turns` keeps only the questions students ask, on the draft as well. A co-lecturer or guest who speaks at length is kept in full.
 
-A finished lecture always has `draft_turns_kept`, `pipeline`, and `quality` after the accurate pass. `acoustics` is kept from the draft, or measured then if the draft had none. `slides` appears only when markers were found. `deck` appears when a PDF or PowerPoint deck was attached to the recording. `chapters` appears when the accurate pass cut a break. `marks` appears when a mark was made while recording. `capture` appears when the recorder wrote how the file was made. `alternate_of` appears only on the second recording of a lecture.
+A finished lecture always has `draft_turns_kept`, `pipeline`, and `quality` after the accurate pass. `acoustics` is kept from the draft, or measured then if the draft had none. `slides` appears only when markers were found. `deck` appears when a PDF or PowerPoint deck was attached to the recording. `chapters` appears when the accurate pass cut a break. `marks` appears when a mark was made while recording. `capture` appears when the recorder wrote how the file was made. `origin` appears on a recording from your iPhone or iPad. `alternate_of` appears only on the second recording of a lecture.
 
 Other tools should read `status` and `ready` rather than infer them from `engine` or from a `.fast.json` beside the file. `asr_model` is the draft model. After the accurate pass, `accurate_model` and `model` name the model that wrote the current text.
 
@@ -126,6 +127,7 @@ The draft JSON, and the `.fast.json` kept after the accurate pass, have these fi
 | `acoustics` | Peak, loudness, clipping, and rumble of the recording, as a 16 kHz WAV. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
+| `origin` | Which recording from your iPhone or iPad this is. It stays through the accurate pass, renames and redos. Omitted for any other recording |
 | `deck` | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
 | `slides` | Slide markers, when an attached deck matched. Course PDFs are matched only on the accurate pass. Omitted when there are none |
 
@@ -155,6 +157,13 @@ Each mark:
 | `bitrate` | AAC bitrate of the Inbox file, in bits per second |
 | `volume` | Input volume from 0 to 1 when the microphone has a volume control. `null` otherwise |
 | `silent_spans` | Stretches quieter than the silence threshold, each with `start` and `end` in seconds |
+
+`origin`:
+
+| Field | Meaning |
+|---|---|
+| `id` | The recording's UUID on the iPhone or iPad. Not the `id` of the transcript |
+| `attempt` | `1`, and one more each time the recording was sent again |
 
 Each turn:
 
