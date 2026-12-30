@@ -127,7 +127,9 @@ namespace Lectern.App.Parts
         {
             var box = new CheckBox { IsChecked = on };
             box.SetResourceReference(FrameworkElement.StyleProperty, "Switch");
-            box.Click += (_, _) => flip(box.IsChecked == true);
+            // Not Click: a screen reader toggles without one.
+            box.Checked += (_, _) => flip(true);
+            box.Unchecked += (_, _) => flip(false);
             return box;
         }
 

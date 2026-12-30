@@ -3,10 +3,10 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Lectern.App.Pages;
-using Lectern.App.Shell;
+using Lectern.App.Main;
 using Lectern.Core;
 
-namespace Lectern.App.Testing;
+namespace Lectern.App;
 
 public static partial class UiTest
 {
@@ -96,8 +96,8 @@ public static partial class UiTest
             var count = s.Fakes.Schedule.Times.Count;
             await s.Press("Edit times…");
             await s.Press("Change Calculus, Monday 14:10");
-            Box(s, "Starts").Text = "2 pm";
-            Box(s, "Ends").Text = "1530";
+            Field(s, "Starts").Text = "2 pm";
+            Field(s, "Ends").Text = "1530";
             await s.Press("Change");
             await s.Press("Save");
             var times = s.Fakes.Schedule.Times;
@@ -114,10 +114,10 @@ public static partial class UiTest
             await Week(s);
             await s.Press("Edit times…");
             await s.Press("Change Calculus, Monday 14:10");
-            Box(s, "Ends").Text = "13:00";
+            Field(s, "Ends").Text = "13:00";
             await s.Press("Change");
             s.Check(s.Says("The class has to end after it starts."), "an end before the start keeps the form");
-            Box(s, "Starts").Text = "after lunch";
+            Field(s, "Starts").Text = "after lunch";
             await s.Press("Change");
             s.Check(s.Says("can't read the start time “after lunch”"), "an unreadable time keeps the form");
         }),
@@ -146,5 +146,5 @@ public static partial class UiTest
     }
 
     private static Button Block(Stage s, string name) => s.All<Button>().First(b => AutomationProperties.GetName(b) == name);
-    private static TextBox Box(Stage s, string name) => s.All<TextBox>().First(b => b.IsVisible && AutomationProperties.GetName(b) == name);
+    private static TextBox Field(Stage s, string name) => s.All<TextBox>().First(b => b.IsVisible && AutomationProperties.GetName(b) == name);
 }

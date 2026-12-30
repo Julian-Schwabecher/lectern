@@ -1,4 +1,4 @@
-// What the window needs beyond Contracts.cs. Core implements IWindowExtras; the rest here is the window's own.
+// What the window needs beyond Contracts.cs, all of it its own: formulas, the microphone's switch in Windows, looks, word lists.
 using System.IO;
 using System.Text.Json;
 using Lectern.Core;
@@ -6,16 +6,43 @@ using Microsoft.Win32;
 
 namespace Lectern.App;
 
-/// <summary>The words From..To of a turn, both included, are this formula: `math_spans` in the transcript's JSON.</summary>
+/// <summary>The words From up to, not including, To of a turn's text are this formula: `math_spans` in the transcript's JSON.</summary>
 public sealed record MathSpan(int From, int To, string Latex);
 
-/// <summary>Asks of the window that Contracts.cs has no member for yet.</summary>
-public interface IWindowExtras
+/// <summary>The formulas of a transcript, by turn. Contracts.cs has no place for them, so they are read from the same file.</summary>
+public static class Notation
 {
-    /// <summary>The formulas of one turn, from `math_spans`. Empty when there are none.</summary>
-    IReadOnlyList<MathSpan> Notation(Transcript transcript, int turn);
-    /// <summary>The marks of the recording that is running, also those made with a shortcut.</summary>
-    IReadOnlyList<TimedNote> RunningMarks { get; }
+    /// <summary>For sample lectures, which have no file.</summary>
+    public static Func<Transcript, int, IReadOnlyList<MathSpan>>? Pretend { get; set; }
+
+    public static IReadOnlyDictionary<int, IReadOnlyList<MathSpan>> Of(Transcript transcript)
+    {
+        Dictionary<int, IReadOnlyList<MathSpan>> all = [];
+        if (Pretend is { } pretend)
+        {
+            for (var i = 0; i < transcript.Turns.Count; i++) if (pretend(transcript, i) is { Count: > 0 } spans) all[i] = spans;
+            return all;
+        }
+        try
+        {
+            using var file = new FileStream(transcript.Lecture.JsonPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var json = JsonDocument.Parse(file);
+            if (!json.RootElement.TryGetProperty("turns", out var turns)) return all;
+            var turn = 0;
+            foreach (var raw in turns.EnumerateArray())
+            {
+                // The transcript leaves out turns without text.
+                if (!raw.TryGetProperty("text", out var text) || string.IsNullOrWhiteSpace(text.GetString())) continue;
+                if (turn >= transcript.Turns.Count) break;
+                if (raw.TryGetProperty("math_spans", out var spans) && spans.ValueKind == JsonValueKind.Array)
+                    all[turn] = [.. spans.EnumerateArray().Select(s => new MathSpan(s.GetProperty("from").GetInt32(), s.GetProperty("to").GetInt32(), s.GetProperty("latex").GetString() ?? "")).Where(s => s.To > s.From && s.Latex != "")];
+                turn++;
+            }
+        }
+        // Then the words stay as they were said.
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException or FormatException) { all.Clear(); }
+        return all;
+    }
 }
 
 public enum Microphone { Unknown, Allowed, Denied }
@@ -89,7 +116,7 @@ public sealed class WindowState
 }
 
 /// <summary>A class's word list, `Vocab\Class.txt`: a class is there when its list is.</summary>
-public sealed class WordLists(LecternPaths paths)
+public sealed class ClassLists(LecternPaths paths)
 {
     private static readonly char[] never = [.. Path.GetInvalidFileNameChars()];
 

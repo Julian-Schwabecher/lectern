@@ -8,7 +8,7 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Lectern.App.Parts;
-using Lectern.App.Shell;
+using Lectern.App.Main;
 using Lectern.Core;
 
 namespace Lectern.App.Pages;
@@ -487,7 +487,7 @@ internal sealed class ScheduleWeek : Grid
             },
         });
         card.Margin = new(0, 8, 0, 0);
-        return new StackPanel { Children = { card, Ui.Text("Or drop a photo, PDF, or calendar file on this window.", "Quiet").With(new(4, 8, 0, 0)) } };
+        return new StackPanel { Children = { card, Ui.Text("Or drop your school's .ics file on this window. A picture or a PDF can't be read yet.", "Quiet").With(new(4, 8, 0, 0)) } };
     }
 }
 

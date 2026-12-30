@@ -8,7 +8,7 @@ using System.Windows.Threading;
 using Lectern.App.Parts;
 using Lectern.Core;
 
-namespace Lectern.App.Shell;
+namespace Lectern.App.Main;
 
 /// <summary>Today, Schedule, Activity; the lectures by class; Classes and Settings at the bottom.</summary>
 public sealed class NavigationPane : ContentControl
@@ -142,7 +142,7 @@ public sealed class NavigationPane : ContentControl
         }
         menu.Items.Add(new Separator());
         var words = new MenuItem { Header = "Word list…" };
-        words.Click += (_, _) => { shell.Go(PageKey.Classes); };
+        words.Click += (_, _) => { shell.ShowClass(cls); };
         menu.Items.Add(words);
         return menu;
     }
@@ -272,6 +272,7 @@ public sealed class RecordControl : ContentControl
             }
             yield return classes;
         }
+        yield return Item("One-off recording", null, () => _ = shell.Record("One-off"));
         var apps = shell.S.Recorder.Apps();
         var sound = new MenuItem { Header = "Record sound from an app", Icon = Ui.Icon(Icons.Sound), IsEnabled = apps.Count > 0 };
         foreach (var app in apps) sound.Items.Add(Item(app.Name, null, () => _ = shell.Record(null, app)));

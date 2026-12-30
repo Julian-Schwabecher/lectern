@@ -4,10 +4,10 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Lectern.App.Fakes;
 using Lectern.App.Pages;
-using Lectern.App.Shell;
+using Lectern.App.Main;
 using Lectern.Core;
 
-namespace Lectern.App.Testing;
+namespace Lectern.App;
 
 public static partial class UiTest
 {
@@ -27,7 +27,7 @@ public static partial class UiTest
         {
             await FirstRun(s, folder: @"Q:\Lectern");
             await s.Press("Continue");
-            await Until(s, () => s.Says("can't find the disk"), "a disk that is not there is named");
+            await Wait(s, () => s.Says("can't find the disk"), "a disk that is not there is named");
             s.Check(!s.All<Button>().Single(b => Stage.NameOf(b) == "Continue").IsEnabled, "no way on with this folder");
         }),
         new("setup-models", async s =>
@@ -237,7 +237,7 @@ public static partial class UiTest
         s.Check(s.All<SetupPage>().Any(), "the setup opens");
     }
 
-    private static async Task Until(Stage s, Func<bool> good, string what)
+    private static async Task Wait(Stage s, Func<bool> good, string what)
     {
         for (var i = 0; i < 200 && !good(); i++) await Task.Delay(25);
         await Stage.Settle();
@@ -250,7 +250,7 @@ public static partial class UiTest
         {
             await s.Press("Continue");
             // The folder is looked at in the background.
-            if (at == 1) await Until(s, () => s.Says("Lectern can write here") || s.Says("Not much room"), "the folder is fine");
+            if (at == 1) await Wait(s, () => s.Says("Lectern can write here") || s.Says("Not much room"), "the folder is fine");
         }
         s.Check(s.Says($"Step {step} of 4"), $"step {step}");
     }

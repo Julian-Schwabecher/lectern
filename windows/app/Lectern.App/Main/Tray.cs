@@ -13,7 +13,7 @@ using System.Windows.Threading;
 using Lectern.App.Parts;
 using Lectern.Core;
 
-namespace Lectern.App.Shell;
+namespace Lectern.App.Main;
 
 public sealed class Tray : IDisposable
 {
@@ -151,6 +151,7 @@ public sealed class Tray : IDisposable
             await window.Stop();
             if (window.S.Recorder.Status.State is not (RecorderState.Idle or RecorderState.Failed)) return;
         }
+        if (!await window.MayQuit()) return;
         window.Ending = true;
         window.Close();
         Application.Current.Shutdown();

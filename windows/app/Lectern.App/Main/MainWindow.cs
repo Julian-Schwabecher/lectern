@@ -14,14 +14,13 @@ using Lectern.App.Parts;
 using Lectern.Core;
 using Microsoft.Win32;
 
-namespace Lectern.App.Shell;
+namespace Lectern.App.Main;
 
 public sealed class MainWindow : Window, IShell
 {
     public Services S { get; }
-    public IWindowExtras Extras { get; }
-    public App.WindowState State { get; }
-    public WordLists Words { get; }
+    public Lectern.App.WindowState State { get; }
+    public ClassLists Words { get; }
 
     private readonly Grid root = new(), body = new();
     private readonly NavigationPane navigation;
@@ -30,6 +29,7 @@ public sealed class MainWindow : Window, IShell
     private readonly SearchBox search = new();
     private readonly RecordControl record;
     private readonly StackPanel messages = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(16), MaxWidth = 640 };
+    private readonly Notice folder = new() { Visibility = Visibility.Collapsed, Margin = new(24, 0, 24, 12) };
     private readonly DialogHost dialogs = new();
     private readonly Border drop;
     private readonly DispatcherTimer tick = new() { Interval = TimeSpan.FromSeconds(20) };
@@ -39,10 +39,10 @@ public sealed class MainWindow : Window, IShell
     /// <summary>The app ends: closing the window no longer means hiding it.</summary>
     public bool Ending { get; set; }
 
-    public MainWindow(Services services, IWindowExtras extras, App.WindowState? state = null)
+    public MainWindow(Services services, Lectern.App.WindowState? state = null)
     {
-        (S, Extras) = (services, extras);
-        State = state ?? App.WindowState.Load(services.Paths.Support);
+        S = services;
+        State = state ?? Lectern.App.WindowState.Load(services.Paths.Support);
         ClassColours.State = State;
         foreach (var cls in S.Library.Classes) ClassColours.Index(cls);   // in list order, whatever page opens first
         Words = new(services.Paths);
@@ -68,9 +68,11 @@ public sealed class MainWindow : Window, IShell
         header.Children.Add(search.At(1));
         header.Children.Add(record.With(new(12, 0, 0, 0)).At(2));
         body.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        body.RowDefinitions.Add(new() { Height = GridLength.Auto });
         body.RowDefinitions.Add(new());
         body.Children.Add(header);
-        body.Children.Add(host.At(0, 1));
+        body.Children.Add(folder.At(0, 1));
+        body.Children.Add(host.At(0, 2));
         var pane = new Border { Child = body, CornerRadius = new(8, 0, 0, 0), BorderThickness = new(1, 1, 0, 0) };
         pane.SetResourceReference(Border.BackgroundProperty, "PaneBrush");
         pane.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
@@ -90,13 +92,13 @@ public sealed class MainWindow : Window, IShell
         Content = root;
 
         AllowDrop = true;
-        DragOver += (_, e) => { var files = Files(e); e.Effects = files.Count > 0 ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; drop.Visibility = files.Count > 0 && !dialogs.IsOpen ? Visibility.Visible : Visibility.Collapsed; };
+        DragOver += (_, e) => { var files = Dropped(e); e.Effects = files.Count > 0 ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; drop.Visibility = files.Count > 0 && !dialogs.IsOpen ? Visibility.Visible : Visibility.Collapsed; };
         DragLeave += (_, _) => drop.Visibility = Visibility.Collapsed;
         Drop += (_, e) =>
         {
             drop.Visibility = Visibility.Collapsed;
             // The program the files come from waits until this returns.
-            if (Files(e) is { Count: > 0 } files && !dialogs.IsOpen) Dispatcher.BeginInvoke(() => _ = Import(files));
+            if (Dropped(e) is { Count: > 0 } files && !dialogs.IsOpen) Dispatcher.BeginInvoke(() => _ = Import(files));
         };
         search.Typed += Search;
         SizeChanged += (_, _) => Fit();
@@ -109,7 +111,26 @@ public sealed class MainWindow : Window, IShell
         tick.Tick += (_, _) => { if (IsVisible && Current is PageKey.Today or PageKey.Schedule) (host.Content as ITicks)?.Tick(); };
         tick.Start();
         Go(PageKey.Today);
+        FolderBar();
         if (!S.Settings.Current.SetUp) ShowSetup();
+    }
+
+    /// <summary>The library and the schedule read the folder Lectern started with. Another one from Settings or setup needs
+    /// a restart, and that waits for a recording.</summary>
+    private void FolderBar()
+    {
+        var chosen = PathsOf.Resolve(S.Settings.Current.MeetingsFolder).Meetings;
+        var other = S.Settings.Current.MeetingsFolder != "" && !string.Equals(Path.TrimEndingDirectorySeparator(chosen), Path.TrimEndingDirectorySeparator(S.Paths.Meetings), StringComparison.OrdinalIgnoreCase);
+        if (!other) { folder.Visibility = Visibility.Collapsed; return; }
+        var free = S.Recorder.Status.State is RecorderState.Idle or RecorderState.Failed && !S.Recorder.Unsaved.Any(u => u.Saving);
+        folder.Title = "Lectern has to restart to use the new folder";
+        folder.Text = "New recordings already go there. Your lectures and timetable are read from it after a restart." + (free ? "" : " That can wait until the recording is saved.");
+        folder.Content = free ? Ui.Button("Restart Lectern", () =>
+        {
+            // One can have started since this was drawn, with the shortcut for example.
+            if (S.Recorder.Status.State is RecorderState.Idle or RecorderState.Failed && !S.Recorder.Unsaved.Any(u => u.Saving)) Restart.Now(); else FolderBar();
+        }) : null;
+        folder.Visibility = Visibility.Visible;
     }
 
     // MARK: pages
@@ -185,6 +206,25 @@ public sealed class MainWindow : Window, IShell
         Library.Search(query);
     }
 
+    public void ShowClass(string cls)
+    {
+        Go(PageKey.Classes);
+        ((ClassesPage)pages[PageKey.Classes]).Choose(cls);
+    }
+
+    /// <summary>False: someone wants to go back to what they typed.</summary>
+    public async Task<bool> MayQuit()
+    {
+        foreach (var (key, page) in pages.ToList())
+        {
+            if (page is not IKeepsChanges { Unsaved: true } typed) continue;
+            Bring();
+            Go(key);
+            if (!await typed.MayLeave()) return false;
+        }
+        return true;
+    }
+
     public void ShowSetup()
     {
         if (setup is not null) return;
@@ -195,7 +235,7 @@ public sealed class MainWindow : Window, IShell
     }
 
     private void OnLibrary() => Dispatcher.BeginInvoke(NameLectures);
-    private void OnSettings(Settings now) => Dispatcher.BeginInvoke(() => { if (!now.SetUp && setup is null) ShowSetup(); });
+    private void OnSettings(Settings now) => Dispatcher.BeginInvoke(FolderBar);
 
     /// <summary>Colours changed: what was drawn with the old ones is made again. An open lecture stays open.</summary>
     private void Again()
@@ -248,18 +288,6 @@ public sealed class MainWindow : Window, IShell
     public Task<bool> Show(string title, FrameworkElement form, string yes, Func<string?>? check = null, string no = "Cancel") =>
         dialogs.Show(title, form, yes, check, no);
 
-    /// <summary>Into the log beside the engine's.</summary>
-    public void Log(Exception e)
-    {
-        try
-        {
-            var logs = Path.Combine(S.Paths.Support, "Logs");
-            Directory.CreateDirectory(logs);
-            File.AppendAllText(Path.Combine(logs, "window.log"), $"{DateTime.Now:s} {e}\n");
-        }
-        catch (IOException) { }
-    }
-
     // MARK: recording
 
     private bool starting;
@@ -270,11 +298,11 @@ public sealed class MainWindow : Window, IShell
         try
         {
             source ??= S.Recorder.Microphones().FirstOrDefault(m => m.Id == S.Settings.Current.MicrophoneId);
-            await S.Recorder.StartAsync(new(cls ?? S.Schedule.Now?.Class, source));
+            await S.Recorder.StartAsync(new(cls, source));   // without a class Core takes the one on now
         }
         catch (Exception e)
         {
-            Log(e);
+            Log.Write($"window: {e}");
             if (MicrophoneAccess.State == Microphone.Denied && source is not { IsApp: true })
                 Say("Windows doesn't let Lectern use the microphone.", Tone.Bad, "Open Settings", MicrophoneAccess.OpenSettings);
             else Say($"The recording did not start: {e.Message}", Tone.Bad);
@@ -291,7 +319,7 @@ public sealed class MainWindow : Window, IShell
         }
         catch (Exception e)
         {
-            Log(e);
+            Log.Write($"window: {e}");
             Say($"The recording could not be saved: {e.Message}", Tone.Bad);
         }
     }
@@ -306,21 +334,22 @@ public sealed class MainWindow : Window, IShell
     {
         if (now.State == was) return;
         was = now.State;
+        FolderBar();
         if (now.State == RecorderState.Failed) Say(now.Warning ?? "The recording stopped.", Tone.Bad);
     });
 
     // MARK: files
 
-    private static readonly string[] timetables = [".ics", ".pdf", ".png", ".jpg", ".jpeg", ".heic", ".webp", ".bmp"];
+    private static readonly string[] pictures = [".pdf", ".png", ".jpg", ".jpeg", ".heic", ".webp", ".bmp"];
 
-    private static IReadOnlyList<string> Files(DragEventArgs e) => e.Data.GetData(DataFormats.FileDrop) as string[] ?? [];
+    private static IReadOnlyList<string> Dropped(DragEventArgs e) => e.Data.GetData(DataFormats.FileDrop) as string[] ?? [];
 
     public IReadOnlyList<string> PickFiles(string title, bool timetable, bool several = true)
     {
         var dialog = new OpenFileDialog
         {
             Title = title, Multiselect = several,
-            Filter = timetable ? "Timetables|*.ics;*.pdf;*.png;*.jpg;*.jpeg;*.heic;*.webp;*.bmp|All files|*.*"
+            Filter = timetable ? "Calendar files|*.ics"
                 : "Recordings and exports|*.m4a;*.mp3;*.wav;*.flac;*.ogg;*.opus;*.aac;*.wma;*.caf;*.aiff;*.mp4;*.mov;*.mkv;*.webm;*.srt;*.vtt;*.txt;*.docx;*.json|All files|*.*",
         };
         return dialog.ShowDialog(this) == true ? dialog.FileNames : [];
@@ -335,8 +364,14 @@ public sealed class MainWindow : Window, IShell
 
     public async Task Import(IReadOnlyList<string> files, string? cls = null)
     {
-        var plans = files.Where(f => timetables.Contains(Path.GetExtension(f).ToLowerInvariant())).ToList();
-        var recordings = files.Except(plans).ToList();
+        string Kind(string file) => Path.GetExtension(file).ToLowerInvariant();
+        var plans = files.Where(f => Kind(f) == ".ics").ToList();
+        var recordings = files.Where(f => Kind(f) != ".ics" && !pictures.Contains(Kind(f))).ToList();
+        if (plans.Count + recordings.Count == 0)
+        {
+            Say("Lectern can't read a timetable from a picture or a PDF yet. Use your school's .ics file, or enter the times by hand.", Tone.Warning, "Schedule", () => Go(PageKey.Schedule));
+            return;
+        }
         if (plans.Count > 0)
         {
             Go(PageKey.Schedule);
@@ -365,7 +400,7 @@ public sealed class MainWindow : Window, IShell
         }
         catch (Exception e)
         {
-            Log(e);
+            Log.Write($"window: {e}");
             Say($"Not everything was added: {e.Message}", Tone.Bad);
         }
     }

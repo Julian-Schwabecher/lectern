@@ -4,7 +4,7 @@ using Lectern.Core;
 
 namespace Lectern.App.Fakes;
 
-public sealed class FakeServices : IWindowExtras
+public sealed class FakeServices  
 {
     public Services Services { get; }
     public FakeRecorder Recorder { get; } = new();
@@ -15,19 +15,19 @@ public sealed class FakeServices : IWindowExtras
 
     public FakeServices(bool empty = false)
     {
-        var root = Path.Combine(Path.GetTempPath(), "lectern-sample-" + Environment.ProcessId);
+        // A short path, because Settings shows it.
+        var root = Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "Sample");
+        if (Directory.Exists(root)) Directory.Delete(root, true);
         var paths = new LecternPaths(Path.Combine(root, "Support"), Path.Combine(root, "Lectern"), Path.Combine(root, "engine"));
         Schedule = new(Library);
         Services = new(paths, Recorder, Library, Schedule, Engine, Settings);
-        Settings.Set(s => s with { MeetingsFolder = @"C:\Users\Sam\Documents\Lectern", DraftModel = "cohere-nano", AccurateModel = "cohere2", SetUp = !empty });
+        Settings.Set(s => s with { MeetingsFolder = paths.Meetings, DraftModel = "cohere-nano", AccurateModel = "cohere2", SetUp = !empty });
         if (empty) { Library.Clear(); Schedule.Clear(); return; }
         Directory.CreateDirectory(paths.Vocab);
         foreach (var cls in Library.Classes) File.WriteAllText(Path.Combine(paths.Vocab, cls + ".txt"), Sample.WordList(cls));
         Engine.Jobs = Sample.Jobs;
     }
 
-    public IReadOnlyList<TimedNote> RunningMarks => Recorder.Marks;
-    public IReadOnlyList<MathSpan> Notation(Transcript transcript, int turn) => Sample.Notation(transcript, turn);
 }
 
 public sealed class FakeRecorder : IRecorder
@@ -35,6 +35,10 @@ public sealed class FakeRecorder : IRecorder
     private DateTime began;
     private double before;
     public List<TimedNote> Marks { get; } = [];
+    IReadOnlyList<TimedNote> IRecorder.Marks => Marks;
+    private IReadOnlyList<UnsavedRecording> unsaved = [];
+    public IReadOnlyList<UnsavedRecording> Unsaved { get => unsaved; set { unsaved = value; Changed?.Invoke(Status); } }
+    public Task SaveUnsavedAsync(string id) { Unsaved = [.. unsaved.Where(u => u.Id != id)]; return Task.CompletedTask; }
     public RecordingRequest? Asked { get; private set; }
     public RecorderStatus Status { get; private set; } = new(RecorderState.Idle, null, TimeSpan.Zero, 0, null);
     public event Action<RecorderStatus>? Changed;
@@ -61,7 +65,7 @@ public sealed class FakeRecorder : IRecorder
 
     public void Mark(MarkKind kind)
     {
-        Marks.Add(new(Status.Elapsed.TotalSeconds, App.Marks.All.First(m => m.Kind == kind).Title));
+        Marks.Add(new(Status.Elapsed.TotalSeconds, Lectern.App.Marks.All.First(m => m.Kind == kind).Title));
         Changed?.Invoke(Status);
     }
 

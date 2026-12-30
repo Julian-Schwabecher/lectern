@@ -10,10 +10,10 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Lectern.App.Fakes;
-using Lectern.App.Shell;
+using Lectern.App.Main;
 using Lectern.Core;
 
-namespace Lectern.App.Testing;
+namespace Lectern.App;
 
 /// <summary>One picture: what the window shows. The cases of a page are in the partial class beside it.</summary>
 public sealed record UiCase(string Name, Func<Stage, Task> Do, bool Empty = false);
@@ -73,8 +73,9 @@ public static partial class UiTest
         Clock.Fixed = new(2026, 10, 14, 14, 24, 0);
         MicrophoneAccess.Pretend = Microphone.Allowed;
         Open.Instead = _ => { };
+        Notation.Pretend = Sample.Notation;
         (Theme.NoMica, Theme.PretendMotion) = (true, true);
-        var app = new LecternApp();
+        var app = new App();
         app.InitializeComponent();
         app.DispatcherUnhandledException += (_, e) => { Problem(e.Exception.ToString()); e.Handled = true; };
         TaskScheduler.UnobservedTaskException += (_, e) => Problem(e.Exception.ToString());
@@ -90,7 +91,7 @@ public static partial class UiTest
         return problems.Count == 0 ? 0 : 1;
     }
 
-    private static async Task All(LecternApp app, string folder)
+    private static async Task All(App app, string folder)
     {
         var only = Environment.GetEnvironmentVariable("UITEST_ONLY");
         foreach (var dark in new[] { false, true })
@@ -101,7 +102,7 @@ public static partial class UiTest
                 {
                     at = $"{one.Name}-{(small ? "small" : "large")}-{(dark ? "dark" : "light")}";
                     var fakes = new FakeServices(one.Empty);
-                    var window = new MainWindow(fakes.Services, fakes, new() { Width = width, Height = height, Left = -20_000, Top = -20_000 })
+                    var window = new MainWindow(fakes.Services, new() { Width = width, Height = height, Left = -20_000, Top = -20_000 })
                     {
                         WindowStartupLocation = WindowStartupLocation.Manual, Left = -20_000, Top = -20_000, ShowInTaskbar = false, ShowActivated = false, Width = width, Height = height,
                     };

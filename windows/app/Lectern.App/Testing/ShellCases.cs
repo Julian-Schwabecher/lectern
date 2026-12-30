@@ -1,9 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
-using Lectern.App.Shell;
+using Lectern.App.Main;
 using Lectern.Core;
 
-namespace Lectern.App.Testing;
+namespace Lectern.App;
 
 public static partial class UiTest
 {
@@ -17,6 +17,29 @@ public static partial class UiTest
             await Stage.Settle();
             s.Check(s.Says("42:17"), "the card shows the time");
             s.Check(s.Says("0") && s.Says("This matters"), "the mark is on the card");
+        }),
+        new("today-unsaved", async s =>
+        {
+            s.Fakes.Recorder.Unsaved = [new("a", "Calculus", Clock.Now.AddDays(-1), 2940, false, "The disk was full."), new("b", "", Clock.Now.AddHours(-3), 610, true, null)];
+            await Stage.Settle();
+            s.Check(s.Says("The disk was full."), "it says why");
+            await s.Press("Save Calculus");
+            s.Check(s.Fakes.Recorder.Unsaved.Count == 1, "Save saves it");
+            s.Fakes.Recorder.Unsaved = [new("a", "Calculus", Clock.Now.AddDays(-1), 2940, false, "The disk was full."), .. s.Fakes.Recorder.Unsaved];
+        }),
+        new("restart", async s =>
+        {
+            var asked = false;
+            Restart.Instead = () => asked = true;
+            s.Fakes.Settings.Set(x => x with { MeetingsFolder = @"D:\Lectures" });
+            await Stage.Settle();
+            Recording(s);
+            await Stage.Settle();
+            s.Check(!s.All<Button>().Any(b => b.IsVisible && Stage.NameOf(b) == "Restart Lectern"), "no restart while it records");
+            await s.Fakes.Recorder.StopAsync();
+            await Stage.Settle();
+            await s.Press("Restart Lectern");
+            s.Check(asked, "it restarts");
         }),
         new("dialog", s => { _ = s.Window.AskText("Rename lecture", "Title", "The squeeze theorem", "Rename"); return Task.CompletedTask; }),
         new("message", s => { s.Window.Say("Saved. The draft is ready in a few minutes.", Tone.Good, "Activity", () => { }); return Task.CompletedTask; }),

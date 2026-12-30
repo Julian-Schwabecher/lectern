@@ -6,7 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using Lectern.App.Parts;
-using Lectern.App.Shell;
+using Lectern.App.Main;
 
 namespace Lectern.App.Pages;
 

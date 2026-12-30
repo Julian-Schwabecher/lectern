@@ -1,22 +1,26 @@
 using System.Windows;
 using Lectern.Core;
 
-namespace Lectern.App.Shell;
+namespace Lectern.App.Main;
 
 public enum PageKey { Today, Schedule, Activity, Lectures, Classes, Settings }
+
+/// <summary>A page someone can type in: it asks before what is not saved is lost, also when Lectern quits.</summary>
+public interface IKeepsChanges { bool Unsaved { get; } Task<bool> MayLeave(); }
 
 /// <summary>What a page may ask of the window it is in. All of it on the window's own thread.</summary>
 public interface IShell
 {
     Services S { get; }
-    IWindowExtras Extras { get; }
-    App.WindowState State { get; }
-    WordLists Words { get; }
+    Lectern.App.WindowState State { get; }
+    ClassLists Words { get; }
 
     void Go(PageKey page);
     /// <summary>All lectures, those of one class, or with "" the unsorted ones.</summary>
     void ShowLectures(string? cls);
     void OpenLecture(Lecture lecture, double? at = null);
+    /// <summary>The word list of this class.</summary>
+    void ShowClass(string cls);
     /// <summary>The first-run setup again.</summary>
     void ShowSetup();
 
@@ -29,11 +33,11 @@ public interface IShell
     /// <summary>A form in the window. `check` runs on the first button: a text is shown and keeps the form open.</summary>
     Task<bool> Show(string title, FrameworkElement form, string yes, Func<string?>? check = null, string no = "Cancel");
 
-    /// <summary>Starts to record. No class: the one on now, or named after what is said.</summary>
+    /// <summary>Starts to record. The class as in RecordingRequest: null is the one on now.</summary>
     Task Record(string? cls = null, AudioSource? source = null);
     Task Stop();
     void Mark(MarkKind kind);
-    /// <summary>Recordings, exports and timetables, dropped or picked. Asks for the class of a recording.</summary>
+    /// <summary>Recordings, exports and .ics timetables, dropped or picked. Asks for the class of a recording.</summary>
     Task Import(IReadOnlyList<string> files, string? cls = null);
     /// <summary>Windows' file dialog. Empty after Cancel.</summary>
     IReadOnlyList<string> PickFiles(string title, bool timetable, bool several = true);

@@ -14,17 +14,32 @@ concurrency:
   group: windows-tests-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
 jobs:
-  app:
+  logic:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: dotnet --version
-      - run: dotnet build windows/app/Lectern.slnx -c Release
       - run: dotnet test windows/app/Lectern.Tests -c Release
+
+  # Recording from a file, a killed process, sleep, one Lectern at a time, and --quit, with the real Lectern.exe.
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: dotnet build windows/app/Lectern.slnx -c Release
+      - name: Self-test
+        shell: pwsh
+        run: ./windows/app/tests-of-the-exe.ps1
       # Every page with sample data, drawn far off the screen. The pictures are in the run's artifacts.
       - name: Draw the window
         shell: pwsh
@@ -40,3 +55,16 @@ jobs:
           name: window-pictures
           path: ${{ runner.temp }}/window
           retention-days: 5
+
+  # GitHub's machines have no sound card. VB-CABLE is one that plays into its own microphone.
+  sound:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      LECTERN_TEST_SOUND: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1
+      - run: dotnet test windows/app/Lectern.Windows.Tests -c Release --logger "console;verbosity=normal"

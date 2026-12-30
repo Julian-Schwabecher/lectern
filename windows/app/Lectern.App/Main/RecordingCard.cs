@@ -6,7 +6,7 @@ using System.Windows.Media;
 using Lectern.App.Parts;
 using Lectern.Core;
 
-namespace Lectern.App.Shell;
+namespace Lectern.App.Main;
 
 /// <summary>The last seconds of sound as bars. Without animation effects it is one bar that only changes its length.</summary>
 public sealed class LevelMeter : FrameworkElement
@@ -51,7 +51,7 @@ public sealed class LevelMeter : FrameworkElement
 
 public sealed class RecordingCard : ContentControl
 {
-    private const string Automatic = "New recording";
+    private const string Automatic = "New recording", OneOff = "One-off recording";
     private readonly IShell shell;
     private readonly bool compact;
     private readonly StackPanel idle = new(), running = new();
@@ -158,7 +158,7 @@ public sealed class RecordingCard : ContentControl
     }
 
     /// <summary>null: the class on now, or named after what is said.</summary>
-    private string? PickedClass => classes.SelectedIndex <= 0 ? null : (string)((ComboBoxItem)classes.SelectedItem).Content;
+    private string? PickedClass => (classes.SelectedItem as ComboBoxItem)?.Tag as string;
 
     private void Fill()
     {
@@ -167,9 +167,11 @@ public sealed class RecordingCard : ContentControl
         classes.Items.Clear();
         var on = shell.S.Schedule.Now;
         classes.Items.Add(new ComboBoxItem { Content = on is null ? Automatic : on.Class });
-        foreach (var cls in shell.S.Library.Classes) if (cls != on?.Class) classes.Items.Add(new ComboBoxItem { Content = cls });
+        if (on is not null) classes.Items.Add(new ComboBoxItem { Content = Automatic, Tag = "" });
+        foreach (var cls in shell.S.Library.Classes) if (cls != on?.Class) classes.Items.Add(new ComboBoxItem { Content = cls, Tag = cls });
+        classes.Items.Add(new ComboBoxItem { Content = OneOff, Tag = "One-off" });
         classes.SelectedIndex = 0;
-        foreach (ComboBoxItem item in classes.Items) if ((string)item.Content == picked) classes.SelectedItem = item;
+        if (picked is not null) foreach (ComboBoxItem item in classes.Items) if ((string?)item.Tag == picked) classes.SelectedItem = item;
         filling = false;
         if (source.Items.Count == 0) FillSources();
         Describe();
@@ -198,7 +200,7 @@ public sealed class RecordingCard : ContentControl
         var next = shell.S.Schedule.Between(Clock.Now, Clock.Now.AddDays(14)).FirstOrDefault(x => x.Start > Clock.Now);
         lead.Text = on is not null && classes.SelectedIndex == 0 ? Format.Join($"On now, since {Format.Stamp(on.Start, "HH:mm")}", on.Room)
             : next is not null ? $"Next: {next.Class}, {Format.Inline(Format.When(next.Start))}" : "Ready";
-        var about = PickedClass is { } cls ? $"Saved as {cls}." : on is not null ? "" : "Named after what is said in it.";
+        var about = PickedClass is "One-off" ? "Kept in a folder of its own, away from your classes." : PickedClass is { Length: > 0 } cls ? $"Saved as {cls}." : on is not null && PickedClass is null ? "" : "Named after what is said in it.";
         if (MicrophoneAccess.State == Microphone.Denied) about = "Windows doesn't let Lectern use the microphone. Turn it on in Windows Settings, Privacy & security, Microphone.";
         detail.Text = about;
         detail.Visibility = about == "" ? Visibility.Collapsed : Visibility.Visible;
@@ -226,7 +228,7 @@ public sealed class RecordingCard : ContentControl
             warning.Visibility = warning.Text == "" ? Visibility.Collapsed : Visibility.Visible;
             if (warning.Text != "") warning.Announce();
         }
-        var all = shell.Extras.RunningMarks;
+        var all = shell.S.Recorder.Marks;
         if (all.Count == shownMarks) return;
         shownMarks = all.Count;
         made.Children.Clear();

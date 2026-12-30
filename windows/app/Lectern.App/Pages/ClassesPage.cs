@@ -6,11 +6,11 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Lectern.App.Parts;
-using Lectern.App.Shell;
+using Lectern.App.Main;
 
 namespace Lectern.App.Pages;
 
-public sealed class ClassesPage : ContentControl
+public sealed class ClassesPage : ContentControl, IKeepsChanges
 {
     private const double TwoColumns = 700;
     private readonly IShell shell;
@@ -158,7 +158,10 @@ public sealed class ClassesPage : ContentControl
         if (editor is not null) editor.Back.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private async Task<bool> MayLeave() => editor is not { Dirty: true }
+    public bool Unsaved => editor is { Dirty: true };
+    public void Choose(string cls) => _ = Pick(cls);
+
+    public async Task<bool> MayLeave() => editor is not { Dirty: true }
         || await shell.Ask("Discard your changes?", $"The changes to the words of {editor.Class} are not saved.", "Discard", danger: true);
 
     private bool asking;

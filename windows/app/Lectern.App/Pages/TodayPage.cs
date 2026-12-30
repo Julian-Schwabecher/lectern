@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using Lectern.App.Parts;
-using Lectern.App.Shell;
+using Lectern.App.Main;
 using Lectern.Core;
 
 namespace Lectern.App.Pages;
@@ -22,19 +22,23 @@ public sealed class TodayPage : ContentControl, ITicks
         column.Children.Add(below);
         Content = new ScrollViewer { Content = column, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         var s = shell.S;
+        // The level changes ten times a second; only what is left unsaved matters here.
+        void OnRecorder(RecorderStatus _) => Dispatcher.BeginInvoke(() => { if (IsLoaded && left != string.Join("\n", s.Recorder.Unsaved)) { left = string.Join("\n", s.Recorder.Unsaved); Fill(); } });
+        Loaded += (_, _) => s.Recorder.Changed += OnRecorder;
+        Unloaded += (_, _) => s.Recorder.Changed -= OnRecorder;
         this.Live(a => { s.Library.Changed += a; s.Schedule.Changed += a; s.Engine.Changed += a; }, a => { s.Library.Changed -= a; s.Schedule.Changed -= a; s.Engine.Changed -= a; }, Fill);
     }
 
     public void Tick() => Fill();
 
-    private string shown = "";
+    private string shown = "", left = "";
     private void Fill()
     {
         var s = shell.S;
         var sessions = s.Schedule.Between(Clock.Today, Clock.Today.AddDays(1));
         var jobs = s.Engine.Jobs.Where(j => j.Stage is JobStage.Draft or JobStage.Accurate or JobStage.Failed).ToList();
         // Nothing new: leave the focus and the scroll position alone.
-        var now = string.Join("\n", [.. sessions.Select(x => $"{x} {x.Start <= Clock.Now} {x.End <= Clock.Now}"), .. jobs.Select(j => $"{j}"), .. s.Library.Lectures.Take(4).Select(l => $"{l}"), $"{s.Schedule.Times.Count} {s.Engine.Download} {Clock.Today}"]);
+        var now = string.Join("\n", [.. sessions.Select(x => $"{x} {x.Start <= Clock.Now} {x.End <= Clock.Now}"), .. jobs.Select(j => $"{j}"), .. s.Library.Lectures.Take(4).Select(l => $"{l}"), .. s.Recorder.Unsaved.Select(u => $"{u}"), $"{s.Schedule.Times.Count} {s.Engine.Download} {Clock.Today}"]);
         if (now == shown) return;
         shown = now;
         below.Children.Clear();
@@ -46,6 +50,12 @@ public sealed class TodayPage : ContentControl, ITicks
             var row = new Row(Icons.Download, d.Error ?? $"{d.What}: {d.Progress:P0}", "You can record now. Transcripts are written when this is done.");
             if (d.Error is not null) row.Content = Ui.Button("Try again", () => _ = s.Engine.DownloadAsync());
             below.Children.Add(Ui.Card(row));
+        }
+
+        if (s.Recorder.Unsaved is { Count: > 0 } unsaved)
+        {
+            below.Children.Add(Ui.Text(unsaved.Count == 1 ? "A recording that is not saved yet" : "Recordings that are not saved yet", "SectionTitle"));
+            below.Children.Add(Ui.Card([.. unsaved.Select(Unsaved)]));
         }
 
         if (jobs.Count > 0)
@@ -75,6 +85,26 @@ public sealed class TodayPage : ContentControl, ITicks
         }
         else
             below.Children.Add(Ui.Text("Record a class, or drop a recording on this window. Its transcript shows up here a few minutes later.", "Quiet").With(new(0, 24, 0, 0)));
+    }
+
+    /// <summary>What a crash or a failed save left behind. Its sound is still there.</summary>
+    private Row Unsaved(UnsavedRecording one)
+    {
+        var length = one.Seconds > 0 ? Format.Length(TimeSpan.FromSeconds(one.Seconds)) : null;
+        var row = new Row(Icons.Warning, one.Title == "" ? "New recording" : one.Title, Format.Join(Format.When(one.StartedAt), length, one.Saving ? "Saving…" : one.Problem));
+        row.SetResourceReference(Row.IconBrushProperty, "SystemFillColorCautionBrush");
+        if (one.Saving) return row;
+        var save = Ui.Button("Save", () => { }, "AccentButtonStyle").Named($"Save {row.Title}");
+        save.Click += async (_, _) =>
+        {
+            save.IsEnabled = false;
+            try { await shell.S.Recorder.SaveUnsavedAsync(one.Id); }
+            catch (Exception e) { shell.Say($"The recording could not be saved: {e.Message}", Tone.Bad); }
+            Fill();
+            save.IsEnabled = true;
+        };
+        row.Content = save;
+        return row;
     }
 
     private void Head(string title, string link, Action go)

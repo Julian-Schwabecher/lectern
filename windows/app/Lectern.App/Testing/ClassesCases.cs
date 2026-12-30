@@ -4,10 +4,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Lectern.App.Pages;
-using Lectern.App.Shell;
+using Lectern.App.Main;
 using Lectern.Core;
 
-namespace Lectern.App.Testing;
+namespace Lectern.App;
 
 public static partial class UiTest
 {

@@ -3,7 +3,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Controls;
 using Lectern.App.Parts;
-using Lectern.App.Shell;
+using Lectern.App.Main;
 using Lectern.Core;
 
 namespace Lectern.App.Pages;
@@ -22,7 +22,7 @@ internal sealed class ScheduleState
     public Action Show = () => { };
 }
 
-public sealed class SchedulePage : ContentControl, ITicks
+public sealed class SchedulePage : ContentControl, ITicks, IKeepsChanges
 {
     private static readonly ConditionalWeakTable<IShell, ScheduleState> states = [];
     private readonly IShell shell;
@@ -50,6 +50,8 @@ public sealed class SchedulePage : ContentControl, ITicks
             Show);
     }
 
+    public bool Unsaved => state.Draft is { Dirty: true };
+    public async Task<bool> MayLeave() => !Unsaved || await shell.Ask("Discard your changes?", "The class times you changed are not saved.", "Discard", true);
     public void Tick() { if (state.Draft is null) week.Fill(); }
 
     /// <summary>Reads a timetable and shows it for a check before anything is saved.</summary>
@@ -66,7 +68,7 @@ public sealed class SchedulePage : ContentControl, ITicks
             var found = await Task.Run(() => shell.S.Schedule.ReadAsync(file));
             if (run != state.Run) return;
             if (found.Count == 0)
-                state.Failed = ($"No class times were found in {name}", "Try your school's .ics download, or a sharper screenshot of the whole week.");
+                state.Failed = ($"No class times were found in {name}", "Lectern reads .ics files, which most schools offer as a calendar download or export.");
             else state.Draft = new(found, review: true);
         }
         catch (Exception e)

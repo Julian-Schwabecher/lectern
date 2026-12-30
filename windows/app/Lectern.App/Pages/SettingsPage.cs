@@ -4,7 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using Lectern.App.Parts;
-using Lectern.App.Shell;
+using Lectern.App.Main;
 using Lectern.Core;
 
 namespace Lectern.App.Pages;
@@ -148,7 +148,7 @@ public sealed class SettingsPage : ContentControl
         var row = new Row(Icons.Folder, "Recordings and transcripts", "", Ui.Across(8, open, change));
         fills.Add(() => row.About = FolderNow);
         Section("Folder", row);
-        Under("After a change, what is there stays where it is. New recordings go in the new folder. OneDrive copies a folder in Documents too if it syncs Documents.");
+        Under("After a change, what is there stays where it is. New recordings go in the new folder, and Lectern has to restart to show what is in it. OneDrive copies a folder in Documents too if it syncs Documents.");
     }
 
     private async Task ChangeFolder()

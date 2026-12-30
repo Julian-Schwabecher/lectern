@@ -5,7 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Lectern.App.Parts;
-using Lectern.App.Shell;
+using Lectern.App.Main;
 using Lectern.Core;
 
 namespace Lectern.App.Pages;

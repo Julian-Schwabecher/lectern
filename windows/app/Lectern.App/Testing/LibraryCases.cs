@@ -1,6 +1,6 @@
-using Lectern.App.Shell;
+using Lectern.App.Main;
 
-namespace Lectern.App.Testing;
+namespace Lectern.App;
 
 public static partial class UiTest
 {

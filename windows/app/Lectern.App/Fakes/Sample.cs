@@ -155,7 +155,7 @@ public static class Sample
             {
                 var parts = said.Split(' ');
                 if (i + parts.Length > words.Count || !parts.Select((p, k) => words[i + k].Text == p).All(x => x)) continue;
-                spans.Add(new(i, i + parts.Length - 1, latex));
+                spans.Add(new(i, i + parts.Length, latex));
                 i += parts.Length - 1;
                 break;
             }
