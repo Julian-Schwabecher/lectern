@@ -79,9 +79,32 @@ jobs:
           date; sw_vers; swiftc --version; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
           brew install --quiet ffmpeg poppler
 
+      # The app is kept under a name made from everything it is built from (app/ci-build.sh), so only the very same app is taken.
+      # A pull request (a fork's too) or a branch finds what it kept itself and what main kept. Main finds only its own.
+      - name: Name the app
+        id: app
+        run: |
+          key="$(app/ci-build.sh --key)"
+          echo "key=$key" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Look for the app
+        id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/build/app.tar
+          key: ${{ steps.app.outputs.key }}
+
       - name: Build
         id: build
-        run: app/build.sh --build-only
+        run: app/ci-build.sh
+
+      # Right after the build, so a part that starts later finds it. When two keep it at once, the second is only told so.
+      - name: Keep the app
+        if: ${{ steps.kept.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/build/app.tar
+          key: ${{ steps.app.outputs.key }}
 
       # Each group runs even when an earlier one failed, so one run shows everything that is broken.
       - name: Test bed

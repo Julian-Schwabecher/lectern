@@ -105,12 +105,14 @@ def stale_build() -> str:
     """Why the built app is not the code in this folder, or ''. An old build passes or fails for the wrong reason."""
     if not RUN.binary.exists():
         return "The app is not built."
-    built = RUN.binary.stat().st_mtime
-    # What build.sh copies into the app counts too.
-    bundled = [bed.REPO / p.name for p in (bed.BUILT_APP / "Contents/Resources/Pipeline").iterdir()]
-    newer = [p.name for p in [*bed.APP.glob("*.swift"), bed.APP / "Info.plist", *bundled] if p.exists() and p.stat().st_mtime > built]
-    if newer:
-        return f"The build is older than {', '.join(newer[:4])}{' and more' if len(newer) > 4 else ''}."
+    # build.sh keeps a list of what it built from beside the app. File times say nothing here: a kept app is older than a new checkout.
+    kept = bed.BUILT_APP.with_name("Lectern.app.inputs")
+    if not kept.exists():
+        return "Nothing says what the app was built from."
+    now = subprocess.run([str(bed.APP / "build.sh"), "--inputs"], capture_output=True, text=True, check=True).stdout
+    changed = sorted({line.split("  ", 1)[-1].removeprefix("./") for line in set(now.splitlines()) ^ set(kept.read_text().splitlines())})
+    if changed:
+        return f"The build is older than {', '.join(changed[:4])}{' and more' if len(changed) > 4 else ''}."
     return ""
 
 

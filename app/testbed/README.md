@@ -44,6 +44,7 @@ A pull request that changes nothing the tests read starts no Mac. `.github/mac-t
 | `imports` | Transcripts as Zoom, Teams, Otter and other apps write them: the words, names and times read from each, which recording each belongs to, and what happens to one that fails. |
 | `updates` | That the pipeline writes nothing into the app, so its signature stays valid. |
 | `signing` | How the app is signed without a certificate, and that `check-signature.sh` refuses what Apple would. |
+| `building` | That a built app is used again only when nothing it is built from has changed. |
 | `watchdog`, `install`, `package` | The watchdog's reports, the install scripts and `record-meeting`, and what is inside the built app. |
 | `guard` | The bed itself: nothing is written to this Mac, nothing shows on its screen, and no broken case or suite passes unnoticed. |
 | `transcribe`, `accuracy`, `hardware` | Only with `--all` or by name: the real speech models, how many words they get wrong, and the microphone. |
