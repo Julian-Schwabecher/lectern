@@ -32,28 +32,38 @@ enum HandOver {
 
     // MARK: what a lecture says
 
-    /// The transcript without the facts at its top. From the .md, which may have been edited by hand, else from the JSON.
-    /// Nil when there are no words.
+    /// The transcript without the facts at its top. The .md counts, however somebody edited it. The JSON speaks only where
+    /// the .md is not there or has no words. Nil when there are none, or the .md can't be read: its corrections would be lost.
     static func body(of lecture: PipelineStatus.Lecture) -> String? {
-        if let md = try? String(contentsOf: lecture.transcript, encoding: .utf8) {
-            let text = md.replacingOccurrences(of: "\r\n", with: "\n")
-            if let body = spoken(text), hasTurns(body) { return body }
-            if let body = turns(lecture.json) { return body }
-            return spoken(text)
+        guard FileManager.default.fileExists(atPath: lecture.transcript.path) else { return turns(lecture.json) }
+        guard let data = try? Data(contentsOf: lecture.transcript) else { return nil }
+        let md = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) ?? String(decoding: data, as: UTF8.self)
+        return spoken(md) ?? turns(lecture.json)
+    }
+
+    /// The lines lecture_files in transcribe_meetings.py writes over the transcript.
+    private static let facts = try! NSRegularExpression(pattern: #"^\s*- (Recorded file: `|Length: \d|Audio quality: (good|fair|poor)|Left out: \d|Speakers \(\d|Fast draft \(|Accurate pass \(|Imported text; |\*\*.+\*\* \(.* talking\) — first said: )"#)
+    private static func isFact(_ line: String) -> Bool { facts.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil }
+
+    /// Only what Lectern put at the top goes, so a line of their own there stays, also when the --- under it is gone.
+    static func spoken(_ md: String) -> String? {
+        var lines = md.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\u{feff}", with: "").components(separatedBy: "\n")
+        func rule(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespaces) == "---" }
+        // Properties, as Obsidian puts them before everything else.
+        if let first = lines.first, rule(first), let end = lines.dropFirst().firstIndex(where: rule),
+           lines[1..<end].allSatisfy({ $0.range(of: #"^(\s.*|- .*|[\w -]+:.*|)$"#, options: .regularExpression) != nil }) { lines.removeFirst(end + 1) }
+        var kept: [String] = [], titled = false, i = 0
+        while i < lines.count {
+            let line = lines[i]
+            // The transcript starts here.
+            if line.hasPrefix("## ") || line.range(of: #"^\*\*.+?\*\* \[\d"#, options: .regularExpression) != nil { break }
+            i += 1
+            if rule(line) { break }
+            if !titled, line.hasPrefix("# ") { titled = true; continue }
+            if !isFact(line) { kept.append(line) }
         }
-        return turns(lecture.json)
-    }
-
-    private static func hasTurns(_ text: String) -> Bool {
-        text.range(of: #"(?m)^\*\*[^\n]+?\*\* \[\d"#, options: .regularExpression) != nil
-    }
-
-    private static func spoken(_ md: String) -> String? {
-        var body = md
-        // Somebody may have deleted the top, and a line further down is then no reason to lose what is before it.
-        if let cut = md.range(of: "\n---\n"), !hasTurns(String(md[..<cut.lowerBound])) { body = String(md[cut.upperBound...]) }
-        else if md.hasPrefix("# ") { body = md.firstIndex(of: "\n").map { String(md[$0...]) } ?? "" }
-        body = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = [kept.joined(separator: "\n"), lines[i...].joined(separator: "\n")].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
         return body.isEmpty ? nil : body
     }
 
@@ -111,11 +121,22 @@ enum HandOver {
                                     problem: state + (known == nil && !cls.isEmpty ? " Its class is not known yet." : "")))
         }
         for w in status.inboxItems { add(w.name, inbox.appendingPathComponent(w.name), "Not transcribed yet.") }
+        for name in waitingImports() { add(name, inbox.appendingPathComponent(name), "Not imported yet.") }
         for f in status.failed { add(f.name, f.isImport ? f.file.deletingLastPathComponent().appendingPathComponent(f.name) : f.file, "Transcribing failed.") }
         return rows.sorted { a, b in
             let (x, y) = (a.day ?? .distantFuture, b.day ?? .distantFuture)
             return x != y ? x < y : (a.id as NSString).lastPathComponent.localizedStandardCompare((b.id as NSString).lastPathComponent) == .orderedAscending
         }
+    }
+
+    /// Transcripts from another app that wait in the Inbox without a sound file, by the name Lectern noted for them.
+    private static func waitingImports() -> [String] {
+        let fm = FileManager.default, end = PipelineStatus.Failed.job
+        let top = (try? fm.contentsOfDirectory(atPath: inbox.path)) ?? []
+        let deeper = top.filter { !$0.hasPrefix(".") }.flatMap { folder in
+            ((try? fm.contentsOfDirectory(atPath: inbox.appendingPathComponent(folder).path)) ?? []).map { "\(folder)/\($0)" }
+        }
+        return (top + deeper).filter { $0.hasSuffix(end) }.map { String($0.dropLast(end.count)) + ".txt" }.sorted()   // the ending is taken off again
     }
 
     /// The class a recording without a transcript will go to, where something says it: the recorder, its folder or its name.

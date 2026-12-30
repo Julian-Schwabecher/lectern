@@ -50,6 +50,10 @@ In 0.0.18 two things could still reach Claude with the boxes unticked, on a Mac 
 
 Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-token.json`, readable only by you, and only after Canvas accepts it. Disconnect forgets the token. Word lists already written stay.
 
+## Files you hand to a study tool
+
+[**Hand Over Lectures…**](study-tools.html) makes a text file of a class's transcripts, for tools such as Gemini Notebook, ChatGPT and Claude. Lectern sends it nowhere. When you upload it, the words of your lecturer and of other students leave this Mac, and some courses forbid that.
+
 ## Reporting a problem
 
 **Report a problem…** and **Suggest something…** in the **Help** menu, and the button at the bottom of **Activity**, open a form on GitHub in your browser. The link says which form to open, and these facts. GitHub gets them when the page opens, before you submit anything:

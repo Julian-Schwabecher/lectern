@@ -504,6 +504,9 @@ extension App {
                 // As a click on the Dock icon does: the window is on screen (with nothing to see) and keeps itself up to date.
                 window.show()
                 RunLoop.current.run(until: Date().addingTimeInterval(0.06))
+            case "close-main":
+                // The red button of the main window. What else is open stays, and keeps itself up to date.
+                window.window.close()
             case "timetable":
                 // The classes that were kept, which a test copy otherwise leaves alone.
                 readSavedSchedule()

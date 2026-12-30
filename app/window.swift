@@ -802,7 +802,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var handOverWindow: HandOverWindow?
     func handOver(_ cls: String? = nil, only: PipelineStatus.Lecture? = nil) {
         let made = handOverWindow ?? HandOverWindow()
-        handOverWindow = made
+        if handOverWindow == nil { handOverWindow = made; watchSight(of: made.window) }
         made.show(lastStatus.lectures.isEmpty ? readPipelineStatus() : lastStatus, cls: cls ?? recordings.classFilter ?? recordings.openClass, only: only)
     }
     @objc private func handOverClass(_ sender: NSMenuItem) { handOver(sender.representedObject as? String) }
@@ -3332,7 +3332,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var canBeSeen: Bool {
         if stayingOutOfTheWay, let forced = env["LECTERN_TEST_COVERED"], !forced.isEmpty,
            forced == "1" || (try? String(contentsOfFile: forced, encoding: .utf8))?.hasPrefix("covered") == true { return false }
-        return [window, settingsMade?.window].compactMap { $0 }.contains { $0.isVisible && (stayingOutOfTheWay || $0.occlusionState.contains(.visible)) }
+        return [window, settingsMade?.window, handOverWindow?.window].compactMap { $0 }.contains { $0.isVisible && (stayingOutOfTheWay || $0.occlusionState.contains(.visible)) }
     }
     /// What the timers owe, once a window can be seen: at their tick, or as soon as one is back.
     private func catchUp() {
@@ -3343,8 +3343,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private func watchSight(of window: NSWindow) {
         NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in self?.catchUp() }
     }
-    /// Settings is up and the main window is not.
-    var onlySettingsShown: Bool { settingsMade?.window.isVisible == true && !window.isVisible }
+    /// Settings or Hand Over Lectures is up and the main window is not.
+    var onlySettingsShown: Bool { otherShown && !window.isVisible }
+    /// Settings or Hand Over Lectures is up. Both show what the refresh reads.
+    private var otherShown: Bool { settingsMade?.window.isVisible == true || handOverWindow?.window.isVisible == true }
 
     func show(_ page: Page? = nil) {
         if let page, page.inSettings { showSettings(page); return }
@@ -3367,14 +3369,14 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     /// Rebuild after something the app did, such as an accurate pass starting or finishing.
     func noteChange() {
-        guard window.isVisible || settingsMade?.window.isVisible == true else { return }
+        guard window.isVisible || otherShown else { return }
         refresh()
     }
 
     func windowWillClose(_: Notification) {
         today.console.stopMeter()
         recordings.pause()
-        if settingsMade?.window.isVisible != true { timer?.invalidate(); timer = nil }
+        if !otherShown { timer?.invalidate(); timer = nil }
         liveTimer?.invalidate(); liveTimer = nil
         hideDraftToast()
         onWindowClosed()

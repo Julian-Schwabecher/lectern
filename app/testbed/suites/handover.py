@@ -176,6 +176,57 @@ def edited(box: Box):
     expect(a.exists(), "a transcript is gone")
 
 
+TOP = """- Recorded file: `secret-name.m4a`
+- Length: 48:10  ·  Transcribed 2026-09-08 12:00
+- Audio quality: good (secret reason)
+- Left out: 12 words from other speakers that were not questions (kept in the JSON as `all_turns`)
+- Speakers (1) — find/replace “Speaker N” to add names:
+  - **Instructor** (00:10 talking) — first said: “secret words”"""
+LINE = "**Instructor** [00:00]: The kept words."
+EDITS = {   # what somebody made of a .md, and what the file has of it
+    "no times left": (f"# T\n\n{TOP}\n\n---\n\nInstructor: The kept words.\n", "Instructor: The kept words."),
+    "own prose": ("My summary.\n\n---\n\nThe kept words.\n", "My summary.\n\nThe kept words."),
+    "properties": (f"---\ntags: [x]\nsecret: yes\n---\n# T\n\n{TOP}\n\n---\n\n{LINE}\n", LINE),
+    "no line under the top": (f"# T\n\n{TOP}\n\n{LINE}\n", LINE),
+    "a note at the top": (f"# T\n\n{TOP}\n\nAsk about this!\n\n--- \n\n{LINE}\n\n---\n\nMore.\n", f"Ask about this!\n\n{LINE}\n\n---\n\nMore."),
+    "Windows line ends": (f"# T\n\n{TOP}\n\n---\n\n{LINE}\n\n{LINE}\n".replace("\n", "\r\n"), f"{LINE}\n\n{LINE}"),
+}
+
+
+@case("handover", "hand-edits")
+def hand_edits(box: Box):
+    "Whatever somebody made of a .md is what goes along: never the older words of the JSON, and never the facts Lectern wrote at the top."
+    noted(box)
+    folder, env = saves(box)
+    for i, (md, _) in enumerate(EDITS.values()):
+        path = lecture(box, f"Calculus/2026-09-0{i + 1} 09.10 Calculus – L{i}", "Old words of the JSON.")
+        path.with_suffix(".md").write_bytes(md.encode())
+    path = lecture(box, "Calculus/2026-09-09 09.10 Calculus – Latin", "Old words of the JSON.")
+    path.with_suffix(".md").write_bytes(f"# T\n\n---\n\n{LINE} Café.\n".encode("cp1252"))
+    drive(box, "page Lectures", "hand-over Calculus", "until 5 Drag it into", "click Save…", "sees Saved:", env=env)
+    text = (folder / "Calculus.txt").read_text()
+    got = [part.split("=" * 60, 1)[1].strip() for part in re.split(r"=" * 60 + r"\nLECTURE \d+ OF \d+\n", text)[1:]]
+    same(dict(zip([*EDITS, "another encoding"], got)), {**{k: want for k, (_, want) in EDITS.items()}, "another encoding": f"{LINE} Café."}, "each lecture")
+    expect("secret" not in text and "Old words" not in text, "facts from the top, or the older words, are in the file")
+
+
+@case("handover", "kept-up", timeout=90)
+def kept_up(box: Box):
+    "The window follows the lectures while it is open, also when the main window is closed: a new one is ticked, or named when only some were picked."
+    term(box)
+    noted(box)
+    new, late = (f"meetings/Transcripts/Calculus/2026-10-{d} 09.10 Calculus – {t}" for d, t in (("08", "Series"), ("09", "Sums")))
+    box.write("meetings/Inbox/2026-10-10 09.10 Calculus.lectern-import.json", "{}")
+    for name in (new, late):
+        path = lecture(box, name.removeprefix("meetings/Transcripts/"), "Later words.")
+        for end in (".json", ".md"):
+            path.with_suffix(end).rename(box.root / (path.stem + end))
+    arrive = lambda name: "shell " + " && ".join(f"mv '{box.root / Path(name).name}{end}' '{box.root / name}{end}'" for end in (".json", ".md"))
+    drive(box, "open-window", "page Lectures", "hand-over Calculus", "until 5 Drag it into", "rows 4", "row Not imported yet.", "sees 3 of 4 picked",
+          arrive(new), "refresh", "until 5 4 of 5 picked", "switched Series = on", "switch Limits = off", "close-main", arrive(late),
+          "until 20 3 of 6 picked", "switched Sums = off")
+
+
 @case("handover", "note-first")
 def note_first(box: Box):
     "Before the first file leaves the window, by a button or a drag, one note says where such tools run. Declined, nothing is made; accepted, it does not come back."
