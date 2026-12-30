@@ -58,3 +58,25 @@ Bytes travel as base64. All of them return JSON.
 ## Limits to begin with
 
 1 GiB per person, 8 MiB per record, and a limit on calls per person and on codes per address and per IP address. They are settings, not constants in the code.
+
+## Answers in full
+
+Settled while the server was built:
+
+- `start_account` → `{status: "started", epoch}`. `reset_account` → `{status: "reset", epoch}`. `delete_account` → `{status: "deleted"}`. `changes` → `{status: "ok", records, more}`.
+- Before `start_account`, the functions `put`, `changes` and `reset_account` answer `wrong_epoch`.
+- After a reset, `seq` starts again at 1.
+- A `conflict` about a record that isn't there has `rev` 0 and `seq` 0.
+- 401 means signed out. 429 comes with `Retry-After`. 403 with `not_allowed` means the server doesn't take this Mac.
+- Every request has the header `apikey`.
+
+## After `wrong_epoch`
+
+The Mac calls `hello` again and tries its key on `key_check`.
+
+- **The key fits:** the server was restored from a backup, which gives everyone a new `epoch` with the same `key_check`. The Mac reads everything again from `seq` 0 and keeps what it remembers. A record with a lower `rev` than the Mac remembers is an older version: the Mac sends its own again, and repeats its deletions. Nothing on the Mac is deleted or replaced by an older version.
+- **It doesn't:** another Mac has reset the account. This Mac stops and asks for the new recovery key.
+
+## Sealing
+
+AES-GCM with CryptoKit. The person's key is 32 random bytes, and separate keys for ids, for `key_check` and for records are derived from it with HKDF. Each version of a record gets a random key of its own, which is stored with it, locked with the person's key. The record's `id` and `rev` are authenticated with it, so the server can't swap records or pass one version off as another.
