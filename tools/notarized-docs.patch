@@ -15,7 +15,7 @@ diff --git a/docs/GUIDE.md b/docs/GUIDE.md
 index 90b30a7..5702b14 100644
 --- a/docs/GUIDE.md
 +++ b/docs/GUIDE.md
-@@ -75,9 +75,9 @@ iPhone and iPad aren't supported at the moment: see
+@@ -75,9 +75,9 @@ from your iPhone or iPad can come through your private iCloud: see
  
  Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**. Open that copy.
  

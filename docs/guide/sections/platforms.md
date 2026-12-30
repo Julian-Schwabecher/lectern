@@ -1,12 +1,16 @@
 # iPhone and iPad
 
-Lectern is Mac only for now; copy a file from another device into the Inbox.
+Lectern itself runs on a Mac. How a recording from another device gets there, and what was removed.
 
-## Mac only, for now
+## Lectern runs on a Mac
 
-Lectern is built around one MacBook that records and transcribes. There is no iPhone or iPad app at the moment. Recording, the live draft, speaker labels, and the accurate pass all run on that Mac. See [Install](install.html) for the Mac you need: Apple Silicon, macOS 14 or later.
+Lectern is built around one MacBook that records and transcribes. Recording, the live draft, speaker labels, and the accurate pass all run on that Mac. See [Install](install.html) for the Mac you need: Apple Silicon, macOS 14 or later.
 
 You need the Mac awake to record and to write the fast draft. The overnight accurate pass also needs the Mac plugged in, unless another machine runs that pass. See [How transcription works](pipeline.html).
+
+## Recordings from your iPhone or iPad
+
+A recording from your iPhone or iPad can come through your private iCloud into the Inbox, and its transcript goes back the same way. This is off until you turn it on in **Settings → Integrations → iPhone and iPad**. See [Recordings from your iPhone or iPad](recording.html#recordings-from-your-iphone-or-ipad), and [Privacy](privacy.html#the-link-to-your-iphone-and-ipad) for what iCloud stores.
 
 ## What was removed
 

@@ -69,9 +69,9 @@ Models run on the Apple Neural Engine through [FluidAudio](https://github.com/Fl
 Lectern downloads them in the background after the first launch's two questions. No Hugging Face
 token needed.
 
-**Mac only, for now.** Lectern is built around one MacBook that records and transcribes.
-iPhone and iPad aren't supported at the moment: see
-[Not supported for now](#not-supported-for-now-iphone-and-ipad).
+**Lectern runs on a Mac.** It is built around one MacBook that records and transcribes. A recording
+from your iPhone or iPad can come through your private iCloud: see
+[iPhone and iPad](#iphone-and-ipad).
 
 ## Install (once, on the Mac)
 
@@ -2137,9 +2137,10 @@ first and ends up in `Processed`. `--preview-import` prints what would be paired
 Speed is about 80 s per 47-minute lecture on an M3, so 10 hours of audio takes
 roughly 20 minutes.
 
-## Not supported for now: iPhone and iPad
+## iPhone and iPad
 
-Lectern is built around one MacBook that records and transcribes. Earlier versions had two
+Lectern itself runs only on a Mac. [Recordings from your iPhone or iPad](#recordings-from-your-iphone-or-ipad)
+can come through your private iCloud, once you turn that on. Earlier versions had two
 iPhone/iPad pieces, both removed in December 2026 and kept only in the git history:
 
 - **The Voice Memos importer** (`importer/`, `VoiceMemoImporter.app`), which copied memos

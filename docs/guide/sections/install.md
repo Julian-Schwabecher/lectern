@@ -4,7 +4,7 @@ Download Lectern on an Apple Silicon Mac, answer two questions, and record.
 
 ## Requirements
 
-Lectern runs on a Mac with Apple Silicon (M1 or later) and macOS 14 or later. There is no iPhone or iPad app for now; see [iPhone and iPad](platforms.html).
+Lectern runs on a Mac with Apple Silicon (M1 or later) and macOS 14 or later. Lectern itself doesn't run on an iPhone or iPad, but recordings from yours can [come through iCloud](platforms.html).
 
 Lectern brings its own Python and ffmpeg and keeps them in its own folder. Homebrew and the system Python stay as they are. You do not need a Hugging Face token.
 

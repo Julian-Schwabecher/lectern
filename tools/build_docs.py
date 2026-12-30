@@ -160,7 +160,7 @@ PAGES = [
         "title": "iPhone and iPad",
         "group": "Reference",
         "kind": "Explanation",
-        "blurb": "Lectern is Mac only for now; copy a file from another device into the Inbox.",
+        "blurb": "Lectern itself runs on a Mac. How a recording from another device gets there, and what was removed.",
     },
 ]
 
