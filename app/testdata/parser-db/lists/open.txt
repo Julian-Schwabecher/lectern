@@ -866,3 +866,16 @@ SCI 204
 -----
 MW 14:30-15:45 NUR290
 TR 9:00-10:15 ACCY103 @ SCI 204
+=====
+## one digit: days with spaces between them, in a table (UC Santa Barbara)
+Course ID	Title	Enroll Code	Instructor	Days	Time	Location
+MATH      3A	CALC WITH APPLI 1	29517	QUINN A	T R	8:00 am - 9:15 am	GIRV 2124
+CHEM      1A	GENERAL CHEMISTRY	07412	MARSH B	M W F	9:00 am - 9:50 am	BUCHN1820
+-----
+TR 8:00-9:15 MATH3A @ GIRV 2124
+MWF 9:00-9:50 CHEM1A @ ?
+=====
+## one digit: a lab whose section has three digits, in one line
+CHEM 1AL LAB 112 Tu 2:00PM - 4:59PM Latimer 105
+-----
+-

@@ -285,12 +285,13 @@ BIOL 3 Cells
 Tue 14:00
 -----
 M 10:00 MATH101
+T 14:00 BIOL3
 =====
 MATH 101 Calculus, online
 BIOL 3 Cells
 Tue 14:00 - 15:00 Hall 110
 -----
--
+T 14:00-15:00 BIOL3 @ Hall 110
 =====
 MATH 101 Calculus I
 Winter 2027, 3 credits
@@ -1143,7 +1144,7 @@ BILD 1 The Cell
 MWF 9:00 AM - 9:50 AM
 PCYNH 109
 -----
--
+MWF 9:00-9:50 BILD1 @ PCYNH 109
 =====
 Day	Time	Room	Class
 Mon	9:00-9:50	SCI 205	MATH 101
@@ -5033,6 +5034,7 @@ TR 11:00 AM - 12:15 PM
 CS 110 Programming
 MW 2:00 PM - 3:15 PM
 -----
+MWF 9:00-9:50 MATH1A
 MW 14:00-15:15 CS110
 TR 11:00-12:15 CHEM101
 =====
@@ -20175,3 +20177,713 @@ MW 8:00-9:15 THTR182 @ LIB 234
 TR 11:00-12:15 HPE368 @ TECH 244
 F 13:00-14:50 ENGL296 @ HUMN 289
 MW 9:30-10:45 PSYC137 @ GYM 328
+=====
+## one digit: a class card from the student portal (UC Berkeley)
+MATH 1A
+Calculus
+LEC 001
+MoWeFr 9:00AM - 9:59AM
+Wheeler 150
+4 Units
+CHEM 1A
+General Chemistry
+LEC 002
+TuTh 11:00AM - 12:29PM
+Pimentel 1
+3 Units
+-----
+MWF 9:00-9:59 MATH1A @ Wheeler 150
+TR 11:00-12:29 CHEM1A @ ?
+=====
+## one digit: a lecture and its discussion, each on one line (UC Berkeley)
+MATH 1A 001 - LEC 001 MWF 10:00A-10:59A Dwinelle 155
+MATH 1A 104 - DIS 104 TuTh 2:00P-3:29P Evans 71
+PHYSICS 7A 002 - LEC 002 TuTh 8:00A-9:29A Physics Building 1
+-----
+MWF 10:00-10:59 MATH1A @ Dwinelle 155
+TR 14:00-15:29 MATH1A @ ?
+TR 8:00-9:29 PHYSICS7A @ ?
+=====
+## one digit: a lab course with L beside its lecture (UC Berkeley)
+CHEM 1A
+General Chemistry
+LEC 001
+MoWeFr 8:00AM - 8:59AM
+Pimentel 1
+CHEM 1AL
+General Chemistry Laboratory
+LAB 112
+Tu 2:00PM - 4:59PM
+Latimer 105A
+-----
+MWF 8:00-8:59 CHEM1A @ ?
+=====
+## one digit: offerings of a department as a table with tabs
+Course	Title	Days/Time	Location	Instructor	CCN
+MATH 1A 001 LEC	Calculus	TuTh 09:30AM - 10:59AM	Wheeler 150	Dana Imani	32418
+MATH 1B 002 LEC	Calculus	MoWeFr 02:00PM - 02:59PM	Dwinelle 155	Lee Moreau	32429
+-----
+TR 9:30-10:59 MATH1A @ Wheeler 150
+MWF 14:00-14:59 MATH1B @ Dwinelle 155
+=====
+## one digit: the PeopleSoft list of a student (UC Santa Cruz, Stanford)
+MATH 3 - Precalculus
+Status	Units	Grading	Grade	Deadlines
+Enrolled
+5.00
+Letter Grade
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+12375
+01
+Lecture
+MoWeFr 10:40AM - 11:45AM
+Classroom Unit 2
+Robin Ortega
+09/21/2026 - 12/04/2026
+PHIL 1 - Introduction to Philosophy
+Status	Units	Grading	Grade	Deadlines
+Enrolled
+5.00
+Letter Grade
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+12958
+01
+Lecture
+TuTh 1:30PM - 3:05PM
+Media Theater M110
+Kim Hale
+09/21/2026 - 12/04/2026
+-----
+MWF 10:40-11:45 MATH3 @ ?
+TR 13:30-15:05 PHIL1 @ ?
+=====
+## one digit: a class search result, field by field (UC Santa Cruz)
+MATH 3 - 01   Precalculus
+Class Number: 12375
+Instructor:
+Ortega, Robin L.
+Location:
+LEC: Classroom Unit 002
+Day and Time:
+MWF 10:40AM-11:45AM
+Credits: 5 Units
+-----
+MWF 10:40-11:45 MATH3 @ ?
+=====
+## one digit: a calendar file of a planner (UC Irvine)
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:MATH 2A Lec
+DESCRIPTION:CALCULUS I\nTaught by VARGA\, L.
+LOCATION:PSLH 120
+DTSTART;TZID=America/Toronto:20260914T160000
+DTEND;TZID=America/Toronto:20260914T165000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;UNTIL=20261205T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:MATH 2A Dis
+DESCRIPTION:CALCULUS I\nTaught by OKAFOR\, N.
+LOCATION:DBH 1240
+DTSTART;TZID=America/Toronto:20260915T110000
+DTEND;TZID=America/Toronto:20260915T115000
+RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261205T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:3
+SUMMARY:MATH 2A Final Exam
+DTSTART;TZID=America/Toronto:20261207T133000
+DTEND;TZID=America/Toronto:20261207T153000
+END:VEVENT
+END:VCALENDAR
+-----
+MWF 16:00-16:50 MATH2A @ PSLH 120
+T 11:00-11:50 MATH2A @ DBH 1240
+=====
+## one digit: a study list with tabs, sections called Lec 1 and Dis 1A (UCLA)
+Class	Section	Days	Time	Location	Units
+PHYSICS 1A	Lec 2	MWF	11am-11:50am	Knudsen Hall 1210B	5.0
+PHYSICS 1A	Dis 2C	R	1pm-1:50pm	Knudsen Hall 1240	0.0
+LIFESCI 7A	Lec 1	TR	2pm-3:15pm	La Kretz Hall 110	5.0
+-----
+MWF 11:00-11:50 PHYSICS1A @ ?
+R 13:00-13:50 PHYSICS1A @ ?
+TR 14:00-15:15 LIFESCI7A @ ?
+=====
+## one digit: section and number of the registrar behind the code (UC Davis)
+MAT 2A-1 51342 MWF 4:10-5:00P WELLMAN 118 Robin Fairley
+CHE 2A-3 52283 TR 10:30-11:50A ROCK 194 Alex Moreau
+-----
+MWF 16:10-17:00 MAT2A @ WELLMAN 118
+TR 10:30-11:50 CHE2A @ ROCK 194
+=====
+## one digit: building and room in two columns, LE and DI for the kinds (UC San Diego)
+Subject Course	Title	Section Code	Type	Days	Time	BLDG	Room	Units
+MATH 4C	Precalculus	A00	LE	MWF	1:00p-1:50p	CENTR	117	4.00
+CHEM 6A	General Chemistry I	B00	LE	TuTh	9:30a-10:50a	YORK	2722	4.00
+-----
+MWF 13:00-13:50 MATH4C @ ?
+TR 9:30-10:50 CHEM6A @ ?
+=====
+## one digit: a class with no letter, and no other word for the room (Stanford)
+CS 7 | Class # 5318 | Section 01 | LEC
+09/21/2026 - 12/04/2026 Tue, Thu 1:30 PM - 2:50 PM at Hewlett 200
+PHIL 1 | Class # 7246 | Section 01 | LEC
+09/21/2026 - 12/04/2026 Mon, Wed, Fri 9:30 AM - 10:20 AM at STLC114
+-----
+TR 13:30-14:50 CS7 @ Hewlett 200
+MWF 9:30-10:20 PHIL1 @ ?
+=====
+## one digit: section in the middle of its own long code, room only a number (Foothill College)
+MATH 1A
+CALCULUS
+5 units
+Section: 
+MATH-001A-03
+Course Number (CRN): 
+31207
+Dates: 
+9/21/2026 - 12/11/2026
+Type
+Room
+Day & Time
+Instructor
+Lecture
+4612
+TTh 10:00 AM-12:15 PM
+SOMERS, PAT
+-----
+TR 10:00-12:15 MATH1A @ ?
+=====
+## one digit: a student's schedule with the section behind a dot (De Anza College)
+CRN	Course	Title	Units	Days	Time	Room	Instructor
+27318	MATH 1A.05	Calculus	5.00	MTWR	8:30 am - 9:20 am	S 55	Varley, Robin
+27359	EWRT 1A.12	Composition and Reading	5.00	TR	10:30 am - 12:20 pm	L 41	Ames, Lee
+27664	CIS 3	Business Information Systems	4.50	MW	1:30 pm - 3:20 pm	ATC 203	Imani, Dana
+-----
+MTWR 8:30-9:20 MATH1A @ ?
+TR 10:30-12:20 EWRT1A @ ?
+MW 13:30-15:20 CIS3 @ ATC 203
+=====
+## one digit: the section behind a dash (De Anza College)
+MATH-1A-05 Calculus
+TTh 8:30 AM - 10:45 AM
+S 55
+CHEM-1A-02 General Chemistry
+MW 11:30 AM - 12:45 PM
+SC2208
+-----
+TR 8:30-10:45 MATH1A @ ?
+MW 11:30-12:45 CHEM1A @ ?
+=====
+## one digit: a college's mail with sentences around the list
+Hi Sam, here is what I got for fall:
+Math 1A - MWF 9:30-10:20 am, room S 34
+Chem 1A - TTh 11:30 am - 12:45 pm, room SC 1102
+See you on Monday!
+-----
+MWF 9:30-10:20 MATH1A @ ?
+TR 11:30-12:45 CHEM1A @ SC 1102
+=====
+## one digit: under headings for the days
+Monday
+9:00 AM - 9:50 AM MATH 1A Hall 1130
+1:00 PM - 1:50 PM HIST 4 Hall 205
+Tuesday
+11:00 AM - 12:15 PM CS 2 Tech 144
+Wednesday
+9:00 AM - 9:50 AM MATH 1A Hall 1130
+-----
+MW 9:00-9:50 MATH1A @ Hall 1130
+M 13:00-13:50 HIST4 @ Hall 205
+T 11:00-12:15 CS2 @ Tech 144
+=====
+## one digit: a day of a calendar, each field on its own line
+Monday
+MATH 1A Lecture
+9:00 AM - 9:50 AM
+Wheeler 150
+ENGLISH 1B
+11:00 AM - 11:50 AM
+Dwinelle 88
+Tuesday
+HISTORY 7B Lecture
+2:00 PM - 3:20 PM
+Wheeler 150
+-----
+M 9:00-9:50 MATH1A @ Wheeler 150
+M 11:00-11:50 ENGLISH1B @ Dwinelle 88
+T 14:00-15:20 HISTORY7B @ Wheeler 150
+=====
+## one digit: a table with commas
+Course,Section,Days,Start Time,End Time,Room
+MATH 1A,001,MWF,9:00 AM,9:50 AM,Wheeler 150
+CHEM 1A,002,TR,11:00 AM,12:15 PM,Pimentel 1
+CS 5,003,MW,2:00 PM,3:15 PM,Soda 306
+-----
+MWF 9:00-9:50 MATH1A @ Wheeler 150
+TR 11:00-12:15 CHEM1A @ ?
+MW 14:00-15:15 CS5 @ Soda 306
+=====
+## one digit: subject and number in two columns
+Subject	Number	Section	Days	Time	Room
+MATH	1A	001	MWF	9:00 AM - 9:50 AM	Hall 1130
+CHEM	3B	002	TR	11:00 AM - 12:15 PM	Hall 205
+-----
+MWF 9:00-9:50 MATH1A @ Hall 1130
+TR 11:00-12:15 CHEM3B @ Hall 205
+=====
+## one digit: a calendar file with a code that is only a digit
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:COSC 1 Lecture
+LOCATION:Moore Hall 100
+DTSTART;TZID=America/Toronto:20260915T101000
+DTEND;TZID=America/Toronto:20260915T120000
+RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261118T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+TR 10:10-12:00 COSC1 @ Moore Hall 100
+=====
+## one digit: codes with one and with three digits in one list
+MATH 1B Calculus
+MWF 10:00 AM - 10:50 AM
+Hall 1130
+STAT 134 Probability
+TR 9:30 AM - 10:45 AM
+Hall 205
+PHIL 2 Individual Morality
+MW 2:00 PM - 3:15 PM
+Hall 210
+-----
+MWF 10:00-10:50 MATH1B @ Hall 1130
+TR 9:30-10:45 STAT134 @ Hall 205
+MW 14:00-15:15 PHIL2 @ Hall 210
+=====
+## one digit: days and hours first, the class under them
+MWF 9:00 AM - 9:50 AM
+MATH 1A
+Hall 1130
+TR 11:00 AM - 12:15 PM
+CHEM 1A
+Hall 205
+-----
+MWF 9:00-9:50 MATH1A @ Hall 1130
+TR 11:00-12:15 CHEM1A @ Hall 205
+=====
+## one digit: words with a number that are no class, around the classes
+Fall Quarter 2026
+Week 1
+Enrolled: 2 classes, 9 units
+MATH 1A Lec 1 MWF 9:00 AM - 9:50 AM Hall 1130
+Unit 4
+CHEM 1A Lec 2 TR 11:00 AM - 12:15 PM Hall 205
+Unit 5
+Page 1
+-----
+MWF 9:00-9:50 MATH1A @ Hall 1130
+TR 11:00-12:15 CHEM1A @ Hall 205
+=====
+## one digit: rooms with one digit under classes with three
+MATH 151 Calculus
+MWF 9:00 AM - 9:50 AM
+Pimentel 1
+CS 110 Programming
+TR 11:00 AM - 12:15 PM
+Room 2
+ENGL 101 Composition
+MW 2:00 PM - 3:15 PM
+Hall 3
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 CS110 @ ?
+MW 14:00-15:15 ENGL101 @ ?
+=====
+## one digit: lecture and discussion with their rooms, a title under each code (UCLA)
+MATH 3A
+Calculus for Life Sciences Students
+Lec 1
+MWF 8:00am-8:50am
+Haines Hall 39
+CHEM 14A
+Atomic and Molecular Structure
+Lec 2
+TR 9:30am-10:45am
+Young Hall 50
+-----
+MWF 8:00-8:50 MATH3A @ ?
+TR 9:30-10:45 CHEM14A @ ?
+=====
+## one digit: a class with a letter and its lab with the letter L in a table
+Course	Component	Days	Time	Room
+CHEM 1A	LEC	MWF	8:00 AM - 8:50 AM	Hall 120
+CHEM 1AL	LAB	T	2:00 PM - 4:50 PM	Latimer 105
+BIO 1B	LEC	TR	9:30 AM - 10:45 AM	Hall 2050
+-----
+MWF 8:00-8:50 CHEM1A @ Hall 120
+TR 9:30-10:45 BIO1B @ Hall 2050
+=====
+## one digit: a list of the codes and units over the timetable, all with one digit
+CS 1 Introduction to Computer Science 5 units
+Tue, Thu 10:10 AM - 11:50 AM
+Moore Hall 100
+MATH 3 Introduction to Calculus 5 units
+Mon, Wed, Fri 11:30 AM - 12:35 PM
+Kemeny 105
+WRIT 5 Expository Writing 5 units
+Mon, Wed, Fri 8:50 AM - 9:55 AM
+Reed 103
+-----
+TR 10:10-11:50 CS1 @ ?
+MWF 11:30-12:35 MATH3 @ Kemeny 105
+MWF 8:50-9:55 WRIT5 @ Reed 103
+=====
+## one digit: words written out, one class per line in a chat
+Math 1B mon wed fri 10am-11am Hall 1130
+Chem 1A tue thu 11am-12:15pm Hall 205
+Econ 1 mon wed 2pm-3:15pm Hall 120
+-----
+MWF 10:00-11:00 MATH1B @ Hall 1130
+TR 11:00-12:15 CHEM1A @ Hall 205
+MW 14:00-15:15 ECON1 @ Hall 120
+=====
+## one digit: the same number with two letters behind it, honours and lecture
+MATH 1AH Calculus Honors
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+PHYS 4A Physics for Scientists
+TR 11:00 AM - 12:15 PM
+Hall 205
+-----
+MWF 9:00-9:50 MATH1AH @ Hall 1130
+TR 11:00-12:15 PHYS4A @ Hall 205
+=====
+## one digit: a class without hours between two others
+MATH 1A Calculus
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+HIST 4 Western Civilization
+Online
+CHEM 1A General Chemistry
+TR 11:00 AM - 12:15 PM
+Hall 205
+-----
+MWF 9:00-9:50 MATH1A @ Hall 1130
+TR 11:00-12:15 CHEM1A @ Hall 205
+=====
+## one digit: the PeopleSoft list with a section for each kind (UC Berkeley)
+MATH 1A - CALCULUS
+Status	Units	Grading
+Enrolled
+4.00
+Graded
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+32418
+001
+Lecture
+MoWeFr 10:00AM - 10:59AM
+Wheeler 150
+Dana Imani
+08/26/2026 - 12/11/2026
+32433
+104
+Discussion
+TuTh 2:00PM - 3:29PM
+Evans 71
+Lee Moreau
+08/26/2026 - 12/11/2026
+-----
+MWF 10:00-10:59 MATH1A @ Wheeler 150
+TR 14:00-15:29 MATH1A @ Evans 71
+=====
+## MATH 1A in Room 1A
+MATH 1A
+MWF 9:00 AM - 9:50 AM
+Room 1A
+CHEM 1B
+TR 11:00 AM - 12:15 PM
+Hall 1B
+-----
+MWF 9:00-9:50 MATH1A @ ?
+TR 11:00-12:15 CHEM1B @ ?
+=====
+## MATH 1A, section 1A
+MATH 1A Section 1A MWF 9:00 AM - 9:50 AM SCI 205
+-----
+MWF 9:00-9:50 MATH1A @ SCI 205
+=====
+## Codes with one digit and titles, rooms on their own line
+MATH 1A Calculus
+MWF 10:00 AM - 10:50 AM
+Wheeler 150
+CHEM 1AL General Chemistry
+TR 2:00 PM - 3:15 PM
+Marlow 1
+PHYS 7B Physics
+MW 4:00 PM - 5:15 PM
+Harmon 4
+-----
+MWF 10:00-10:50 MATH1A @ Wheeler 150
+TR 14:00-15:15 CHEM1AL @ ?
+MW 16:00-17:15 PHYS7B @ ?
+=====
+## One digit without a letter
+MATH 1 Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205
+ECON 2 Macroeconomics
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1 @ SCI 205
+TR 11:00-12:15 ECON2 @ TECH 144
+=====
+## One digit in one piece
+MATH1A MWF 9:00-9:50 SCI 205
+CHEM3B TR 11:00-12:15 TECH 144
+-----
+MWF 9:00-9:50 MATH1A @ SCI 205
+TR 11:00-12:15 CHEM3B @ TECH 144
+=====
+## A mix of usual codes and one digit, one line each
+MATH 1B MWF 9:00 AM - 9:50 AM SCI 205
+HIST 105 TR 11:00 AM - 12:15 PM HUM 130
+CS 61A MWF 2:00 PM - 2:50 PM Wheeler 150
+-----
+MWF 9:00-9:50 MATH1B @ SCI 205
+TR 11:00-12:15 HIST105 @ HUM 130
+MWF 14:00-14:50 CS61A @ Wheeler 150
+=====
+## A class with one digit has no time
+MATH 1A Calculus
+MWF 9:00 AM - 9:50 AM
+SCI 205
+CHEM 3A Organic Chemistry
+Online
+ENGL 101 Composition
+TR 11:00 AM - 12:15 PM
+HUM 130
+-----
+MWF 9:00-9:50 MATH1A @ SCI 205
+TR 11:00-12:15 ENGL101 @ HUM 130
+=====
+## The lab of a class with one digit is left out
+CHEM 1A General Chemistry
+Lecture
+MWF 9:00 AM - 9:50 AM
+Marlow 1
+Lab
+T 2:00 PM - 4:50 PM
+Corbin 105
+MATH 1B Calculus
+Lecture
+TR 11:00 AM - 12:15 PM
+Tilden 10
+-----
+MWF 9:00-9:50 CHEM1A @ ?
+TR 11:00-12:15 MATH1B @ Tilden 10
+=====
+## Times first, codes with one digit
+9:00 AM - 9:50 AM MWF
+MATH 1A Calculus
+SCI 205
+11:00 AM - 12:15 PM TR
+PHYS 4A Mechanics
+SCI 5
+-----
+MWF 9:00-9:50 MATH1A @ SCI 205
+TR 11:00-12:15 PHYS4A @ ?
+=====
+## Days as headings, one digit
+Monday
+MATH 1A
+9:00 AM - 9:50 AM
+SCI 205
+Tuesday
+CHEM 1B
+11:00 AM - 12:15 PM
+TECH 144
+-----
+M 9:00-9:50 MATH1A @ SCI 205
+T 11:00-12:15 CHEM1B @ TECH 144
+=====
+## Commas and quotes, one digit
+"Course","Credits","Days","Start Time","End Time","Room"
+"MATH 1A","4.0","MWF","9:00 AM","9:50 AM","SCI 205"
+"ENGL 1B","3.0","TR","11:00 AM","12:15 PM","HUM 130"
+-----
+MWF 9:00-9:50 MATH1A @ SCI 205
+TR 11:00-12:15 ENGL1B @ HUM 130
+=====
+## Day first with one digit and a title that ends in one
+Mon 9:00-9:50 MATH 1 Calculus 1 Room 1
+Tue 9:00-9:50 PHYS 2 Physics 2 Room 2
+-----
+M 9:00-9:50 MATH1 @ ?
+T 9:00-9:50 PHYS2 @ ?
+=====
+## MATH 1 at one o'clock
+MATH 1 MWF 1:00 PM - 1:50 PM Hall 1
+PHYS 1 TR 1 PM - 2 PM Hall 2
+-----
+MWF 13:00-13:50 MATH1 @ ?
+TR 13:00-14:00 PHYS1 @ ?
+=====
+## A single class with one digit and nothing else
+PHYS 4A
+TR 6:00 PM - 7:15 PM
+-----
+TR 18:00-19:15 PHYS4A
+=====
+## Berkeley, long subjects, rooms by name
+PHYSICS 7A - Physics for Scientists
+Lecture 001
+MWF 9:00 am - 9:59 am
+Pimentel 1
+COMPSCI 61A - Structure of Computer Programs
+Lecture 001
+MWF 10:00 am - 10:59 am
+Wheeler 150
+ENGLISH 1B
+Lecture 002
+TR 11:00 am - 12:29 pm
+Dwinelle 88
+-----
+MWF 9:00-9:59 PHYSICS7A @ ?
+MWF 10:00-10:59 COMPSCI61A @ Wheeler 150
+TR 11:00-12:29 ENGLISH1B @ Dwinelle 88
+=====
+## A single class with one digit
+MATH 1A MWF 9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 MATH1A
+=====
+## Math 1A in small letters
+Math 1A
+MWF 9:00 AM - 9:50 AM
+Chem 1AL
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1A
+TR 11:00-12:15 CHEM1AL
+=====
+## Dartmouth: one digit without a letter, one of them unusual
+MATH 3
+MWF 10:10 AM - 11:15 AM
+Kemeny 008
+WRIT 5
+TR 2:25 PM - 4:15 PM
+Reed 104
+ENGS 3
+MWF 12:50 PM - 1:55 PM
+Cummings 200
+-----
+MWF 10:10-11:15 MATH3 @ ?
+TR 14:25-16:15 WRIT5 @ Reed 104
+MWF 12:50-13:55 ENGS3 @ Cummings 200
+=====
+## Unusual subjects only, two of them
+PWR 1
+TTh 9:00 AM - 10:20 AM
+ESF 7
+MWF 1:30 PM - 2:20 PM
+-----
+TR 9:00-10:20 PWR1
+MWF 13:30-14:20 ESF7
+=====
+## A saved week
+Monday 09:00 MATH 1A LEC Hall 1130
+Monday 11:00 CHEM 3 LEC
+Wednesday 09:00 MATH 1A LEC Hall 1130
+-----
+MW 9:00 MATH1A @ Hall 1130
+M 11:00 CHEM3
+=====
+## Rooms called like subjects under each time of classes by name
+Calculus
+MWF 9:00 AM - 9:50 AM
+CHEM 5
+World History
+TR 11:00 AM - 12:15 PM
+MATH 2
+-----
+-
+=====
+## Hours behind a subject by its name
+MATH 9 - 9:50 AM MWF
+CHEM 1-2 PM TR
+-----
+-
+=====
+## A calendar with one digit
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+SUMMARY:MATH 1A Lecture
+LOCATION:Evans 10
+DTSTART;TZID=America/Toronto:20260914T090000
+DTEND;TZID=America/Toronto:20260914T095000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:CHEM 1AL Laboratory
+DTSTART;TZID=America/Toronto:20260915T140000
+DTEND;TZID=America/Toronto:20260915T165000
+RRULE:FREQ=WEEKLY
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:WEEK 1
+DTSTART;TZID=America/Toronto:20260914T080000
+DTEND;TZID=America/Toronto:20260914T083000
+END:VEVENT
+END:VCALENDAR
+-----
+MWF 9:00-9:50 MATH1A @ Evans 10
+=====
+## Google's table with one digit
+Subject,Start Date,Start Time,End Date,End Time,Location
+MATH 1A Lecture,09/14/2026,9:00 AM,09/14/2026,9:50 AM,Evans 10
+CHEM 3A Lecture,09/15/2026,11:00 AM,09/15/2026,12:15 PM,Pimentel 1
+-----
+M 9:00-9:50 MATH1A @ Evans 10
+T 11:00-12:15 CHEM3A @ ?
+=====
+## A lab, a discussion and a tutorial of one digit
+CHEM 1A LEC MWF 9:00-9:50
+CHEM 1A LAB T 14:00-16:50
+MATH 1B LEC TR 11:00-12:15
+MATH 1B TUT F 10:00-10:50
+-----
+MWF 9:00-9:50 CHEM1A
+TR 11:00-12:15 MATH1B
+=====
+## PeopleSoft with one digit
+MATH 1A - Calculus
+Status	Units	Grading
+Enrolled	4.00	Graded
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+1234	001	Lecture	MoWeFr 9:00AM - 9:50AM	Evans 10	Jane Smith	08/24/2026 - 12/11/2026
+CHEM 3A - Organic Chemistry
+Status	Units	Grading
+Enrolled	3.00	Graded
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+1240	001	Lecture	TuTh 11:00AM - 12:15PM	Pimentel 1	Lee Park	08/24/2026 - 12/11/2026
+-----
+MWF 9:00-9:50 MATH1A @ Evans 10
+TR 11:00-12:15 CHEM3A @ ?
+=====
+## WEEK 1, UNIT 2 and LEC 1 between classes with one digit
+WEEK 1
+MATH 1A
+LEC 1
+MWF 9:00 AM - 9:50 AM
+UNIT 2
+CHEM 1B
+LEC 2
+TR 11:00 AM - 12:15 PM
+HALL 1A
+-----
+MWF 9:00-9:50 MATH1A
+TR 11:00-12:15 CHEM1B @ ?

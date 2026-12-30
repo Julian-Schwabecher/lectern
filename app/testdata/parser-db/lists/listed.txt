@@ -1536,6 +1536,7 @@ MW
 Tom Brown
 -----
 MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 ENGL1A @ SCI 210
 MW 13:00-14:15 PHYS110 @ SCI 220
 =====
 ## A second time without days between two rooms, and a class with a room named like a course
