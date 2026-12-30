@@ -90,6 +90,37 @@ public sealed class LibraryEditTests : IDisposable
     }
 
     [Fact]
+    public async Task A_lecture_moved_by_hand_takes_the_folders_class_with_the_new_name()
+    {
+        box.Put("Vocab/Biology.txt", "cell\n");
+        var json = box.Lecture(Old, "Algebra", id: "a");
+        Directory.CreateDirectory(box.At("Transcripts/Biology"));
+        File.Move(json, box.At($"Transcripts/Biology/{Old}.json"));
+        await File.WriteAllBytesAsync(box.At($"Transcripts/Biology/{Old}.md"), [0xFF, 0xFE, 65, 0]);   // saved by Notepad
+        File.Move(json[..^5] + ".md", box.At("elsewhere.md"));
+        var library = await box.Open();
+
+        library.Rename(library.Lectures.Single(), "Cells");
+
+        var data = LibraryBox.Read(box.At("Transcripts/Biology/2026-10-05 09.00 Cells.json"));
+        Assert.Equal(("Biology", "class"), ((string)data["class"]!, (string)data["kind"]!));
+        Assert.Equal([0xFF, 0xFE, 65, 0], await File.ReadAllBytesAsync(box.At("Transcripts/Biology/2026-10-05 09.00 Cells.md")));
+    }
+
+    [Fact]
+    public async Task A_stale_lecture_never_stands_for_another_one()
+    {
+        var path = box.Lecture("t", id: "a");
+        var library = await box.Open();
+        var stale = library.Lectures.Single();
+        File.Delete(path);
+        box.Lecture("t", id: "b");
+
+        Assert.Throws<InvalidOperationException>(() => library.Delete(stale));
+        Assert.Empty(box.Bin.Calls);
+    }
+
+    [Fact]
     public async Task Nothing_changes_when_a_file_is_held()
     {
         Full();

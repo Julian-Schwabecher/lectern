@@ -58,7 +58,11 @@ public sealed partial class Library
         if (all.Count > 0)
         {
             var need = all.SelectMany(LibraryChange.Inside).Sum(f => new FileInfo(f).Length);
-            Directory.CreateDirectory(inbox);
+            try { Directory.CreateDirectory(inbox); }
+            catch (Exception e) when (Files.IsBusy(e))
+            {
+                throw new InvalidOperationException("The recordings folder can't be reached. Is its disk connected?", e);
+            }
             if (FreeBytes(inbox) is { } free && free < need + 200_000_000)
                 throw new InvalidOperationException("There is not enough room on this disk for these files.");
         }

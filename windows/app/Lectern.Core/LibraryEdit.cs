@@ -10,6 +10,7 @@ namespace Lectern.Core;
 public sealed partial class Library
 {
     static readonly JsonSerializerOptions Written = new(Files.Json) { NewLine = "\n" };   // as the engine ends its lines
+    static readonly UTF8Encoding Strict = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     static readonly string[] PublishExts = [".md", ".json", ".srt", ".notes.md", ".otter-summary.txt", ".import-summary.txt"];
 
     static byte[] Utf8(string text) => Encoding.UTF8.GetBytes(text);
@@ -62,7 +63,8 @@ public sealed partial class Library
     /// Meetings, and no other lecture's. Null for one elsewhere, which is only ever read.</summary>
     (string Audio, List<string> Beside)? RecordingOf(Entry entry)
     {
-        if (entry.Lecture.AudioPath is not { } audio || !IsBelow(audio, _paths.Meetings) || entry.Head.Audio is not { } said) return null;
+        if (entry.Lecture.AudioPath is not { } audio || !IsBelow(audio, _paths.Meetings) || entry.Head.Audio is not { } said
+            || !RecordingExts.Contains(Path.GetExtension(audio))) return null;
         if (_state.Entries.Any(o => o.Path != entry.Path && o.Lecture.AudioPath is { } other && LibraryNames.Same(other, audio))) return null;
         // Found by its name only: "New Recording 5" can be anybody's, so it has to be the one there is.
         if (Stored(said) != audio)
@@ -106,7 +108,7 @@ public sealed partial class Library
             var mine = files.ToHashSet(StringComparer.Ordinal);
             taken = Directory.EnumerateFileSystemEntries(folder).Where(f => !mine.Contains(f)).Select(f => LibraryNames.Key(Path.GetFileName(f))).ToHashSet();
         }
-        var endings = files.Select(f => Path.GetFileName(f)[oldStem.Length..]).Concat([".md", ".json", ".fast.json"]).ToList();
+        var endings = files.Select(f => LibraryNames.Ending(f, oldStem)).Concat([".md", ".json", ".fast.json"]).ToList();
         var free = stem;
         for (var n = 2; endings.Any(end => taken.Contains(LibraryNames.Key(free + end))); n++) free = $"{stem} ({n})";
         return free;
@@ -131,9 +133,31 @@ public sealed partial class Library
         if (!data.ContainsKey("ready")) data["ready"] = status != "draft";
     }
 
-    /// <summary>The old name inside a Markdown file, as in its heading. The recording keeps its own.</summary>
-    static string Reworded(string text, string old, string stem) => string.Concat(
-        text.Split('\n').Select((line, i) => (i == 0 ? "" : "\n") + (line.StartsWith("- Recorded file:") ? line : line.Replace(old, stem))));
+    /// <summary>A Markdown file under the new name, with the old one replaced inside it too, as in its heading. The
+    /// recording keeps its own. One that is no UTF-8 is only moved: rewriting it would lose its letters.</summary>
+    static void Reword(LibraryChange change, string path, string target, string old, string stem)
+    {
+        string text;
+        try { text = Strict.GetString(TranscriptReader.Bytes(path)); }
+        catch (DecoderFallbackException)
+        {
+            change.Move(path, target);
+            return;
+        }
+        var lines = text.Split('\n').Select(line => line.TrimStart('\uFEFF').StartsWith("- Recorded file:") ? line : line.Replace(old, stem));
+        change.Write(target, Utf8(string.Join('\n', lines)));
+        change.Remove(path);
+    }
+
+    /// <summary>Somebody moved it to another class's folder by hand, and the JSON names the old class still (adopt()).</summary>
+    static void Adopt(JsonObject data, string? cls, ClassLists lists)
+    {
+        var said = Said(data, "class");
+        if (cls == null || said != null && LibraryNames.Same(said, cls) || said == null && !lists.Has(cls)) return;
+        data["class"] = cls;
+        if (data.ContainsKey("kind")) data["kind"] = lists.Kind(cls);
+        if (data.ContainsKey("unsorted")) data["unsorted"] = false;
+    }
 
     string Relative(string folder, string stem) => Path.GetRelativePath(_paths.Transcripts, Path.Combine(folder, stem)).Replace('\\', '/');
 
@@ -175,28 +199,28 @@ public sealed partial class Library
         stem = FreeStem(folder, stem, old, files);
         var were = Snapshot(folder, old);
         var change = new LibraryChange();
+        var said = entry.Head.Class;
         foreach (var path in files)
         {
-            var end = Path.GetFileName(path)[old.Length..];
+            var end = LibraryNames.Ending(path, old);
             var target = Path.Combine(folder, stem + end);
             if (end == ".json" || end == ".fast.json" && Files.ReadObject(path) != null)
             {
                 var data = ReadWhole(path);
+                Adopt(data, cls, lists);
                 Renamed(data, stem, lists);
                 change.Write(target, Utf8(data));
                 change.Remove(path);
             }
             else if (end.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && File.Exists(path))
-            {
-                change.Write(target, Utf8(Reworded(Files.ReadText(path), old, stem)));
-                change.Remove(path);
-            }
+                Reword(change, path, target, old, stem);
             else change.Move(path, target);
         }
         Alternates(change, folder, old, stem);
         change.Commit();
         Refer(folder, old, folder, stem);
-        Publish(entry, cls, cls, folder, old, stem, were);
+        var copied = said != null && _state.Lists.CourseFolder(said) != null ? said : cls;
+        Publish(entry, copied, cls, folder, old, stem, were);
     });
 
     /// <summary>A second recording of this lecture names it.</summary>
@@ -242,7 +266,7 @@ public sealed partial class Library
         var audio = recording is { } found ? Refile(change, found.Audio, found.Beside, cls) : null;
         foreach (var path in files)
         {
-            var end = Path.GetFileName(path)[old.Length..];
+            var end = LibraryNames.Ending(path, old);
             var target = Path.Combine(to, stem + end);
             if (end == ".json" || end == ".fast.json" && Files.ReadObject(path) != null)
             {
@@ -262,10 +286,7 @@ public sealed partial class Library
             }
             else if (same) continue;
             else if (stem != old && end.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && File.Exists(path))
-            {
-                change.Write(target, Utf8(Reworded(Files.ReadText(path), old, stem)));
-                change.Remove(path);
-            }
+                Reword(change, path, target, old, stem);
             else change.Move(path, target);
         }
         if (stem != old) Alternates(change, from, old, stem);
@@ -298,7 +319,7 @@ public sealed partial class Library
         var all = LectureFiles(entry);
         if (RecordingOf(entry) is { } recording) all.AddRange([recording.Audio, .. recording.Beside]);
         NotAtWork(entry, all);
-        var files = all.SelectMany(LibraryChange.Inside).ToList();
+        var files = all.SelectMany(LibraryChange.Inside).Distinct().ToList();
         // Lectern's own copies in the course folder go along. A corrected one stays: it is somebody's work.
         if (Course(entry, entry.Lecture.Class) is { } course)
             foreach (var (ext, bytes) in Snapshot(folder, entry.Stem))
@@ -314,8 +335,11 @@ public sealed partial class Library
             throw new InvalidOperationException("The lecture could not be moved to the Recycle Bin. Close what has its files open and try again.", e);
         }
         foreach (var slides in all.Where(Directory.Exists))
-            if (!Directory.EnumerateFiles(slides, "*", SearchOption.AllDirectories).Any())
-                Directory.Delete(slides, recursive: true);
+            try
+            {
+                if (!Directory.EnumerateFiles(slides, "*", SearchOption.AllDirectories).Any()) Directory.Delete(slides, recursive: true);
+            }
+            catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"left behind: {slides}"); }
         Index(Relative(folder, entry.Stem), null, null);
     });
 
@@ -408,6 +432,7 @@ public sealed partial class Library
         string oldJson = Path.Combine(fromFolder, old + ".json"), newJson = Path.Combine(toFolder, stem + ".json");
         Change(Path.Combine(_paths.Meetings, "renames.json"), data =>
         {
+            if (was == now) return null;
             var names = data as JsonObject ?? [];
             foreach (var key in names.Where(p => p.Value?.ToString().Replace('\\', '/') == was).Select(p => p.Key).ToList()) names[key] = now;
             names[was] = now;

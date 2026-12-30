@@ -166,16 +166,18 @@ public sealed partial class Library : ILibrary, IDisposable
     static List<(FileInfo File, string[] Folders)> Walk(string root)
     {
         var found = new List<(FileInfo, string[])>();
+        var all = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 };
         var left = new Stack<(DirectoryInfo, string[])>();
         left.Push((new DirectoryInfo(root), []));
         while (left.TryPop(out var next))
         {
             var (folder, folders) = next;
-            foreach (var item in folder.EnumerateFileSystemInfos())
+            foreach (var item in folder.EnumerateFileSystemInfos("*", all))
             {
                 if (item is DirectoryInfo sub)
                 {
-                    if (!IsHiddenFolder(sub.Name) && sub.LinkTarget == null) left.Push((sub, [.. folders, sub.Name]));
+                    // Not for ever: a junction can lead back up.
+                    if (!IsHiddenFolder(sub.Name) && folders.Length < 4) left.Push((sub, [.. folders, sub.Name]));
                 }
                 else if (IsTranscriptName(item.Name)) found.Add(((FileInfo)item, folders));
             }
@@ -250,7 +252,7 @@ public sealed partial class Library : ILibrary, IDisposable
             var started = LibraryNames.StartedAt(stem, cls, lists);
             if (started is { TimeOfDay.Ticks: 0 })   // the name has the day alone
                 started = new[] { head.ScheduledStart, head.StartedAt }.Select(s => Stated(s, started.Value)).FirstOrDefault(s => s != null) ?? started;
-            var title = LibraryNames.Title(stem, cls, lists).Normalize(NormalizationForm.FormC);
+            var title = LibraryNames.Nfc(LibraryNames.Title(stem, cls, lists));
             var lecture = new Lecture(id, title, cls, started, TimeSpan.FromSeconds(head.Duration),
                 head.IsFinal ? LectureState.Final : LectureState.Draft, content.Path, Audio(head, cls, processed));
             var notes = new FileInfo(Notes(content.Path));
@@ -259,9 +261,10 @@ public sealed partial class Library : ILibrary, IDisposable
         entries = [.. entries.OrderByDescending(e => e.Lecture.StartedAt ?? DateTime.MinValue)
             .ThenByDescending(e => e.Stem, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Path, StringComparer.Ordinal)];
 
-        var classes = folders.Concat(lists.Classes).Select(n => n.Normalize(NormalizationForm.FormC))
+        var classes = folders.Concat(lists.Classes).Select(LibraryNames.Nfc)
             .DistinctBy(LibraryNames.Key).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
-        var signature = string.Join('\n', entries.Select(e => $"{e.Lecture} {e.Content.Stamp} {e.Notes.Ticks}").Concat(classes));
+        var signature = string.Join('\n', entries.Select(e =>
+            $"{e.Lecture} {e.Content.Stamp.Item1.Ticks} {e.Content.Stamp.Item2} {e.Notes.Ticks}").Concat(classes));
         var changed = signature != before.Signature;
         _state = new(entries, changed ? entries.Select(e => e.Lecture).ToList() : before.Lectures, classes, lists, signature);
         return changed;
@@ -322,8 +325,12 @@ public sealed partial class Library : ILibrary, IDisposable
 
     // MARK: reading
 
+    /// <summary>By its id, which stays through renames. Another lecture that has its old path now is not it, unless
+    /// the id was only that path, as for a transcript from before there were ids.</summary>
     Entry? Find(Lecture lecture) =>
-        _state.Entries.FirstOrDefault(e => e.Path == lecture.JsonPath) ?? _state.Entries.FirstOrDefault(e => e.Lecture.Id == lecture.Id);
+        _state.Entries.FirstOrDefault(e => e.Path == lecture.JsonPath && e.Lecture.Id == lecture.Id)
+        ?? _state.Entries.FirstOrDefault(e => e.Lecture.Id == lecture.Id)
+        ?? _state.Entries.FirstOrDefault(e => e.Path == lecture.JsonPath && lecture.Id.EndsWith(e.Stem, StringComparison.Ordinal));
 
     public Transcript Open(Lecture lecture)
     {

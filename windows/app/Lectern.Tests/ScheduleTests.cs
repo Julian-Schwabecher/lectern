@@ -153,6 +153,12 @@ public sealed class ScheduleTests : IDisposable
         Assert.Equal([At(10, 2, 9), At(10, 9, 9)], all.Where(s => s.Class == "Seminar").Select(s => s.Start));
         Assert.Equal(3, again.Times.Count);
 
+        // A typed row without a first day starts today and stays there.
+        again.Save([.. again.Times, new("Club", DayOfWeek.Wednesday, new(18, 0), new(19, 0), null, null, null, null)]);
+        clock.Local = clock.Local.AddDays(14);
+        again.Save(again.Times);
+        Assert.Equal(At(9, 16, 18), again.Between(At(9, 1), At(12, 31)).First(s => s.Class == "Club").Start);
+
         // Narrowing the dates of a row keeps its holiday.
         rows = [.. again.Times];
         var math = rows.FindIndex(r => r.Class == "MATH101");

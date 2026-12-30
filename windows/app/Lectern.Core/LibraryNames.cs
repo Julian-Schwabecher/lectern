@@ -21,7 +21,17 @@ internal static partial class LibraryNames
     private static partial Regex Generic();
 
     /// <summary>One spelling for comparing: a Mac may hand over an accent as a letter and a mark.</summary>
-    public static string Key(string name) => name.Normalize(NormalizationForm.FormC).ToUpperInvariant();
+    public static string Key(string name) => Nfc(name).ToUpperInvariant();
+
+    /// <summary>Windows takes names that are no text, which cannot be normalized. They stay as they are.</summary>
+    public static string Nfc(string text)
+    {
+        try { return text.Normalize(NormalizationForm.FormC); }
+        catch (ArgumentException) { return text; }
+    }
+
+    /// <summary>What follows the lecture's name in one of its files: ".md", ".fast.json".</summary>
+    public static string Ending(string path, string stem) => Nfc(Path.GetFileName(path))[Nfc(stem).Length..];
 
     public static bool Same(string a, string b) => Key(a) == Key(b);
 
@@ -104,7 +114,7 @@ internal sealed class ClassLists
                 try { lines = Files.ReadText(file).Split('\n'); }
                 catch (Exception e) when (Files.IsBusy(e)) { }   // the name alone still says the class
                 var folder = lines.Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("@folder:", StringComparison.OrdinalIgnoreCase))?[8..].Trim();
-                lists._lists[LibraryNames.Key(name)] = new(name.Normalize(NormalizationForm.FormC),
+                lists._lists[LibraryNames.Key(name)] = new(LibraryNames.Nfc(name),
                     lines.Any(l => l.Trim().Equals("@noclass", StringComparison.OrdinalIgnoreCase)), string.IsNullOrEmpty(folder) ? null : Expand(folder));
             }
         }

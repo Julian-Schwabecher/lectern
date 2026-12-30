@@ -11,7 +11,9 @@ public sealed class Folders : IDisposable
     public Folders()
     {
         Paths = new(Path.Combine(_root, "support"), Path.Combine(_root, "meetings"), Path.Combine(_root, "engine"));
-        foreach (var folder in new[] { Paths.Support, Paths.Meetings, Paths.Engine }) Directory.CreateDirectory(folder);
+        // With a runtime folder of its own, or a test would write its stand-in for Python into the one of this PC.
+        foreach (var folder in new[] { Paths.Meetings, Paths.Engine, Path.Combine(Paths.Support, "runtime") })
+            Directory.CreateDirectory(folder);
     }
 
     public static string Put(string path, string text = "")

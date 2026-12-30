@@ -83,6 +83,6 @@ sealed class LibraryBox : IDisposable
     {
         foreach (var library in _open) library.Dispose();
         try { Directory.Delete(_root, recursive: true); }
-        catch (IOException) { }
+        catch (Exception e) when (Files.IsBusy(e)) { }
     }
 }

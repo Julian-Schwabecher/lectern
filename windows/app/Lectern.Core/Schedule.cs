@@ -50,8 +50,7 @@ public sealed class Schedule : ISchedule, ITimetable
     // MARK: what is stored
 
     /// <summary>As the Mac's StoredUpload, which takes no notice of the rows.</summary>
-    sealed record Upload(string FileName, string Text, string? StartDate = null, string? EndDate = null, List<Row>? Rows = null, string? SavedOn = null,
-        List<string>? Seen = null);
+    sealed record Upload(string FileName, string Text, string? StartDate = null, string? EndDate = null, List<Row>? Rows = null, List<string>? Seen = null);
 
     /// <summary>A row of the table. Of: it is as the calendar file has it, so the file's own dates count and not every week;
     /// these are its events there.</summary>
@@ -125,10 +124,11 @@ public sealed class Schedule : ISchedule, ITimetable
                     var (cls, course) = read is null ? Resolve(t.Class) : (t.Class, read.Course);
                     return new Row(cls, course, t.Day, Clock(t.Start), Clock(t.End), Blank(t.Room), t.Kind?.ToLowerInvariant() ?? "lecture",
                         // Of a file's row only dates that were narrowed are kept: the file's own move with the time zone.
-                        Day(read is null || t.From != read.Time.From ? t.From : null), Day(read is null || t.Until != read.Time.Until ? t.Until : null),
+                        // A typed row without a first day starts today, and stays there when the table is saved again.
+                        Day(read is null ? t.From ?? DateOnly.FromDateTime(LocalNow) : t.From != read.Time.From ? t.From : null), Day(read is null || t.Until != read.Time.Until ? t.Until : null),
                         read?.Slots.Select(f => f.Source).Distinct().ToList());
                 }).ToList();
-                var upload = new Upload(from?.Name ?? "Typed", from?.Text ?? "", Rows: rows, SavedOn: Day(DateOnly.FromDateTime(LocalNow)),
+                var upload = new Upload(from?.Name ?? "Typed", from?.Text ?? "", Rows: rows,
                     Seen: from?.Rows.SelectMany(r => r.Slots).Select(f => f.Source).Distinct().ToList());
                 Files.WriteJson(UploadFile, JsonSerializer.SerializeToNode(upload, Compact));
                 (_upload, _uploadStamp, _pending, _built, _recorded) = (upload, Stamp(UploadFile), null, null, null);
@@ -253,7 +253,8 @@ public sealed class Schedule : ISchedule, ITimetable
             {
                 var upload = stamp.Length == 0 ? null : Files.ReadJson<Upload>(UploadFile);
                 // Held by another program for a moment: what was read before still counts.
-                if (upload is not null || stamp.Length == 0) (_upload, _uploadStamp, _built) = (upload, stamp, null);
+                if (upload is not null || stamp.Length == 0)
+                    (_upload, _uploadStamp, _built) = (upload is { Text: null } ? upload with { Text = "" } : upload, stamp, null);
             }
         }
         if (now - _scanned >= RecordingsFresh || now < _scanned)
@@ -308,7 +309,7 @@ public sealed class Schedule : ISchedule, ITimetable
             {
                 foreach (var row in upload.Rows)
                 {
-                    var (found, time) = Expand(row, file, Parse(upload.SavedOn) ?? DateOnly.FromDateTime(today), today);
+                    var (found, time) = Expand(row, file, today);
                     slots.AddRange(found);
                     times.Add(time);
                 }
@@ -338,7 +339,7 @@ public sealed class Schedule : ISchedule, ITimetable
 
     /// <summary>The classes of a row, and the row as the window shows it: the file's own dates and hours while the row is
     /// as the file has it, else every week.</summary>
-    static (List<ClassSlot> Slots, ClassTime Time) Expand(Row row, List<FileSlot> file, DateOnly savedOn, DateTime today)
+    static (List<ClassSlot> Slots, ClassTime Time) Expand(Row row, List<FileSlot> file, DateTime today)
     {
         var from = Parse(row.From);
         var until = Parse(row.Until);
@@ -361,7 +362,7 @@ public sealed class Schedule : ISchedule, ITimetable
             });
         }
         var found = new List<ClassSlot>();
-        var first = from ?? savedOn;
+        var first = from ?? DateOnly.FromDateTime(today);
         var last = until ?? DateOnly.FromDateTime(today.AddDays(DaysAhead));
         var day = first.AddDays(((int)row.Day - (int)first.DayOfWeek + 7) % 7);
         for (var n = 0; day <= last && n < 200; day = day.AddDays(7), n++)

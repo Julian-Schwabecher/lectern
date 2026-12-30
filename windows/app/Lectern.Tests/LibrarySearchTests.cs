@@ -21,7 +21,7 @@ public sealed class LibrarySearchTests(ITestOutputHelper output) : IDisposable
 
         var hits = library.Search("EQUATION");
         Assert.Equal(["new", "old", "old"], hits.Select(h => h.Lecture.Id));
-        Assert.Equal([9.0, 14, 101], hits.Select(h => h.Time!.Value));
+        Assert.Equal([6.0, 14, 101], hits.Select(h => h.Time!.Value));
 
         var one = library.Search("schrodinger wave").Single();
         Assert.Equal((10.0, "Schrödinger wrote the wave equation"), (one.Time!.Value, one.Snippet));

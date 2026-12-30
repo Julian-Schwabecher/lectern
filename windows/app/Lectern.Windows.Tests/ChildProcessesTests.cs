@@ -25,15 +25,4 @@ public class ChildProcessesTests
         Assert.True(child.WaitForExit(10_000));
         Assert.True(grandchild.WaitForExit(10_000));
     }
-
-    [Fact]
-    public void AskToStopEndsItAndWhatItStarted()
-    {
-        using var children = ChildProcesses.Separate();
-        var (child, grandchild) = Start(children);
-        Assert.True(children.AskToStop(child));
-        Assert.True(child.WaitForExit(10_000));
-        Assert.True(grandchild.WaitForExit(10_000));
-        Assert.True(children.AskToStop(child));   // it has ended already
-    }
 }

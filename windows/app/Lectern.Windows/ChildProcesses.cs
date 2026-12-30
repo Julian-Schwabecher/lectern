@@ -32,19 +32,6 @@ public sealed partial class ChildProcesses : IChildProcesses, IDisposable
         catch (InvalidOperationException) { }   // it has ended already
     }
 
-    /// <summary>Ending the process is how every command of the engine is stopped: what it started ends with it, and the
-    /// next run finishes what it was saving (windows/engine/README.md).</summary>
-    public bool AskToStop(Process child)
-    {
-        try
-        {
-            if (!child.HasExited) child.Kill(entireProcessTree: true);
-            return true;
-        }
-        catch (InvalidOperationException) { return true; }
-        catch (Exception e) when (e is Win32Exception or AggregateException) { return false; }
-    }
-
     static Job NewJob()
     {
         var job = CreateJobObject(0, 0);

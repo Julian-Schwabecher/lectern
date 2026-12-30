@@ -342,8 +342,8 @@ public sealed class IcsCalendar
         if (!DateTime.TryParseExact(value, ["yyyyMMdd'T'HHmmss", "yyyyMMdd'T'HHmm"], culture, DateTimeStyles.None, out var wall) || !Sane(wall)) return null;
         return new(wall, utc ? new UtcZone() : property.Parameters.TryGetValue("TZID", out var id) ? zone(id) : null, false);
 
-        // Far from now it is a mistake, and near the ends of what a date can be it breaks the sums.
-        static bool Sane(DateTime t) => t.Year is >= 1900 and <= 2999;
+        // Outlook starts its zones in 1601. Near the ends of what a date can be the sums break.
+        static bool Sane(DateTime t) => t.Year is >= 1601 and <= 2999;
     }
 
     /// <summary>A zone this computer knows, by its IANA or Windows name, also behind a prefix such as "/mozilla.org/x/".</summary>

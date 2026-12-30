@@ -10,8 +10,6 @@ public interface IRecycleBin
 public interface IChildProcesses
 {
     void Adopt(System.Diagnostics.Process child);
-    /// <summary>Asks it to end cleanly. False when it could not be asked.</summary>
-    bool AskToStop(System.Diagnostics.Process child);
 }
 
 public interface IScheduledTasks

@@ -52,7 +52,7 @@ public sealed class Engine : IEngine, IDisposable
         _timer = new Timer(_ => Poll(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
     }
 
-    /// <summary>Asks a running download or command to stop and waits a few seconds for it. A draft pass goes on: it is a
+    /// <summary>Ends a running download or command and waits a few seconds for it. A draft pass goes on: it is a
     /// program of its own, and closing Lectern must not cut a transcript off.</summary>
     public void Dispose()
     {
@@ -473,12 +473,7 @@ public sealed class Engine : IEngine, IDisposable
         python.Start();
         _children.Adopt(python);
         python.BeginErrorReadLine();
-        using var stopping = either.Token.Register(() =>
-        {
-            if (_children.AskToStop(python)) return;
-            try { python.Kill(entireProcessTree: true); }
-            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-        });
+        using var stopping = either.Token.Register(() => AgentRun.End(python));
 
         var output = new System.Text.StringBuilder();
         while (await python.StandardOutput.ReadLineAsync(CancellationToken.None) is { } text)

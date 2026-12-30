@@ -64,6 +64,7 @@ public sealed class LecternServices : IDisposable
         Recorder.WasCutShort += OfferRest;
         Recorder.Changed += s => { if (s.State == RecorderState.Recording) { _notifications.Hide("reminder"); _notifications.Hide("rest"); } };
         _library.Imported += () => { if (!options.Test) _engine.RunNow(); };
+        _library.Changed += _schedule.Refresh;   // a lecture that was moved or renamed can be the recording of another class
         _settings.Changed += Apply;
         _window.ShortcutPressed += Shortcut;
         _minute = new Timer(_ => Remind(), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15));

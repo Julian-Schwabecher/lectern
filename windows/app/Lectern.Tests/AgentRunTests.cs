@@ -23,17 +23,8 @@ public static class Script
 
 public sealed class FakeChildren : IChildProcesses
 {
-    public int Adopted, Asked;
-    /// <summary>In place of ending the process, when a test has its own way to ask.</summary>
-    public Action? Ask;
+    public int Adopted;
     public void Adopt(System.Diagnostics.Process child) => Interlocked.Increment(ref Adopted);
-    public bool AskToStop(System.Diagnostics.Process child)
-    {
-        Interlocked.Increment(ref Asked);
-        if (Ask is null) child.Kill(entireProcessTree: true);
-        else Ask();
-        return true;
-    }
 }
 
 public sealed class AgentRunTests : IDisposable
@@ -51,9 +42,6 @@ public sealed class AgentRunTests : IDisposable
         Lectern.Core.Log.File = _f.Paths.LogFile();
         try
         {
-            // Lectern's own runtime folder is looked for on this PC when the support folder has none.
-            Directory.CreateDirectory(_f.Paths.Runtime());
-            Directory.CreateDirectory(Path.Combine(_f.Paths.Support, "runtime"));
             Assert.Equal(0, AgentRun.Run("draft", _f.Paths, _children));
             Assert.Equal(0, AgentRun.Run("draft", _f.Paths, _children));
             Assert.Single(Log.Split('\n', StringSplitOptions.RemoveEmptyEntries));
@@ -97,13 +85,12 @@ public sealed class AgentRunTests : IDisposable
     }
 
     [UnixFact]
-    public void CancelledItAsksTheEngineToStop()
+    public void CancelledItEndsTheEngineAndWhatItStarted()
     {
-        var (started, asked) = (Path.Combine(_f.Paths.Support, "started"), Path.Combine(_f.Paths.Support, "asked"));
-        Script.Put(_f.Paths.Python(), $"echo > \"{started}\"\nwhile [ ! -f \"{asked}\" ]; do sleep 0.05; done\necho saved\nexit 5\n");
+        var started = Path.Combine(_f.Paths.Support, "started");
+        Script.Put(_f.Paths.Python(), $"echo > \"{started}\"\nsleep 30\necho went on\n");
         Folders.Put(_f.Paths.Script());
         using var stop = new CancellationTokenSource();
-        _children.Ask = () => Folders.Put(asked);
 
         stop.Cancel();
         Assert.Equal(0, AgentRun.Run("draft", _f.Paths, _children, stop.Token));
@@ -113,10 +100,10 @@ public sealed class AgentRunTests : IDisposable
         var run = Task.Run(() => AgentRun.Run("draft", _f.Paths, _children, later.Token));
         Assert.True(SpinWait.SpinUntil(() => File.Exists(started), 10_000));
         later.Cancel();
+        // The sleep holds the output open, so this also shows that it is gone.
         Assert.True(run.Wait(10_000));
-        Assert.Equal(5, run.Result);
-        Assert.Equal(1, _children.Asked);
-        Assert.Contains("saved", Log);
+        Assert.NotEqual(0, run.Result);
+        Assert.DoesNotContain("went on", Log);
     }
 
     [UnixFact]

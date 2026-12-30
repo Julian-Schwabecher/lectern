@@ -111,11 +111,11 @@ public sealed class LibraryTests : IDisposable
         var library = await box.Open();
         var away = box.Outside("away");
 
-        Directory.Move(box.Paths.Meetings, away);
+        Files.Retry(() => Directory.Move(box.Paths.Meetings, away));   // Windows: not while a text is read ahead
         await library.RefreshAsync();
         Assert.Empty(library.Lectures);
 
-        Directory.Move(away, box.Paths.Meetings);
+        Files.Retry(() => Directory.Move(away, box.Paths.Meetings));
         await library.RefreshAsync();
         Assert.Single(library.Lectures);
     }

@@ -7,10 +7,7 @@ namespace Lectern.Core;
 /// writes what it says into the log.</summary>
 public static class AgentRun
 {
-    /// <summary>How long an engine that was asked to stop has before its processes are ended.</summary>
-    static readonly TimeSpan Grace = TimeSpan.FromSeconds(60);
-
-    /// <summary>`stop` is for Lectern.exe --quit: the pass is asked to stop, and its exit code comes back.</summary>
+    /// <summary>`stop` is for Lectern.exe --quit: the pass is ended, and its exit code comes back.</summary>
     public static int Run(string which, LecternPaths paths, IChildProcesses children, CancellationToken stop = default)
     {
         if (which is not ("draft" or "nightly")) return 2;
@@ -42,12 +39,7 @@ public static class AgentRun
             try { python.WaitForExitAsync(stop).GetAwaiter().GetResult(); }
             catch (OperationCanceledException)
             {
-                children.AskToStop(python);
-                if (!python.WaitForExit(Grace))
-                {
-                    try { python.Kill(entireProcessTree: true); }
-                    catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) { }
-                }
+                End(python);
                 python.WaitForExit();
             }
             return python.ExitCode;
@@ -56,6 +48,17 @@ public static class AgentRun
         {
             Log.Write($"the transcriber could not be started: {e.Message}");
             return 1;
+        }
+    }
+
+    /// <summary>Ending the process is how every command of the engine is stopped: what it started ends with it, its locks
+    /// go free, and the next run finishes what it was saving (windows/engine/README.md).</summary>
+    internal static void End(Process python)
+    {
+        try { python.Kill(entireProcessTree: true); }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException)
+        {
+            Log.Write($"the transcriber could not be stopped: {e.Message}");
         }
     }
 
