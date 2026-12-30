@@ -228,8 +228,8 @@ def kept_up(box: Box):
             path.with_suffix(end).rename(box.root / (path.stem + end))
     arrive = lambda name: "shell " + " && ".join(f"mv '{box.root / Path(name).name}{end}' '{box.root / name}{end}'" for end in (".json", ".md"))
     drive(box, "open-window", "page Lectures", "hand-over Calculus", "until 5 Drag it into", "rows 4", "row Not imported yet.", "sees 3 of 4 picked",
-          arrive(new), "refresh", "until 5 4 of 5 picked", "switched Series = on", "switch Limits = off", "close-main", arrive(late),
-          "until 20 3 of 6 picked", "switched Sums = off")
+          arrive(new), "refresh", "until 5 4 of 5 picked", "until 5 Series", "switched Series = on", "switch Limits = off", "close-main", arrive(late),
+          "until 20 3 of 6 picked", "until 5 Sums", "switched Sums = off")
 
 
 @case("handover", "note-first")
