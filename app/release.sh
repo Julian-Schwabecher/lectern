@@ -1,22 +1,33 @@
 #!/bin/zsh
-# Build a Lectern release zip and DMG, sign the zip with the Sparkle key in the login keychain,
-# and add it to docs/appcast.xml. Write the notes first in docs/releases/<version>.md.
+# Build a Lectern release zip and DMG, have Apple notarize them, sign the zip with the Sparkle key in the login
+# keychain, and add it to docs/appcast.xml. Write the notes first in docs/releases/<version>.md.
 #   app/release.sh 0.0.12 11
+# LECTERN_SIGN_IDENTITY names the Developer ID Application identity, LECTERN_NOTARY_PROFILE the notarytool profile.
+# app/NOTARIZING.md says how to get both.
+#   --continue        go on with the app that is built, after Apple took too long: no new build, no second upload
+#   --not-notarized   a release with the ad-hoc signature, for as long as there is no Developer ID
 # Then, in this order, so that the feed never names a file that is not there:
 #   1. Commit app/Info.plist, docs/appcast.xml and docs/releases. Push the commit to a branch, not to main,
 #      and wait for the Mac tests.
 #   2. Publish the files, with the tag on that commit (without --target it lands on the main of before):
 #        gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" "app/build/Lectern-$VERSION.dmg" "app/build/Lectern.dmg" --target "$(git rev-parse HEAD)" --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
+#      Add --draft for the first notarized release, and test it as app/NOTARIZING.md says before step 3.
 #   3. Push the same commit to main. GitHub Pages then serves the new feed.
 # GitHub lists same-day releases by version, so each new short version must be
 # greater than the last published one.
 set -euo pipefail
 HERE="${0:A:h}"
 ROOT="${HERE:h}"
+CONTINUE=""
+NOTARIZE=1
+case "${1:-}" in
+  --continue) CONTINUE=1; shift ;;
+  --not-notarized) NOTARIZE=""; shift ;;
+esac
 VERSION="${1:-}"
 BUILD="${2:-}"
-if [[ -z "$VERSION" || -z "$BUILD" ]]; then
-  echo "usage: app/release.sh <short-version> <build-number>" >&2
+if [[ -z "$VERSION" || -z "$BUILD" || $# -gt 2 ]]; then
+  echo "usage: app/release.sh [--continue | --not-notarized] <short-version> <build-number>" >&2
   echo "example: app/release.sh 0.0.12 11" >&2
   exit 1
 fi
@@ -55,16 +66,102 @@ for old_build, old in listed:
         raise SystemExit(f"{version} ({build}) is not newer than {old} ({old_build}), so no Lectern would install it")
 PY
 
+# So are the certificate, the login at Apple and the Sparkle key: the build takes long, and a release can't do without them.
+APP="$HERE/build/Lectern.app"
+if [[ -n "$NOTARIZE" ]]; then
+  IDENTITY="${LECTERN_SIGN_IDENTITY:-}"
+  if [[ -z "$IDENTITY" || "$IDENTITY" == "-" ]]; then
+    echo "LECTERN_SIGN_IDENTITY is not set. It names the Developer ID Application identity; security find-identity -v -p codesigning lists what this Mac has." >&2
+    echo "Without a Developer ID, app/release.sh --not-notarized $VERSION $BUILD makes a release that macOS blocks until it is allowed in Privacy & Security." >&2
+    exit 1
+  fi
+  FOUND="$(security find-identity -v -p codesigning | grep -iF -- "$IDENTITY" | sed 's/^ *[0-9]*) *//' | sort -u)" || FOUND=""
+  if [[ -z "$FOUND" ]]; then
+    echo "The identity in LECTERN_SIGN_IDENTITY is not in the keychain, or its certificate is not valid. See: security find-identity -v -p codesigning" >&2
+    exit 1
+  fi
+  if [[ "$FOUND" == *$'\n'* ]]; then
+    echo "LECTERN_SIGN_IDENTITY fits more than one identity in the keychain. Use the long number in front of the right one: security find-identity -v -p codesigning" >&2
+    exit 1
+  fi
+  if [[ "$FOUND" != *'"Developer ID Application: '* ]]; then
+    echo "LECTERN_SIGN_IDENTITY is not a Developer ID Application identity. Apple notarizes no other kind." >&2
+    exit 1
+  fi
+  export LECTERN_SIGN_IDENTITY
+  "$HERE/notarize.sh" --check
+else
+  echo "This release will not be notarized: macOS blocks it until it is allowed in Privacy & Security. If a notarized Lectern is out already, do not publish this one. It would be a step backwards for everyone who has that." >&2
+  export LECTERN_SIGN_IDENTITY=-
+fi
+if [[ -n "${SPARKLE_KEY_FILE:-}" ]]; then
+  [[ -r "$SPARKLE_KEY_FILE" ]] || { echo "The file in SPARKLE_KEY_FILE can't be read." >&2; exit 1; }
+elif ! security find-generic-password -a lectern -s https://sparkle-project.org >/dev/null 2>&1; then
+  echo "The Sparkle key is not in the keychain, so no Lectern would take this update. Without it there, SPARKLE_KEY_FILE names a file that holds it." >&2
+  exit 1
+fi
+if [[ -n "$CONTINUE" ]]; then
+  BUILT="$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist" 2>/dev/null) ($(/usr/bin/plutil -extract CFBundleVersion raw "$APP/Contents/Info.plist" 2>/dev/null))" || BUILT="missing"
+  if [[ "$BUILT" != "$VERSION ($BUILD)" ]]; then
+    echo "There is nothing to continue: app/build/Lectern.app is $BUILT, not $VERSION ($BUILD). Run this without --continue." >&2
+    exit 1
+  fi
+fi
+
+DMG="$HERE/build/Lectern-$VERSION.dmg"
+FEED_BEFORE=""
+# Whatever stops the release, the feed is as it was.
+stopped() {
+  local code=$?
+  [[ $code -ne 0 ]] || return 0
+  [[ -z "$FEED_BEFORE" ]] || cp "$FEED_BEFORE" "$ROOT/docs/appcast.xml"
+  if [[ $code -ne 65 && -n "$NOTARIZE" && -f "$APP.submission" ]]; then   # 65: Apple refused it, so it needs a new build
+    echo "The release is not finished, and docs/appcast.xml is as it was. To go on without a new build: app/release.sh --continue $VERSION $BUILD" >&2
+  fi
+}
+trap stopped EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 /usr/bin/plutil -replace CFBundleShortVersionString -string "$VERSION" "$HERE/Info.plist"
 /usr/bin/plutil -replace CFBundleVersion -string "$BUILD" "$HERE/Info.plist"
 
-"$HERE/build.sh" --build-only
+if [[ -z "$CONTINUE" ]]; then
+  rm -f "$APP.submission" "$DMG.submission"
+  "$HERE/build.sh" --build-only
+fi
+if [[ -n "$NOTARIZE" ]]; then
+  "$HERE/check-signature.sh" "$APP"
+  if [[ -n "$CONTINUE" ]] && xcrun stapler validate "$APP" >/dev/null 2>&1; then
+    echo "Lectern.app is notarized already."
+  elif [[ -n "$CONTINUE" && -f "$APP.submission" ]]; then
+    "$HERE/notarize.sh" --submission "$(<"$APP.submission")" "$APP"
+  else
+    "$HERE/notarize.sh" "$APP"
+  fi
+fi
 
+# From here on the app has its ticket, so the zip and the disk image hold it too. Nothing may change the app any more.
 ZIP="$HERE/build/Lectern-$VERSION.zip"
 rm -f "$ZIP"
 # ditto keeps the symlinks inside Sparkle.framework. A zip that follows them breaks the signature.
-ditto -c -k --sequesterRsrc --keepParent "$HERE/build/Lectern.app" "$ZIP"
-"$HERE/dmg.sh" "$VERSION"
+ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+"$HERE/dmg.sh" ${CONTINUE:+--continue} "$VERSION"
+
+# What Gatekeeper on another Mac will say. "accepted" alone is also the answer where Gatekeeper is off.
+gatekeeper() {
+  local said
+  said="$(spctl "$@" 2>&1)" && [[ "$said" == *"source=Notarized Developer ID"* ]] && return 0
+  print -r -- "$said" >&2
+  echo "Gatekeeper does not take ${@[-1]:t} as notarized." >&2
+  return 1
+}
+if [[ -n "$NOTARIZE" ]]; then
+  gatekeeper -a -vvv -t exec "$APP"
+  gatekeeper -a -t open --context context:primary-signature -v "$DMG"
+  xcrun stapler validate "$APP"
+  xcrun stapler validate "$DMG"
+fi
 
 SIGN="$HERE/build/sparkle-2.11.0/bin/sign_update"
 if [[ ! -x "$SIGN" ]]; then
@@ -84,6 +181,7 @@ NOTES_URL="https://julian-schwabecher.github.io/lectern/releases/$VERSION.html"
 FULL_NOTES_URL="https://julian-schwabecher.github.io/lectern/releases/"
 
 cp "$ROOT/docs/appcast.xml" "$HERE/build/appcast.before.xml"
+FEED_BEFORE="$HERE/build/appcast.before.xml"
 python3 - "$ROOT/docs/appcast.xml" "$VERSION" "$BUILD" "$DATE" "$URL" "$SIGNATURE" "$LENGTH" \
   "$NOTES_MD" "$NOTES_URL" "$FULL_NOTES_URL" << 'PY'
 import sys
@@ -121,7 +219,6 @@ PY
 # docs/releases/<version>.html and the list of releases, from the notes and the dates in the feed. To build them
 # all again, run python3 tools/build_releases.py alone. The feed must not name a page that is not there.
 if ! python3 "$ROOT/tools/build_releases.py" || [[ ! -f "$ROOT/docs/releases/$VERSION.html" ]]; then
-  cp "$HERE/build/appcast.before.xml" "$ROOT/docs/appcast.xml"
   echo "The page docs/releases/$VERSION.html could not be built, so docs/appcast.xml is as it was. Repair that and run this again." >&2
   exit 1
 fi

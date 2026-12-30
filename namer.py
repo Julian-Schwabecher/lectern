@@ -19,6 +19,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
+# the app's signature, and macOS checks it when an update is first opened, after the agents have already run from it.
+sys.dont_write_bytecode = True
 from naming import clip_words, says_enough, word_count
 from runtime import runtime_python
 

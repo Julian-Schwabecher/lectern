@@ -1,0 +1,77 @@
+{
+  "icon": "../../../app/icon/lectern-1024.png",
+  "width": 1080,
+  "height": 1350,
+  "unit": 0.85,
+  "shots": [
+    {
+      "take": "study",
+      "from": "search+0.25",
+      "to": "end",
+      "camera": [
+        [
+          "0",
+          "216 0 560"
+        ],
+        [
+          "open+1.0",
+          "484 40 480"
+        ]
+      ],
+      "captions": [
+        [
+          "search",
+          "Search every lecture"
+        ],
+        [
+          "open+0.8",
+          "Click a word to hear it"
+        ]
+      ]
+    },
+    {
+      "take": "record",
+      "from": "start-0.8",
+      "to": "start+2.2",
+      "camera": [
+        [
+          "0",
+          "330 50 740"
+        ]
+      ],
+      "caption": "Press Record in class"
+    },
+    {
+      "take": "record",
+      "from": "later+0.4",
+      "to": "mark+2.2",
+      "camera": [
+        [
+          "0",
+          "330 50 740"
+        ]
+      ],
+      "caption": "Mark what matters"
+    },
+    {
+      "take": "record",
+      "from": "find-0.3",
+      "to": "end",
+      "camera": [
+        [
+          "0",
+          "484 40 500"
+        ]
+      ],
+      "caption": "Find your mark later"
+    },
+    {
+      "card": "Lectern",
+      "under": "Free and open source, for Mac",
+      "address": "julian-schwabecher.github.io/lectern",
+      "small": "macOS 14 or later, Apple silicon",
+      "seconds": 2.8,
+      "fade": 0.3
+    }
+  ]
+}

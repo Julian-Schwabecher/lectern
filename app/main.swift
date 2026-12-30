@@ -2545,6 +2545,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             runDownloadsSelftest(URL(fileURLWithPath: args[i + 1]))
             exit(0)
         }
+        // `--selftest-feedback <folder>`: the links of Help → Report a problem… and Suggest something…. Opens no browser.
+        if let i = args.firstIndex(of: "--selftest-feedback"), i + 1 < args.count {
+            Feedback.selftest(URL(fileURLWithPath: args[i + 1]))
+            exit(0)
+        }
         // `--selftest-math <out>`: spoken maths → LaTeX, and the notation Lectures would show.
         if let i = args.firstIndex(of: "--selftest-math"), i + 1 < args.count {
             selftestMath(URL(fileURLWithPath: args[i + 1]))
@@ -2654,11 +2659,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         startReminders(test: args.contains("--test-reminder"))
         startDraftWatch()
-        // `--record-demo <folder>`: drive the window through a short session and write PNG frames.
-        // Used to film the GitHub lander; fixtures come from the environment, as in the self-tests.
-        if let i = args.firstIndex(of: "--record-demo"), i + 1 < args.count {
-            recordDemo(to: URL(fileURLWithPath: args[i + 1]))
-        }
     }
 
     /// A new Mac gets the setup window, also when iCloud brought recordings from another one. An unfinished setup
@@ -2679,11 +2679,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         s?.meetingsDir.isEmpty == false || !launchAgentEnv("meeting-transcriber", "MEETINGS_DIR").isEmpty
     }
 
-    /// Nobody has said where class times come from: no upload, no Google sign-in, and macOS has never been asked
+    /// Nobody has said where class times come from: no upload, no Google sign-in in Lectern, and macOS has never been asked
     /// about the calendar. Start with none. macOS asks when someone picks the calendar, not over the first launch.
+    /// The sign-in of a Google Calendar MCP is no answer: it was made for another program. Use calendar is what reads it.
     /// An update makes macOS forget what it was told, so class times that were read before count as an answer too.
     private func startWithoutSchedule(neverAsked: Bool = EKEventStore.authorizationStatus(for: .event) == .notDetermined) {
-        guard neverAsked, loadUpload() == nil, !googleCalendarConnected(workDir: workDir),
+        guard neverAsked, loadUpload() == nil, !FileManager.default.fileExists(atPath: lecternGoogleTokenURL(workDir).path),
               !FileManager.default.fileExists(atPath: slotsFile.path) else { return }
         scheduleCleared = true
         UserDefaults.standard.set(true, forKey: "scheduleIsNew")   // and nobody cleared one
@@ -3087,17 +3088,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Class names taken from the current schedule. Record for class reads this, not the word lists.
     private var classListFile: URL { workDir.appendingPathComponent("class-list.json") }
 
-    private func startReminders(test: Bool) {
-        if test {
-            showBanner(ClassSlot(start: Date(), course: "MATH101", kind: "lecture", room: "Hall 1130", className: "Calculus"), test: true)
-        }
-        // the last schedule, so reminders work before (or without) the first fetch
+    /// The last schedule, so reminders work before (or without) the first fetch.
+    func readSavedSchedule() {
         if let d = try? Data(contentsOf: slotsFile), let s = try? JSONDecoder().decode([ClassSlot].self, from: d) {
             slots = s
             writeClassList(s)
         }
         pastSlots = decodeSlots(pastSlotsFile)
         rememberPastSlots()
+    }
+
+    private func startReminders(test: Bool) {
+        if test {
+            showBanner(ClassSlot(start: Date(), course: "MATH101", kind: "lecture", room: "Hall 1130", className: "Calculus"), test: true)
+        }
+        readSavedSchedule()
         fetchSchedule()
         reminderTimers = [
             Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in self.fetchSchedule() },
@@ -4345,6 +4350,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try? fm.removeItem(at: slotsFile)
             startWithoutSchedule(neverAsked: true)
             check("a calendar that was read before an update stays the source of class times", kept && scheduleCleared)
+            let mcp = googleCalendarDir.appendingPathComponent("tokens.json"), own = lecternGoogleTokenURL(workDir)
+            if !useGoogleCalendar {
+                try? fm.createDirectory(at: googleCalendarDir, withIntermediateDirectories: true)
+                try? Data("{}".utf8).write(to: mcp)
+                scheduleCleared = false
+                startWithoutSchedule(neverAsked: true)
+                check("the Google sign-in of another program is not read until someone asks for the calendar", useGoogleCalendar && scheduleCleared)
+                try? fm.removeItem(at: mcp)
+            }
+            try? Data("{}".utf8).write(to: own)
+            scheduleCleared = false
+            startWithoutSchedule(neverAsked: true)
+            check("a Google sign-in in Lectern is an answer", !scheduleCleared)
+            try? fm.removeItem(at: own)
+            scheduleCleared = true
             decideOnboarding()
             check("nothing is said about recordings while there are none", open && !shows(goesAlong))
             /// A text without a recording, imported as Integrations does it.
@@ -4736,7 +4756,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu("Window", window)
         NSApp.windowsMenu = bar.items.last?.submenu
         menu("Help", [item("How Lectern works…", #selector(showOnboardingTour), target: self),
-                      item("Lectern Guide", #selector(openGuide), target: self)])
+                      item("Lectern Guide", #selector(openGuide), target: self),
+                      .separator(),
+                      item("Report a problem…", #selector(Feedback.reportProblem), target: Feedback.shared),
+                      item("Suggest something…", #selector(Feedback.suggestSomething), target: Feedback.shared)])
         NSApp.helpMenu = bar.items.last?.submenu
         return bar
     }
@@ -6392,65 +6415,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var terminated: DispatchSourceSignal?
 
     private struct ShuttingDown: LocalizedError { var errorDescription: String? { "the Mac was shutting down." } }
-
-    /// Opens the window, records Calculus, stops, and walks Lectures and Schedule. Frames land in `folder`.
-    private func recordDemo(to folder: URL) {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let window = statusWindow()
-        NSApp.appearance = NSAppearance(named: .aqua)
-        window.window.appearance = NSAppearance(named: .aqua)
-        window.show(.today)
-        window.window.setContentSize(NSSize(width: 1080, height: 720))
-        window.window.center()
-        window.demoScrollTop()
-
-        let fps = 12.0
-        var frame = 0
-        var elapsed = 0.0
-        var startedMic = false
-
-        func snap() {
-            window.window.displayIfNeeded()
-            guard let image = snapshotDemoFrame(window: window.window, statusButton: item.button, sidebar: window.demoSidebar()) else { return }
-            let url = folder.appendingPathComponent(String(format: "frame-%04d.png", frame))
-            try? image.write(to: url)
-            frame += 1
-        }
-
-        func beginTake() {
-            Timer.scheduledTimer(withTimeInterval: 1.0 / fps, repeats: true) { timer in
-                elapsed += 1.0 / fps
-                // 0.0–1.4 today, 1.4 pick Calculus, 2.2 record, 6.4 stop, 7.4 lectures, 10.0 schedule, 12.4 today
-                if elapsed >= 1.4 && elapsed < 1.4 + 1.0 / fps { window.demoChooseClass("Calculus") }
-                if elapsed >= 2.2 && !startedMic {
-                    startedMic = true
-                    window.demoRecord()
-                }
-                if elapsed >= 6.4 && self.isRecording { window.demoStop() }
-                if elapsed >= 7.4 && elapsed < 7.4 + 1.0 / fps { window.show(.lectures); window.demoScrollTop() }
-                if elapsed >= 10.0 && elapsed < 10.0 + 1.0 / fps { window.show(.schedule); window.demoScrollTop() }
-                if elapsed >= 12.4 && elapsed < 12.4 + 1.0 / fps { window.show(.today); window.demoScrollTop() }
-                snap()
-                if elapsed >= 14.2 {
-                    timer.invalidate()
-                    if self.isRecording { self.stop() }
-                    NSApp.terminate(nil)
-                }
-            }
-        }
-
-        // Give the first pipeline read a moment, and the mic prompt if this build has not been allowed yet.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-            switch AVCaptureDevice.authorizationStatus(for: .audio) {
-            case .notDetermined:
-                AVCaptureDevice.requestAccess(for: .audio) { _ in
-                    DispatchQueue.main.async { beginTake() }
-                }
-            default:
-                beginTake()
-            }
-        }
-    }
 }
 
 // App lives on the main thread; the reminder's network fetch hands its result back with DispatchQueue.main.

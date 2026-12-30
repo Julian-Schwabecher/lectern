@@ -56,6 +56,9 @@ from itertools import accumulate
 from pathlib import Path
 from typing import Iterator
 
+# Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
+# the app's signature, and macOS checks it when an update is first opened, after the agents have already run from it.
+sys.dont_write_bytecode = True
 import import_transfer
 from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name
 
