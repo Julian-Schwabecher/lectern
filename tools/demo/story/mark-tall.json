@@ -1,0 +1,27 @@
+{
+  "width": 1440,
+  "height": 1440,
+  "unit": 0.75,
+  "bare": true,
+  "flat": true,
+  "drift": 0,
+  "crf": 23,
+  "whole": 60,
+  "shots": [
+    {
+      "take": "record",
+      "from": "later+0.3",
+      "to": "mark+2.2",
+      "camera": [
+        [
+          "0",
+          "345 40 700"
+        ],
+        [
+          "+2",
+          "350 112 440"
+        ]
+      ]
+    }
+  ]
+}

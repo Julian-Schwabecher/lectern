@@ -564,7 +564,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// The window of before the redesign had another shape, so its saved frame is not used.
     private static let frameName = "LecternWindow"
     /// A test or the demo sizes the window for its pictures, and must not leave that size to the user.
-    private static let keepsFrame = !CommandLine.arguments.contains { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") || $0 == "--record-demo" }
+    private static let keepsFrame = !CommandLine.arguments.contains { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }
 
     /// What the app said last, on a page. With Download now while the overnight model waits for another network, and Choose…
     /// while a recording waits for the first question.
@@ -3504,12 +3504,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         try? (recordings.selftestActions().joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
     }
 
-    /// Lander demo: pick a class on Today's card, then Record or Stop, the same as a click.
-    func demoChooseClass(_ name: String) { today.console.choose(name) }
+    /// Record or Stop on Today's card, the same as a click.
     func demoRecord() { today.console.recordClicked() }
     func demoStop() { today.console.stopClicked() }
     func uitestLevels() -> (bars: [CGFloat], moving: Bool) { today.console.levels }
-    /// The sidebar's rows for the lander's frames, which draw them by hand.
+    /// The sidebar's rows, for the tests.
     func demoSidebar() -> [(title: String, image: NSImage?, heading: Bool, selected: Bool, count: Int)] {
         side.enumerated().map { i, row in
             switch row {
@@ -3522,12 +3521,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             }
         }
     }
-    func demoScrollTop() {
-        guard current != .lectures, let doc = pages[current]?.scroll.documentView else { return }
-        doc.scroll(.zero)
-        pages[current]?.scroll.reflectScrolledClipView(pages[current]!.scroll.contentView)
-    }
-
     /// UI test: fill from the fixture files and lay the window out off screen.
     func uitestPrepare() {
         fill(PipelineStatus(health: ["Checking…"]))

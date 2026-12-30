@@ -1,0 +1,27 @@
+{
+  "width": 1440,
+  "height": 1440,
+  "unit": 0.75,
+  "bare": true,
+  "flat": true,
+  "drift": 0,
+  "crf": 23,
+  "whole": 60,
+  "shots": [
+    {
+      "take": "study",
+      "from": "search+0.1",
+      "to": "open+0.1",
+      "camera": [
+        [
+          "0",
+          "740 0 440"
+        ],
+        [
+          "+1.5",
+          "216 44 340"
+        ]
+      ]
+    }
+  ]
+}
