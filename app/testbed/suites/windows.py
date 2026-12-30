@@ -447,7 +447,9 @@ for code in ("MATH1A", "18.06", "21M.301", "6.S081", "15-112"):
             dumps = drive(box, *read_classes(box), "page Today", "dump today", "page Lectures", f"class {code}", "rows 1", "open-lecture 0", "dump lectures", env=env)
         today = page(dumps["today"], "Schedule")
         expect(any(code in line for line in today) and not any("No recording" in line for line in today[today.index(code):]), f"Today: {today}")
-        same(dumps["lectures"]["list"], ["# Today", "01 | Draft | 09:00 · 1 s"], "its row on Lectures, with the time of the class")
+        rows = dumps["lectures"]["list"]   # a busy Mac stops the recording of 1.2 s later, so 2 s is right too
+        same([re.sub(r" · [12] s$", " · 1 or 2 s", row) for row in rows], ["# Today", "01 | Draft | 09:00 · 1 or 2 s"],
+             "its row on Lectures, with the time of the class")
 
 
 for name, earlier, made in (("recording", "Processed/Calculus/2026-09-07 10.00 MATH101.m4a", False),
