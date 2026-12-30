@@ -388,7 +388,7 @@ def agents_turned_off(box: Box):
     old = plistlib.loads(plist.read_bytes())
     old["StartCalendarInterval"] = {"Hour": 5}
     plist.write_bytes(plistlib.dumps(old))
-    same(app_agents(box, "setup"), ["bootout", "print nightly", "print", "print nightly"], "changed, and Set up…")
+    same(app_agents(box, "setup"), ["bootout", "print nightly", "print", "bootout", "print nightly"], "changed, and Set up…")
     expect(not loaded.exists(), "it was loaded all the same")
     expect(plistlib.loads(plist.read_bytes())["StartCalendarInterval"] != {"Hour": 5}, "its file is not up to date")
     (off / plist.stem).unlink()
