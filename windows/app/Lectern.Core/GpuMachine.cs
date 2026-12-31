@@ -18,7 +18,7 @@ public static partial class GpuMachine
 
     /// <summary>What is wrong with a folder under that machine's home, or null. The engine clears old jobs in it.</summary>
     public static string? FolderProblem(string text) =>
-        Folder().IsMatch(text) && !text.Split('/').Contains("..") ? null : "That is no folder under its home. One looks like meeting-asr or work/meeting-asr.";
+        Folder().IsMatch(text) && !text.Split('/').Any(part => part.Trim() is "." or "..") ? null : "That is no folder under its home. One looks like meeting-asr or work/meeting-asr.";
 
     /// <summary>Null when the machine answers and has all the accurate pass needs, or what is missing.</summary>
     public static async Task<string?> TestAsync(string login, string folder, string ssh = "ssh", TimeSpan? patience = null)
