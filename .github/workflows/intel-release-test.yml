@@ -1,0 +1,74 @@
+# The real Intel files of 0.0.22 on GitHub's Intel Macs, before the website offers them. Not for main.
+name: Intel release test 0.0.22
+on:
+  push:
+    branches: ["test/intel-0.0.22"]
+permissions:
+  contents: read
+env:
+  DL: https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.22
+defaults:
+  run:
+    shell: bash -uo pipefail {0}
+jobs:
+  fresh:
+    name: Fresh install
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - name: The disk image, as a browser leaves it
+        run: |
+          mkdir -p out; bad=0; A=/Applications/Lectern.app
+          say() { if [[ $1 == 0 ]]; then echo "ok    $2"; else echo "FAIL  $2"; bad=1; fi; }
+          uname -m; sw_vers -productVersion
+          curl -fsSL --retry 5 -o Lectern-Intel.dmg "$DL/Lectern-Intel.dmg"; say $? "the download is there"
+          xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;$(uuidgen)" Lectern-Intel.dmg
+          spctl -a -t open --context context:primary-signature -vv Lectern-Intel.dmg 2>&1 | tee out/dmg.txt; grep -q "Notarized Developer ID" out/dmg.txt; say $? "Gatekeeper takes the disk image"
+          xcrun stapler validate Lectern-Intel.dmg >/dev/null; say $? "the disk image has Apple's ticket"
+          V=$(hdiutil attach -nobrowse Lectern-Intel.dmg | grep -o "/Volumes/.*" | head -1); ditto "$V/Lectern.app" $A; hdiutil detach "$V" >/dev/null
+          xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;$(uuidgen)" $A
+          spctl -a -t exec -vv $A 2>&1 | tee out/app.txt; grep -q "Notarized Developer ID" out/app.txt; say $? "Gatekeeper takes the app, still marked as downloaded"
+          (open $A &) ; sleep 12; screencapture -x out/first-open.png
+          xattr -d com.apple.quarantine $A 2>/dev/null; killall CoreServicesUIAgent 2>/dev/null; pkill -x Lectern; sleep 2
+          open $A; sleep 20; pgrep -f "^$A/Contents/MacOS/Lectern" >/dev/null; say $? "it opens"
+          screencapture -x out/open.png
+          osascript -e 'quit app "Lectern"' || pkill -TERM -x Lectern; sleep 5
+          open $A; sleep 10; pgrep -f "^$A/Contents/MacOS/Lectern" >/dev/null; say $? "it opens a second time"
+          codesign --verify --deep --strict $A; say $? "the signature is whole"
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i lectern && say 1 "no crash" || say 0 "no crash"
+          exit $bad
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: fresh, path: out }
+  transcribe:
+    name: The downloaded app makes a transcript
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Its own tools and models, on five minutes of speech
+        shell: bash -eo pipefail {0}
+        run: |
+          curl -fsSL --retry 5 -o app.zip "$DL/Lectern-Intel-0.0.22.zip"; ditto -xk app.zip /Applications
+          A=/Applications/Lectern.app; P=$A/Contents/Resources/Pipeline
+          export LECTERN_SUPPORT="$PWD/support" MEETINGS_DIR="$PWD/meetings" CACHES_DIR="$PWD/caches" FLUIDAUDIO_MODELS="$PWD/models-here"
+          export NIGHT_START=0 NIGHT_END=24 SETTLE_SECONDS=0 CLASSIFIER=rules NOTES=0
+          mkdir -p support meetings/Inbox caches
+          "$P/install-runtime.sh" 2>&1 | grep '^install-runtime'
+          export PATH="$LECTERN_SUPPORT/runtime/bin:$LECTERN_SUPPORT/runtime/python/bin:$PATH"
+          PY="$LECTERN_SUPPORT/runtime/python/bin/python3"
+          "$PY" "$P/models.py" download --draft
+          "$PY" bench/intel_speech.py say said --minutes 5
+          cp said/said.wav "meetings/Inbox/2026-11-04 14.10 Calculus.wav"
+          time "$PY" "$P/transcribe_meetings.py" --no-notify
+          find meetings -type f
+          "$PY" app/testdata/check_transcript.py meetings/Transcripts/*Calculus*.json
+          "$PY" - meetings/Transcripts/*11-04*.json <<'END'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          words = [w for t in d.get("all_turns") or d["turns"] for w in t["words"]]
+          print(len(words), "words with", d["asr_model"])
+          assert d["engine"] == "parakeet" and len(words) > 500
+          END
+          codesign --verify --deep --strict "$A"; echo "ok    the signature is whole after transcribing"
