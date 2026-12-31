@@ -29,7 +29,9 @@ public static partial class UiTest
             s.Fakes.Library.FailImport = "Related rates";
             await s.Press("Import");
             s.Check(s.Says("Could not import Related rates"), "it says what failed");
-            await s.Press("Try again");
+            // Today, behind the sheet, has a button of that name too.
+            Tree(s.All<ImportForm>().Single()).OfType<Button>().First(b => Stage.NameOf(b) == "Try again").RaiseEvent(new(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await Stage.Settle();
             s.Check(s.Says("skipped") && s.Says("3 lectures recognised"), "another try leaves out what landed");
             await s.Press("Include Limits and continuity");
             await s.Press("Skip Limits and continuity");
