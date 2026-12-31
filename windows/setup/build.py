@@ -198,6 +198,25 @@ def make_runtime(dest: Path, files: dict[str, Path]) -> None:
           lambda n: Path(n).name if "/bin/" in n and not n.endswith("ffplay.exe") else None)
 
 
+# Never started by Lectern, or only when the accurate pass's tools are installed.
+NOT_COMPILED = r"[\\/](?:ensurepip|lib2to3|site-packages[\\/]pip)[\\/]"
+
+
+def compile_python(payload: Path) -> None:
+    """Puts Python's compiled copies beside the engine and the runtime. Without them half of each start is compiling: the
+    engine keeps Python from writing them, for the sake of the Mac app's signature. checked-hash: a copy counts as long as
+    its script has the same contents, whatever Setup, a time zone or a wrong clock made of the dates."""
+    print("Compiled copies", flush=True)
+    python = payload / "runtime/python/python.exe" if sys.platform == "win32" else shutil.which("python3.12")
+    if not python:
+        print("  none: here that needs python3.12, the version of the runtime. Lectern works without, but starts slower")
+        return
+    for folder in (payload / "runtime/python/Lib", payload / "engine"):
+        if folder.is_dir():
+            subprocess.run([str(python), "-B", "-m", "compileall", "-q", "-j", "0", "-x", NOT_COMPILED, "-s", str(payload),
+                            "--invalidation-mode", "checked-hash", str(folder)], check=True)
+
+
 def make_licences(dest: Path, runtime: Path, files: dict[str, Path]) -> None:
     dest.mkdir(parents=True)
     shutil.copyfile(REPO / "LICENSE", dest / "Lectern.txt")
@@ -277,7 +296,7 @@ def missing_dlls(runtime: Path) -> list[str]:
 
 
 def runtime_version() -> str:
-    recipe = json.dumps([sorted(PINS.items()), NOT_PYTHON, MSVC])
+    recipe = json.dumps([sorted(PINS.items()), NOT_PYTHON, MSVC, NOT_COMPILED])
     return hashlib.sha256(recipe.encode()).hexdigest()[:16]
 
 
@@ -342,6 +361,7 @@ def main() -> None:
     make_runtime(payload / "runtime", files)
     if bad := missing_dlls(payload / "runtime"):
         sys.exit("A new PC could not start this:\n  " + "\n  ".join(bad))
+    compile_python(payload)
     # Written last. Setup replaces a runtime that has another version, or none.
     (payload / "runtime/version.txt").write_text(runtime_version(), "ascii")
     if args.runtime_only:

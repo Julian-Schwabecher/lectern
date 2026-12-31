@@ -77,7 +77,8 @@ public static class AgentRun
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        start.ArgumentList.Add(script);
+        // As a module of the folder it works in: Python has a compiled copy of those, and compiles a script anew at each start.
+        start.ArgumentList.Add("-m" + Path.GetFileNameWithoutExtension(script));
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         return start;
     }
