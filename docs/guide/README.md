@@ -1,6 +1,7 @@
 # Lectern docs
 
-GitHub Pages serves this folder as `/guide/`. Every page uses the shared shell in
+GitHub Pages serves this folder as `/guide/`, from the branch `website`, which gets each release
+(`app/release.sh`). What is written on `main` shows with the next one. Every page uses the shared shell in
 `docs.css` and `docs.js`. `tools/build_docs.py` writes the pages; do not edit the
 `.html` files by hand, because the next build overwrites them.
 
