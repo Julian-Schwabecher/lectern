@@ -41,17 +41,18 @@ public sealed partial class Library
         // Outside Meetings: it is nobody's file, and names files elsewhere.
         var pairings = Path.Combine(_paths.Caches(), $"transfer-pairings-{Guid.NewGuid():N}.json");
         JsonObject? report = null;
-        var moved = true;
+        var whole = true;
+        var moved = new Dictionary<string, string>();
         try
         {
             Files.WriteWhole(pairings, plan.Pairings());
-            Staged(plan.Source, ["--pairings", pairings, .. paths], inbox, said => report = said, ref landed);
+            Staged(plan.Source, ["--pairings", pairings, .. paths], inbox, said => report = said, moved, ref landed);
         }
         catch (Exception e) when (e is JsonException or System.ComponentModel.Win32Exception || Files.IsBusy(e))
         {
             Log.Write($"import failed: {e.Message}");
             if (report == null) throw new InvalidOperationException("The import failed. The log says why.", e);
-            moved = false;   // the engine read it all, but it did not get from the staging folder into the Inbox
+            whole = false;   // the engine read it all, but not all of it got from the staging folder into the Inbox
         }
         finally
         {
@@ -63,11 +64,6 @@ public sealed partial class Library
         (string, string) Row(JsonNode? row) => (Said(row, "title") ?? "Lecture", Said(row, "why") ?? "no reason was given");
         var failed = Rows("failed").Select(Row).ToList();
         var skipped = Rows("skipped").Select(Row).ToList();
-        if (!moved)
-        {
-            failed.AddRange(Rows("landed").Select(row => (Said(row, "title") ?? "Lecture", "it could not be moved into the Inbox")));
-            return new([], failed, skipped);
-        }
 
         var lines = new List<string>();
         var ids = new List<string>();
@@ -75,11 +71,12 @@ public sealed partial class Library
         foreach (var row in Rows("landed"))
         {
             var title = Said(row, "title") ?? "Lecture";
+            if (!whole && !IsIn(row, moved)) { failed.Add((title, "it could not be moved into the Inbox")); continue; }
             lines.Add(row?["text_only"] is JsonValue v && v.TryGetValue(out bool text) && text ? $"{title}: imported text, no audio to re-transcribe."
                 : Said(row, "transcript") is { Length: > 0 } ? $"{title}: copied into the Inbox with its transcript."
                 : $"{title}: audio copied into the Inbox.");
             // Meetings of the same name differ by their day.
-            var one = tried.FirstOrDefault(l => l.Title == title && l.Date == (Said(row, "date") ?? "")) ?? tried.FirstOrDefault(l => l.Title == title);
+            var one = tried.FirstOrDefault(l => l.Id == Said(row, "id")) ?? tried.FirstOrDefault(l => l.Title == title && l.Date == (Said(row, "date") ?? "")) ?? tried.FirstOrDefault(l => l.Title == title);
             if (one == null) continue;
             tried.Remove(one);
             ids.Add(one.Id);

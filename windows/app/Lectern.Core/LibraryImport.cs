@@ -145,7 +145,11 @@ public sealed partial class Library
     }
 
     /// <summary>The engine imports into a folder of its own, `read` gets its report, and what it staged lands in the Inbox.</summary>
-    void Staged(string source, IReadOnlyList<string> arguments, string inbox, Action<JsonObject> read, ref int landed)
+    void Staged(string source, IReadOnlyList<string> arguments, string inbox, Action<JsonObject> read, ref int landed) =>
+        Staged(source, arguments, inbox, read, new(), ref landed);
+
+    /// <summary>`moved`: what got into the Inbox, by its staged name, also when this throws halfway.</summary>
+    void Staged(string source, IReadOnlyList<string> arguments, string inbox, Action<JsonObject> read, Dictionary<string, string> moved, ref int landed)
     {
         var staging = Path.Combine(_paths.Meetings, $".import-{Guid.NewGuid():N}");
         try
@@ -157,7 +161,9 @@ public sealed partial class Library
             if (at < 0 || JsonNode.Parse(said[at..]) is not JsonObject report) throw new JsonException("no report");
             read(report);
             var staged = Path.Combine(staging, "Inbox");
-            if (Directory.Exists(staged)) Land(staged, inbox, ref landed);
+            try { if (Directory.Exists(staged)) Land(staged, inbox, moved); }
+            catch { TakeBack(report, moved); throw; }
+            finally { landed += moved.Count; }
         }
         finally
         {
@@ -202,10 +208,11 @@ public sealed partial class Library
 
     /// <summary>What the importer staged goes into the Inbox together: one number for all when a name is taken,
     /// as they find each other by name. The recordings last, as they are taken as soon as they are there.</summary>
-    static void Land(string staged, string inbox, ref int landed)
+    void Land(string staged, string inbox, Dictionary<string, string> moved)
     {
         var files = Directory.EnumerateFiles(staged).Select(f => Path.GetFileName(f)!)
-            .OrderBy(n => RecordingExts.Contains(Path.GetExtension(n)) ? 3 : n.EndsWith(JobEnd) ? 2 : n.EndsWith(ReadyEnd) ? 1 : 0).ToList();
+            .OrderBy(n => RecordingExts.Contains(Path.GetExtension(n)) ? 3 : n.EndsWith(JobEnd) ? 2 : n.EndsWith(ReadyEnd) ? 1 : 0)
+            .ThenBy(n => n, StringComparer.Ordinal).ToList();
         var taken = Names(inbox);
         var number = 1;
         while (files.Any(f => taken.Contains(LibraryNames.Key(Numbered(f, number))))) number++;
@@ -221,8 +228,37 @@ public sealed partial class Library
         }
         foreach (var file in files)
         {
-            Files.Retry(() => File.Move(Path.Combine(staged, file), Path.Combine(inbox, Numbered(file, number)), overwrite: false));
-            landed++;
+            var target = Path.Combine(inbox, Numbered(file, number));
+            Files.Retry(() => MoveFile(Path.Combine(staged, file), target));
+            moved[file] = target;
+        }
+    }
+
+    /// <summary>Tests replace it.</summary>
+    internal Action<string, string> MoveFile = (from, to) => File.Move(from, to, overwrite: false);
+
+    /// <summary>The staged files of a lecture that the importer landed, without the sign that its recording is whole.</summary>
+    static IReadOnlyList<string> FilesIn(JsonNode? row)
+    {
+        var files = (row?["files"] as JsonArray ?? []).Select(f => f?.ToString());
+        return [.. files.Concat(new[] { "audio", "transcript", "summary", "job" }.Select(key => Said(row, key)?.Split('/', '\\')[^1])).OfType<string>().Distinct()];
+    }
+
+    static bool IsIn(JsonNode? row, Dictionary<string, string> moved) => FilesIn(row) is { Count: > 0 } files && files.All(moved.ContainsKey);
+
+    /// <summary>A lecture that came only in part does not stay: the engine would not know its texts, and another try would
+    /// put them there twice. They are copies, and the export still has them.</summary>
+    static void TakeBack(JsonObject report, Dictionary<string, string> moved)
+    {
+        foreach (var row in report["landed"] as JsonArray ?? [])
+        {
+            if (IsIn(row, moved)) continue;
+            foreach (var file in FilesIn(row).SelectMany(f => new[] { f, f + ReadyEnd }))
+            {
+                if (!moved.Remove(file, out var target)) continue;
+                try { Files.Retry(() => File.Delete(target)); }
+                catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"import: left behind: {target}: {e.Message}"); }
+            }
         }
     }
 }

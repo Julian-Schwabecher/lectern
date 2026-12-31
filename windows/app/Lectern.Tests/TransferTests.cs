@@ -160,6 +160,50 @@ public sealed class TransferTests : IDisposable
     }
 
     [Fact]
+    public async Task Says_what_landed_when_the_rest_did_not_and_another_try_adds_only_that()
+    {
+        var library = await box.Open();
+        var told = 0;
+        library.Imported += () => told++;
+        var export = Directory.CreateDirectory(box.Outside("export")).FullName;
+        library.RunImporter = (arguments, meetings) =>
+        {
+            var rows = (JsonArray)JsonNode.Parse(File.ReadAllText(arguments[arguments.ToList().IndexOf("--pairings") + 1]))!["lectures"]!;
+            var inbox = Directory.CreateDirectory(Path.Combine(meetings, "Inbox")).FullName;
+            var landed = new JsonArray();
+            foreach (var row in rows.Where(r => !(bool)r!["skip"]!))
+            {
+                // Two meetings of one name and day: only the id tells them apart.
+                var name = "Weekly " + row!["id"];
+                foreach (var end in new[] { ".m4a", ".m4a.ready", ".txt" }) File.WriteAllText(Path.Combine(inbox, name + end), name);
+                landed.Add(new JsonObject { ["id"] = (string)row["id"]!, ["title"] = "Weekly", ["date"] = "2026-10-07", ["audio"] = $"{inbox}/{name}.m4a",
+                    ["transcript"] = $"{inbox}/{name}.txt", ["text_only"] = false, ["files"] = new JsonArray(name + ".m4a", name + ".txt") });
+            }
+            return new JsonObject { ["landed"] = landed, ["skipped"] = new JsonArray(), ["failed"] = new JsonArray() }.ToJsonString();
+        };
+        var plan = Plan() with { Lectures = [.. Plan().Lectures.Where(l => l.Id != "c").Select(l => l with { Title = "Weekly", Date = "2026-10-07" })] };
+        var move = library.MoveFile;
+        library.MoveFile = (from, to) => { if (from.EndsWith("Weekly b.m4a")) throw new IOException("no room"); move(from, to); };
+
+        var first = await library.ImportPlanAsync([export], plan, null);
+
+        Assert.Equal(["Weekly: copied into the Inbox with its transcript."], first.Landed);
+        Assert.Equal(["a"], first.LandedIds);
+        Assert.Equal([("Weekly", "it could not be moved into the Inbox")], first.Failed);
+        string[] Inbox() => [.. Directory.EnumerateFiles(box.At("Inbox")).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal)];
+        Assert.Equal(["Weekly a.m4a", "Weekly a.m4a.ready", "Weekly a.txt"], Inbox());
+        Assert.Equal(1, told);
+
+        library.MoveFile = move;
+        foreach (var id in first.LandedIds) plan = plan.Skip(Lecture(plan, id));
+        var second = await library.ImportPlanAsync([export], plan, null);
+
+        Assert.Equal(["b"], second.LandedIds);
+        Assert.Empty(second.Failed);
+        Assert.Equal(["Weekly a.m4a", "Weekly a.m4a.ready", "Weekly a.txt", "Weekly b.m4a", "Weekly b.m4a.ready", "Weekly b.txt"], Inbox());
+    }
+
+    [Fact]
     public async Task Tries_nothing_without_room_or_files()
     {
         var library = await box.Open();

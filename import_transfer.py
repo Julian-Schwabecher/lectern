@@ -1808,7 +1808,7 @@ def land(lec: dict, inbox: Path, source: str = "auto") -> dict:
             break
         n += 1
     at = {key: str(dests[Path(lec[key])]) if lec.get(key) else None for key in ("audio", "transcript", "summary")}
-    row = {"title": lec["title"], "date": lec.get("date"), "source": lec.get("source"), **at, "text_only": not audio,
+    row = {"id": lec.get("id"), "title": lec["title"], "date": lec.get("date"), "source": lec.get("source"), **at, "text_only": not audio,
            "files": [p.name for p in filter(None, (*dests.values(), job))]}
     done: list[Path] = []
     try:
