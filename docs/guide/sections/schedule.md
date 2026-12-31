@@ -101,7 +101,7 @@ With a Google sign-in, the same window can make a repeating event a lecture of o
 1. Choose the event, from any calendar of the account, and the class it belongs to. The menu lists the classes already on the timetable.
 2. Click **Add as lecture**. **Remove** takes it off the list, and **Refresh events** reads the repeating events again.
 
-Without a Google sign-in the window shows the repeating events of the Calendar app, but **Add as lecture** has no effect on them. Put the event's title on the class's `@match:` line instead.
+Without a Google sign-in the window shows the repeating events of the Google accounts in the Calendar app, but **Add as lecture** has no effect on them. Put the event's title on the class's `@match:` line instead.
 
 `CANVAS_MCP_URL` can name an MCP server with a `class_schedule` tool. Lectern asks it only when it takes the class times from a calendar, cannot read that calendar, and has no schedule yet. A new Lectern does not read the calendar, so choose **Use calendar** first. [Advanced settings…](settings.html#advanced-settings) says how to set it.
 

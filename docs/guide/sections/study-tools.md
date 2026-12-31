@@ -22,7 +22,7 @@ The file is plain text (`.txt`), because all three tools take that. Your transcr
 
 **What is not in it.** Recordings without a transcript can't be ticked, and the window says why. They are listed at the top of the file, with the lectures of these dates that you didn't pick, so the tool knows what it doesn't have. A lecture with the **Draft** badge is included and marked, but has more mistakes than a final one. A transcript you imported from another app is marked as imported. Study notes are not included.
 
-**Make** has a second choice, **One file per lecture**. In Gemini Notebook that lets you turn single lectures on and off. The other tools limit how many files you can upload, so one file for all is the better choice there.
+**Make** has a second choice, **One file per lecture**. In Gemini Notebook that lets you turn single lectures on and off. The other tools limit how many files you can upload, so one file for all is the better choice there. The two lists at the top are only in a file with all lectures.
 
 A very long class becomes two or more files, because Gemini Notebook takes at most 500,000 words in one.
 
