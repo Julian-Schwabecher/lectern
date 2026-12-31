@@ -10,7 +10,8 @@ setting, and the measurements behind the defaults.
 
 Record on your MacBook, from the menu bar (the microphone, or this Mac's audio)
 or the terminal, or drop in an audio file. The same Mac transcribes it with
-speaker labels whenever it's awake.
+speaker labels whenever it's awake. (An Intel Mac does that only at night: see
+[On an Intel Mac](#on-an-intel-mac).)
 Recording, transcription and speaker labelling all run on the Mac. By default the Meetings
 folder is in your own iCloud Drive, so iCloud syncs the audio and the transcripts to your other
 devices. **This Mac only** in Set up… puts them in `~/Documents/Lectern` instead, which stays off
@@ -65,7 +66,8 @@ MacBook ──record──▶ PCM CAF (readable while the class is still going)
                     iCloud Drive/Meetings/Transcripts/<name>.md  (+ .srt, .json)
 ```
 
-Models run on the Apple Neural Engine through [FluidAudio](https://github.com/FluidInference/FluidAudio).
+On Apple Silicon, models run on the Neural Engine through [FluidAudio](https://github.com/FluidInference/FluidAudio).
+On an Intel Mac they run on the processor through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
 Lectern downloads them in the background after the first launch's two questions. No Hugging Face
 token needed.
 
@@ -74,6 +76,9 @@ from your iPhone or iPad can come through your private iCloud: see
 [iPhone and iPad](#iphone-and-ipad).
 
 ## Install (once, on the Mac)
+
+Lectern needs macOS 14 or later. This is for a Mac with Apple Silicon (M1 or later). If Apple menu → About This Mac
+shows an Intel processor, take the download under [On an Intel Mac](#on-an-intel-mac) instead.
 
 Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**. Open that copy.
 
@@ -84,7 +89,7 @@ blocks an old download of those: get the current one.
 The first launch asks two questions: where recordings go, and which model. A short walkthrough then shows how
 Lectern works, while its private Python and ffmpeg and the models download. You can record meanwhile.
 
-To build from source:
+To build from source, with Swift 6.3 or later (Xcode 26.4 or its Command Line Tools, on macOS 26.2):
 
 ```sh
 git clone https://github.com/Julian-Schwabecher/lectern.git
@@ -97,7 +102,7 @@ iCloud lets in only an app signed by the developer account that owns the storage
 
 `install.sh` has no options. It builds the app:
 - checks for the Command Line Tools
-- builds the FluidAudio CLI (the draft and speaker labels) into the app
+- builds the FluidAudio CLI (the draft and speaker labels) into the app, except on an Intel Mac
 - builds **Lectern.app** and installs it to `~/Applications`. It is the Dock app and the menu bar,
   and the transcriber is inside it
 - starts Lectern, now and at every login. Its first launch asks the two questions, then walks through the timetable, a recording, the draft, sorting and the overnight pass.
@@ -110,18 +115,18 @@ there and you have said where recordings go (or clicked **Not now**), it loads t
 to Claude unless you turn that on. The watchdog, `com.$USER.meeting-transcriber.watchdog` (see below), comes with them.
 After the second question the app downloads the models you chose.
 
-A released Lectern checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once
+A released Lectern checks `https://julian-schwabecher.github.io/lectern/appcast.xml` (on an Intel Mac `appcast-intel.xml`) about once
 an hour and downloads a newer GitHub release by itself. It installs when Lectern quits; after about a week without
 that, a window offers it. **Check for Updates…** in the Lectern menu checks immediately and can install at once. The relaunch then waits until the current recording has been saved.
 The update prompt shows that version's release notes, and an up-to-date check can open the
 full notes. Write those notes in `docs/releases/<version>.md` first.
-`app/release.sh 0.0.12 11` builds `Lectern-0.0.12.zip` and `Lectern-0.0.12.dmg`, has Apple notarize them, signs the zip with the Sparkle
-key in the login keychain, and adds that version and its notes to `docs/appcast.xml`. It needs a Developer ID (see
+`app/release.sh 0.0.12 11` builds `Lectern-0.0.12.zip` and `Lectern-0.0.12.dmg`, and the same for Intel Macs (`Lectern-Intel-0.0.12.zip`, …), has Apple notarize them, signs the zips with the Sparkle
+key in the login keychain, and adds that version and its notes to `docs/appcast.xml` and `docs/appcast-intel.xml`. It needs a Developer ID (see
 [NOTARIZING.md](https://github.com/Julian-Schwabecher/lectern/blob/main/app/NOTARIZING.md)). Without one, `app/release.sh --not-notarized 0.0.12 11` makes a release with the ad-hoc
-signature, as up to now. If Apple takes too long to answer, `--continue` goes on later with the same build. Then commit `app/Info.plist`, `docs/appcast.xml` and
-`docs/releases/`, push that commit to the branch `mac-tests/<version>` and wait for the Mac tests, publish the zip and both DMGs on the GitHub
+signature, as up to now. If Apple takes too long to answer, `--continue` goes on later with the same build. Then commit `app/Info.plist`, both feeds and
+`docs/releases/`, push that commit to the branch `mac-tests/<version>` and wait for the Mac tests, publish both zips and all four DMGs on the GitHub
 release `v0.0.12` with its tag on that commit (`--target`), and push the same commit to `main` last, so Pages serves the
-new feed only once the files are there. The private key stays in the keychain; the public key is `SUPublicEDKey` in the app.
+new feeds only once the files are there. The private key stays in the keychain; the public key is `SUPublicEDKey` in the app.
 
 `install-agents.sh` only builds FluidAudio. Lectern.app points the agents at the pipeline in its own bundle, and
 does so again at every launch. An agent that already exists keeps its settings.
@@ -165,6 +170,29 @@ processed until Lectern's tools have arrived; **Today** says what is still downl
 while recordings sit in `Meetings/Inbox` means the agent isn't starting: check
 `launchctl list | grep meeting-transcriber`.
 
+### On an Intel Mac
+
+Download [Lectern-Intel.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern-Intel.dmg).
+It records, reminds, files and searches by day, and transcribes from 1:00 to 7:00, while the Mac is awake and plugged
+in. There is no live draft and no draft after class. It updates itself from a feed of its own.
+
+- **Each night:** plug the Mac in, leave the lid open, and leave it awake or let it wake at 1:30 (Set up… asks).
+  With the lid shut it has not been tested. A recording that has begun may finish after 7:00. What didn't get its
+  turn waits for the next night, and so do imported files, imported text and drafts by a cloud client.
+- **At once:** a file given on the command line, `./transcribe_meetings.py ~/Downloads/lecture.m4a`, at any hour.
+- **One pass**, with Parakeet v2, for English only, with word times and `Speaker N` labels. Tools (105 MB), speech
+  model (662 MB) and speaker labels (33 MB) are about 0.8 GB together.
+- **Not there:** the accurate pass and what comes with it, which is chapters, the list of questions, the
+  Instructor/Student labels, `[unclear]` marks, the audio rating, slide markers from the course folder, and the check for two recordings
+  of one lecture. A GPU machine or a cloud client assigned to the accurate pass brings them. Nor is there a topic in a
+  lecture's name, unless study notes give it one. Word lists replace only the misheard versions they list.
+- **Study notes work** once they are turned on, from the night's transcript, for a class with an `@folder:` line.
+- **Speed:** on GitHub's Intel Mac (i7-8700B, a desktop processor) 20 minutes of sound took 160 to 223 s to transcribe,
+  the speakers of a 90-minute recording 429 s, and a 5-minute recording 177 s from start to end. Five hours should take
+  1 to 3 hours there. A laptop has not been measured, nor has the accuracy on lectures.
+
+The page [Lectern on an Intel Mac](guide/sections/intel.md) says the same with more detail.
+
 ### If something stops: the watchdog
 
 `watchdog.sh` runs every 30 minutes and posts a "Lectern needs a look"
@@ -177,7 +205,7 @@ notification when:
 - the fast pass or the accurate pass is running but has got nowhere for 6 hours, counted while
   the Mac is awake. Until that run ends, no new recording gets a draft, or no draft gets its
   accurate version. Restarting the Mac ends it;
-- a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`);
+- a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`), or a day longer where it waits for the night;
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave
   the Mac open and plugged in overnight, or run the accurate pass by hand (below). When a
   cloud client does that pass, the message names it. If the overnight model isn't on this Mac
@@ -872,7 +900,7 @@ After the accurate pass, two more things change:
 
 - **Study notes**, `<name>.notes.md`, copied to the course folder next to the transcript.
   Off unless you turn on **Write study notes** in Settings → General (`NOTES=1`). Then every lecture of
-  10 minutes or longer in a class with an `@folder:` line gets them after the accurate pass.
+  10 minutes or longer in a class with an `@folder:` line gets them after the accurate pass, or on an Intel Mac after the night's transcript.
   `notes.py` asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into
   notes, using only what it says, with words that were probably misheard marked (?):
   - a summary; key terms with the definitions given in class; formulas in LaTeX;
@@ -1628,6 +1656,8 @@ cleaning the sound did, and what the distance to the lecturer costs in a simulat
 
 ## Models
 
+This is about Apple Silicon. An Intel Mac has one model, Parakeet v2: see [On an Intel Mac](#on-an-intel-mac).
+
 The default is Cohere Transcribe 2.0 Nano for the draft and Cohere Transcribe 2.0
 for the accurate pass. Parakeet and Qwen3-ASR stay in the marketplace. Lectern needs
 macOS 14, which is also what the Nano draft needs.
@@ -1880,7 +1910,7 @@ it starts: quit it, then open it from Terminal with the one you want, for exampl
 | `DRAFT_DAYS` | `3` | (Watchdog) Days a lecture may stay a fast draft |
 | `REPEAT_HOURS` | `6` | (Watchdog) Hours between repeat notifications for the same problem (drafts: 24) |
 
-`VOCAB_MIN_SIM` only changes drafts written by Parakeet.
+`VOCAB_MIN_SIM` only changes drafts written by Parakeet on a Mac with Apple Silicon.
 
 ### Running a script by hand
 
@@ -2003,7 +2033,7 @@ belongs to. What else it does depends on the model. Cohere, the default for both
 hints: if it keeps getting a name wrong, add the wrong spelling after a colon. Parakeet drafts
 match terms by sound. `VOCAB_MIN_SIM` (default 0.85) sets how strict that is; lower values catch
 more but start swapping in ordinary words: at FluidAudio's own default, "two minutes" became
-"Toulmin". Qwen3-ASR gets up to 120 of the terms as hints, and a cloud client the first 40.
+"Toulmin". (On an Intel Mac Parakeet replaces only the misheard versions you list.) Qwen3-ASR gets up to 120 of the terms as hints, and a cloud client the first 40.
 OpenAI, Groq, and custom servers get them up to 800 characters in all, and Deepgram's Nova-3 up to
 about 1,000. Deepgram's older models take only the ones that are a single word, and AssemblyAI none
 of more than six words.

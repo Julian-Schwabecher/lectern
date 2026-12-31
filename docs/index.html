@@ -21,7 +21,7 @@
 <link rel="icon" type="image/png" sizes="256x256" href="images/icon-256.png">
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Lectern","applicationCategory":"EducationalApplication","operatingSystem":"macOS 14 or later, Apple Silicon","description":"Records lectures from the menu bar and transcribes them on the same Mac.","url":"https://lecternrecord.app/","downloadUrl":"https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg","image":"https://lecternrecord.app/images/og-card.png","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Lectern","applicationCategory":"EducationalApplication","operatingSystem":"macOS 14 or later","description":"Records lectures from the menu bar and transcribes them on the same Mac.","url":"https://lecternrecord.app/","downloadUrl":"https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg","image":"https://lecternrecord.app/images/og-card.png","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 </script>
 <style>
   /* ---------- tokens: day by default, night for dark mode and for .night bands ---------- */
@@ -758,7 +758,7 @@
       <button class="btn" data-send type="button"><svg aria-hidden="true" class="i"><use href="#i-up"/></svg><span>Send this to my Mac</span></button>
       <a class="btn quiet" href="https://github.com/Julian-Schwabecher/lectern">Source on GitHub</a>
     </div>
-    <p class="fine">Free and open source. For lectures in English, on a Mac with an M1 chip or newer and macOS 14 or later.</p>
+    <p class="fine">Free and open source. For lectures in English, on a Mac with an M1 chip or newer and macOS 14 or later. <a href="#intel">Intel Mac?</a></p>
   </div>
 
   <div class="stage">
@@ -1256,6 +1256,7 @@ civility</pre></div>
       </div>
       <dl class="needs">
         <div><dt>Mac</dt><dd>M1 chip or newer, macOS 14 or later. Apple menu → About This Mac shows your chip, macOS and memory.</dd></div>
+        <div id="intel"><dt>Intel Mac</dt><dd>If About This Mac shows an Intel processor, download <a href="https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern-Intel.dmg">Lectern-Intel.dmg</a> instead. It records by day and transcribes at night, while the Mac is awake, plugged in and open. You read the lecture the next morning. It needs macOS 14 or later and downloads about 0.8 GB. <a href="guide/intel.html">What is different</a></dd></div>
         <div><dt>First launch</dt><dd>Downloads the speech models once: about 5.4 GB with 16 GB of memory, about 3.7 GB with 8 GB. You can record meanwhile. The first transcript needs only about 0.6 GB of that.</dd></div>
         <div><dt>Language</dt><dd>Made for lectures in English. A class can have another language.</dd></div>
         <div><dt>In class</dt><dd>Keep the lid open. A closed MacBook switches its microphone off.</dd></div>
@@ -1268,7 +1269,7 @@ civility</pre></div>
 <pre tabindex="0"><code>git clone https://github.com/Julian-Schwabecher/lectern.git
 cd lectern
 ./install.sh</code></pre></div>
-        <p>This needs Apple's Xcode Command Line Tools: <code>xcode-select --install</code>.</p>
+        <p>This needs Apple's Xcode Command Line Tools, version 26.4 or later, on macOS 26.2 or later: <code>xcode-select --install</code>.</p>
       </details>
       <p class="vh" role="status" id="say"></p>
     </div>
@@ -1297,6 +1298,10 @@ cd lectern
       <details>
         <summary>Does it record through my AirPods?</summary>
         <p>Not unless you choose them in Settings. Lectern uses the Mac's own microphone, or a USB desk microphone if one is plugged in, so it hears the room. Your AirPods stay free for listening.</p>
+      </details>
+      <details>
+        <summary>Does it work on an Intel Mac?</summary>
+        <p>Yes, with a download of its own. An Intel Mac is slow at transcribing, so it only records during the day and makes one transcript of each lecture at night. There is no draft after class, no second pass and no chapters. <a href="guide/intel.html">What to do each night</a></p>
       </details>
       <details>
         <summary>Can it transcribe recordings I already have?</summary>

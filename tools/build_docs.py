@@ -48,7 +48,14 @@ PAGES = [
         "title": "Install",
         "group": "Start",
         "kind": "Tutorial",
-        "blurb": "Download Lectern on an Apple Silicon Mac, answer two questions, and record.",
+        "blurb": "Download Lectern on your Mac, answer two questions, and record.",
+    },
+    {
+        "slug": "intel",
+        "title": "Lectern on an Intel Mac",
+        "group": "Start",
+        "kind": "How-to",
+        "blurb": "Which download to take, what is different, and what to do each night.",
     },
     {
         "slug": "first-recording",

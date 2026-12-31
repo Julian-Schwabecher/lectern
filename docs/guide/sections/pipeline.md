@@ -2,6 +2,8 @@
 
 Follow a recording from the live draft to the overnight accurate pass.
 
+This page is about Macs with Apple Silicon. An Intel Mac transcribes once, at night, with another model: see [Lectern on an Intel Mac](intel.html).
+
 Lectern transcribes every recording twice on the same Mac that recorded it. The first pass is a fast draft you can read in minutes. The second pass is a more accurate reread, usually overnight while the Mac is plugged in. An optional GPU machine can run that second pass as soon as a draft is ready.
 
 <figure class="diagram">
