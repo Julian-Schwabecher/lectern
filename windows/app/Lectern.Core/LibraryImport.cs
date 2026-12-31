@@ -95,13 +95,13 @@ public sealed partial class Library
         Directory.EnumerateFileSystemEntries(folder).Select(f => LibraryNames.Key(Path.GetFileName(f))).ToHashSet();
 
     /// <summary>Under a hidden name until it is whole, then in one step: the engine takes what it sees.</summary>
-    static void Copy(string source, string folder)
+    static void Copy(string source, string folder, string? called = null, Action<string>? beside = null)
     {
         var ext = Path.GetExtension(source);
-        var stem = Files.SafeName(Path.GetFileNameWithoutExtension(source));
+        var stem = Files.SafeName(called ?? Path.GetFileNameWithoutExtension(source));
         stem = LibraryNames.Fit(stem.Length == 0 ? "Recording" : stem, LibraryNames.LongestStem);
         var part = Path.Combine(folder, $".lectern-{Guid.NewGuid():N}.part");
-        string? ready = null;
+        string? ready = null, slot = null;
         try
         {
             using (var from = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
@@ -117,13 +117,18 @@ public sealed partial class Library
             var free = stem;
             for (var n = 2; Taken(free); n++) free = $"{stem} ({n})";
             var target = Path.Combine(folder, free + ext);
+            if (beside is not null)
+            {
+                slot = Path.ChangeExtension(target, ".slot.json");
+                beside(target);
+            }
             ready = target + ".ready";   // it is whole: the engine need not wait for it to settle
             File.Create(ready).Dispose();
             Files.Retry(() => File.Move(part, target, overwrite: false));
         }
         catch
         {
-            foreach (var left in new[] { part, ready })
+            foreach (var left in new[] { part, ready, slot })
                 try { if (left != null) File.Delete(left); }
                 catch (Exception e) when (Files.IsBusy(e)) { }
             throw;

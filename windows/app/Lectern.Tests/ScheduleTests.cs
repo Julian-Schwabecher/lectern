@@ -260,10 +260,20 @@ public sealed class ScheduleTests : IDisposable
     public async Task OtherFilesAndTermsThatAreOverAreRefused()
     {
         var schedule = new Schedule(_folder.Paths, new ScheduleTestClock(new(2027, 3, 1)));
-        var picture = await Assert.ThrowsAsync<NotSupportedException>(() => schedule.ReadAsync("week.png"));
-        Assert.Contains(".ics", picture.Message);
+        var words = await Assert.ThrowsAsync<NotSupportedException>(() => schedule.ReadAsync(_folder.File("notes.txt", "Buy milk on Monday at 9:00")));
+        Assert.Contains("MATH 101", words.Message);
         var over = await Assert.ThrowsAsync<NotSupportedException>(() => schedule.ReadAsync(_folder.File("term.ics", Term)));
         Assert.Contains("December 7, 2026", over.Message);
+    }
+
+    [Fact]
+    public async Task CodesOfAnotherShapeAreClassesInACalendarToo()
+    {
+        var calendar = "BEGIN:VCALENDAR\n" + string.Concat(new[] { "18.06 Linear Algebra", "6.1200 Lecture", "Pay 12.50 back" }.Select((title, i) =>
+            $"BEGIN:VEVENT\nUID:{i}\nSUMMARY:{title}\nLOCATION:Room {i}\nDTSTART:2026090{7 + i}T100000\nDTEND:2026090{7 + i}T110000\n{(i < 2 ? "RRULE:FREQ=WEEKLY;COUNT=10\n" : "")}END:VEVENT\n")) + "END:VCALENDAR\n";
+        var schedule = new Schedule(_folder.Paths, new ScheduleTestClock(At(9, 14, 9)));
+        var read = await schedule.ReadAsync(_folder.File("term.ics", calendar));
+        Assert.Equal(["18.06", "6.1200"], read.Select(t => t.Class));
     }
 
     [Fact]
