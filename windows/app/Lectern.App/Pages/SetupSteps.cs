@@ -247,11 +247,11 @@ public sealed partial class SetupPage
         return Column(readyTitle.With(new(0, 8, 0, 16)), downloadFailed, progressBox, readyText);
     }
 
-    private async Task Download()
+    private async Task Download(bool pressed = true)
     {
         threw = null;
         FillClosing();
-        try { await shell.S.Engine.DownloadAsync(); }
+        try { await (pressed ? shell.S.Engine.DownloadAsync() : shell.S.Engine.DownloadSoonAsync()); }
         catch (OperationCanceledException) { }
         catch (Exception e) { threw = e.Message; }
         FillClosing();
@@ -261,7 +261,7 @@ public sealed partial class SetupPage
     {
         if (step != Closing || downloadFailed is null || progressBox is null) return;
         var now = shell.S.Engine.Download;
-        var error = now.Running ? null : now.Error ?? threw;
+        var error = now.Error ?? (now.Running ? null : threw);
         var ids = Chosen().Select(m => m.Id).ToHashSet();
         var ready = !now.Running && error is null
             && shell.S.Engine.DraftModels().Concat(shell.S.Engine.AccurateModels()).Where(m => ids.Contains(m.Id)).All(m => m.Ready);

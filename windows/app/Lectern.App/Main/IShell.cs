@@ -3,7 +3,7 @@ using Lectern.Core;
 
 namespace Lectern.App.Main;
 
-public enum PageKey { Today, Schedule, Activity, Lectures, Classes, Settings }
+public enum PageKey { Today, Schedule, Activity, Lectures, Classes, Models, Settings }
 
 /// <summary>A page someone can type in: it asks before what is not saved is lost, also when Lectern quits.</summary>
 public interface IKeepsChanges { bool Unsaved { get; } Task<bool> MayLeave(); }

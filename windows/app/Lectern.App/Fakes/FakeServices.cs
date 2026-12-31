@@ -178,12 +178,13 @@ public sealed partial class FakeEngine : IEngine
 
     public IReadOnlyList<ModelChoice> DraftModels() =>
     [
-        new("cohere-nano", "Cohere Nano", "The best draft on any PC.", 528_000_000, ModelsReady, true),
-        new("v2", "Parakeet v2", "English only, with more mistakes.", 730_000_000, false, true),
+        new("cohere-nano", "Cohere Nano", "The best draft on any PC.", 528_000_000, ModelsReady, true) { Languages = 14, MemoryGb = 1, Recommended = true },
+        new("v2", "Parakeet v2", "English only, with more mistakes.", 730_000_000, false, true) { MemoryGb = 1.5 },
     ];
     public IReadOnlyList<ModelChoice> AccurateModels() =>
     [
-        new("cohere2", "Cohere Transcribe 2.0", "A slower second pass on your graphics card, overnight.", 4_800_000_000, ModelsReady, HasGpu),
+        new("cohere2", "Cohere Transcribe 2.0", "A slower second pass on your graphics card, overnight.", 4_800_000_000, ModelsReady, HasGpu) { Languages = 14, MemoryGb = 8, OnCard = true, Recommended = HasGpu, WhyNot = HasGpu ? "" : "This PC has no NVIDIA graphics card that Lectern can use." },
+        new("cohere2-cpu", "Cohere Transcribe 2.0 on the processor", "As exact, and slower.", 2_352_000_000, false, true) { Languages = 14, MemoryGb = 11, Recommended = !HasGpu },
         new("qwen3", "Qwen3-ASR", "An alternative for lectures the first one gets wrong.", 3_900_000_000, false, false),
     ];
     public async Task DownloadAsync(CancellationToken stop = default)

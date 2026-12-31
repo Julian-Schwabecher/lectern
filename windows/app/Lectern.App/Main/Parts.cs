@@ -95,6 +95,7 @@ public sealed class NavigationPane : ContentControl
         var unsorted = library.Lectures.Count(l => string.IsNullOrEmpty(l.Class));
         if (unsorted > 0) Item(top, PageKey.Lectures, "", Ui.Dot(null), "Unsorted", $"{unsorted}");
         Item(bottom, PageKey.Classes, null, Ui.Icon(Icons.Words), "Classes and words");
+        Item(bottom, PageKey.Models, null, Ui.Icon(Icons.Model), "Models");
         Item(bottom, PageKey.Settings, null, Ui.Icon(Icons.Settings), "Settings");
         picking = false;
         Pick(picked.PageKey, picked.Class);

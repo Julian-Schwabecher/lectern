@@ -150,6 +150,6 @@ public sealed partial class SetupPage : ContentControl
             return;
         }
         Go(Closing);
-        _ = Download();
+        _ = Download(pressed: false);   // nobody has said yes to gigabytes over a phone
     }
 }

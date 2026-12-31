@@ -108,7 +108,7 @@ public sealed partial class MainWindow : Window, IShell
         S.Recorder.Changed += OnRecorder;
         ClassColours.Changed += Again;
         Theme.Changed += Again;
-        tick.Tick += (_, _) => { if (IsVisible && Current is PageKey.Today or PageKey.Schedule) (host.Content as ITicks)?.Tick(); };
+        tick.Tick += (_, _) => { if (IsVisible && Current is PageKey.Today or PageKey.Schedule or PageKey.Activity) (host.Content as ITicks)?.Tick(); };
         tick.Start();
         Go(PageKey.Today);
         FolderBar();
@@ -163,6 +163,7 @@ public sealed partial class MainWindow : Window, IShell
             PageKey.Schedule => () => new SchedulePage(this),
             PageKey.Activity => () => new ActivityPage(this),
             PageKey.Classes => () => new ClassesPage(this),
+            PageKey.Models => () => new ModelsPage(this),
             _ => () => new SettingsPage(this),
         });
         Head(page switch { PageKey.Classes => "Classes and word lists", _ => page.ToString() }, "");
