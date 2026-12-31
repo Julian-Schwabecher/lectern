@@ -12,11 +12,15 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Lectern.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Published with machine code in it, so that a start does not wait for the compiler. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
     <!-- WPF's Fluent theme is still marked as an experiment. -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Lectern.Windows/Lectern.Windows.csproj" />
     <Resource Include="Lectern.ico" />
+    <!-- 30 MB more for the little of it that is used. -->
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
   </ItemGroup>
 </Project>
