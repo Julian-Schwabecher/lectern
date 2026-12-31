@@ -65,6 +65,7 @@ QUIET = -40.0       # a recording with a mean level under this (dBFS) is raised
 RAISED = -26.0      # to this, by at most 30 dB
 BATCH = int(os.environ.get("ACCURATE_BATCH", "16"))  # pieces per GPU batch (cuda)
 MLX_BATCH = int(os.environ.get("ACCURATE_BATCH", "8"))  # pieces Cohere writes down at once on a Mac; 1: one by one
+CPU_BATCH = int(os.environ.get("ACCURATE_BATCH", "4"))  # and on a processor: 8 were no faster, and took 250 MB more
 WHOLE = 35.0        # mlx-audio cuts a longer clip itself (s)
 
 
@@ -430,9 +431,15 @@ class CohereCPUModel:
         if penalty:  # it has no such option, and the same call would loop again
             return [(None, None)] * len(clips)
         out = []
-        for clip in clips:
-            text, words, whole = self.engine.read(clip, languages.now)
-            out.append((text, [{"text": w, "start": a, "end": b} for w, a, b, _ in words] or None) if whole else (None, None))
+        for first in range(0, len(clips), max(1, CPU_BATCH)):
+            some = clips[first:first + max(1, CPU_BATCH)]
+            try:
+                heard = self.engine.read_together(some, languages.now)
+            except Exception as e:  # too little memory, say
+                print(f"{len(some)} clips one by one: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+                heard = [self.engine.read(clip, languages.now) for clip in some]
+            out += [(text, [{"text": w, "start": a, "end": b} for w, a, b, _ in words] or None) if whole else (None, None)
+                    for text, words, whole in heard]
         return out
 
 

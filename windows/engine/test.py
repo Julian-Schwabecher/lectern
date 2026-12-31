@@ -595,6 +595,21 @@ def by_night_on_the_processor():
 
 
 @case()
+def one_by_one_or_together():
+    "Clips that the accurate pass hands over together come back as they do one by one, also one the model did not get to the end of."
+    import intel_engine
+    engine = intel_engine.Gguf(intel_engine.gguf(MODELS / "cohere-transcribe-2.0-nano" / "onnx"), osdep.real_cores())
+    sound = intel_engine.samples(str(CLIPS / "two.wav"))[:28 * intel_engine.RATE]
+    clips = [sound, sound[:5 * intel_engine.RATE], sound[7 * intel_engine.RATE:], sound[:intel_engine.RATE]]
+    for most, whole in ((0, True), (40, False)):   # tokens a text can have
+        engine.session = engine.model.session(n_threads=osdep.real_cores(), n_ctx=most)
+        together = engine.read_together(clips)
+        same(together, [engine.read(clip) for clip in clips], f"the words with room for {most or 'all'}")
+        same(together[0][2], whole, "whether it got to the end")
+        true(together[0][1], "there are words")
+
+
+@case()
 def by_night_on_a_card():
     "With a card, the tools and the model, the worker is started as it should be, and its words replace the draft."
     box = Box("card", LECTERN_GPU="NVIDIA GeForce RTX 3060,12288,591.44,8.6")

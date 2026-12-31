@@ -122,11 +122,24 @@ class Gguf:
 
     def read(self, sound, language: str = "en") -> tuple[str, list[list], bool]:
         """The text of up to 35 s of sound, its words as [text, start, end, confidence], and whether it got to the end."""
-        whole = True
         try:
-            said = self.session.run(sound, language=language, timestamps="word", transcript_style="verbatim")
+            return self.heard(self.session.run(sound, language=language, timestamps="word", transcript_style="verbatim"))
         except self.cut_off as e:
-            said, whole = e.partial_result, False
+            return self.heard(e)
+
+    def read_together(self, sounds, language: str = "en") -> list[tuple[str, list[list], bool]]:
+        """What read() gives for each, to the letter. Of sounds up to 30 s Cohere writes all the texts at once, and so goes
+        through its weights once for a token of each."""
+        found = self.session.run_batch(sounds, language=language, timestamps="word", transcript_style="verbatim", return_exceptions=True)
+        for said in found:
+            if isinstance(said, Exception) and not isinstance(said, self.cut_off):
+                raise said
+        return [self.heard(said) for said in found]
+
+    def heard(self, said) -> tuple[str, list[list], bool]:
+        whole = not isinstance(said, self.cut_off)
+        if not whole:
+            said = said.partial_result
         if not said:
             return "", [], whole
         words = []
