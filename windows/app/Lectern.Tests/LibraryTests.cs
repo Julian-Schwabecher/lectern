@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using Lectern.Core;
 using Xunit;
 
@@ -141,5 +142,43 @@ public sealed class LibraryTests : IDisposable
         Assert.Equal(outside, audio["c"]);
         Assert.Equal(nfd, audio["d"]);
         Assert.Null(audio["e"]);
+    }
+
+    [Fact]
+    public async Task A_transcript_that_did_not_change_is_not_read_again_at_the_next_start()
+    {
+        using var box = new LibraryBox();
+        var known = box.Lecture("2026-11-04 14.10 Limits", "Calculus");
+        var changed = box.Lecture("2026-11-05 14.10 Series", "Calculus");
+        void Shelf(int version, string cls) => Files.WriteWhole(Path.Combine(box.Paths.Caches(), "lectern-heads.json"), new JsonObject
+        {
+            ["version"] = version,
+            ["heads"] = new JsonArray([.. new[] { known, changed }.Select(path => new FileInfo(path)).Select(file => new JsonObject
+            {
+                ["path"] = file.FullName, ["written"] = file.LastWriteTimeUtc, ["made"] = file.CreationTimeUtc,
+                ["size"] = file.Length + (file.FullName == changed ? 1 : 0),
+                ["head"] = new JsonObject { ["id"] = file.Name, ["class"] = cls, ["duration"] = 7 },
+            })]),
+        }.ToJsonString());
+
+        Shelf(version: 1, "Calculus");
+        var library = await box.Open();
+        Assert.Equal([120.5, 7], library.Lectures.Select(l => l.Duration.TotalSeconds));   // the later one first
+        await library.RefreshAsync();
+        var kept = LibraryBox.Read(Path.Combine(box.Paths.Caches(), "lectern-heads.json"));
+        Assert.Equal([120.5, 7], kept["heads"]!.AsArray().Select(h => (double)h!["head"]!["duration"]!));
+    }
+
+    [Theory]
+    [InlineData("{\"version\": 1, \"heads\": [nu")]
+    [InlineData("{\"version\": 1, \"heads\": [null, {}]}")]
+    [InlineData("{\"version\": 0, \"heads\": 5}")]
+    [InlineData("[]")]
+    public async Task What_was_kept_from_the_last_start_can_be_broken(string text)
+    {
+        using var box = new LibraryBox();
+        box.Lecture("2026-11-04 14.10 Limits", "Calculus");
+        Files.WriteWhole(Path.Combine(box.Paths.Caches(), "lectern-heads.json"), text);
+        Assert.Equal(120.5, Assert.Single((await box.Open()).Lectures).Duration.TotalSeconds);
     }
 }

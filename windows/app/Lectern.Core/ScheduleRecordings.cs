@@ -140,19 +140,15 @@ internal sealed class ScheduleRecordings(LecternPaths paths)
             const FileAttributes recall = (FileAttributes)0x400000;
             if ((info.Attributes & (FileAttributes.Offline | recall)) != 0) return new(default, 0, folder.Length == 0 ? [] : [folder], [], null, "");
             if (_transcripts.TryGetValue(file, out var kept) && kept.Written == info.LastWriteTimeUtc && kept.Size == info.Length) return kept;
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var json = JsonDocument.Parse(stream);
-            var root = json.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return null;
-            string Text(string key) => root.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+            if (TranscriptReader.Head(info) is not { } head) return null;
             List<string> names = [];
-            foreach (var name in (string[])[Text("class"), Text("course"), folder, Text("source")])
-                if (name.Length > 0) names.Add(name);
+            foreach (var name in (string?[])[head.Class, head.Course, folder, head.Source])
+                if (name is { Length: > 0 }) names.Add(name);
             var sidecar = new Dictionary<string, string>();
-            foreach (var (from, to) in ((string, string)[])[("class", "class"), ("course", "course"), ("meeting", "kind"), ("scheduled_start", "scheduled_start"), ("room", "room")])
-                if (Text(from) is { Length: > 0 } value) sidecar[to] = value;
+            foreach (var (to, said) in ((string, string?)[])[("class", head.Class), ("course", head.Course), ("kind", head.Meeting), ("scheduled_start", head.ScheduledStart), ("room", head.Room)])
+                if (said is { Length: > 0 } value) sidecar[to] = value;
             if (!sidecar.ContainsKey("scheduled_start")) sidecar.Clear();
-            var read = new Read(info.LastWriteTimeUtc, info.Length, names, sidecar, Text("started_at"), Text("audio"));
+            var read = new Read(info.LastWriteTimeUtc, info.Length, names, sidecar, head.StartedAt ?? "", head.Audio ?? "");
             return _transcripts[file] = read;
         }
         catch (Exception e) when (e is JsonException || Files.IsBusy(e)) { return null; }
