@@ -103,6 +103,35 @@ public static partial class UiTest
             await s.Press("Add a class");
         }),
 
+        new("setup-classes-not-saved", async s =>
+        {
+            var folder = Path.Combine(s.Fakes.Services.Paths.Support, "Other");
+            await FirstRun(s, folder: folder);
+            await ToStep(s, 4);
+            await s.Press("Continue");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Vocab"), "");   // no word list can be written
+            await s.Press("Add a class");
+            Box(s, "Name of class 1").Text = "Statistics";
+            Box(s, "Other names of class 1").Text = "Stats";
+            await s.Press("Open Lectern");
+            await Until(s, () => s.Says("Statistics: the word list could not be written"), "why it was not saved");
+            s.Check(s.All<SetupPage>().Any() && Box(s, "Name of class 1").Text == "Statistics" && Box(s, "Other names of class 1").Text == "Stats", "what was typed is still there");
+        }),
+        new("settings-classes-taken", async s =>
+        {
+            await ToSettings(s);
+            await s.Press("Add a class");
+            await s.Press("Add a class");
+            Box(s, "Name of class 1").Text = "Statistics";
+            Box(s, "Name of class 2").Text = "Calculus";
+            Box(s, "Other names of class 2").Text = "Analysis";
+            await s.Press("Make the word lists of these classes");
+            await Until(s, () => s.Says("Statistics: added.") && s.Says("Calculus: already has a word list"), "what came of each");
+            s.Check(!Shows(s, "Name of class 1") && Box(s, "Other names of class 2").Text == "Analysis", "only the one that was not saved stays");
+            Scroll(s, "Classes");
+        }),
+
         new("settings-naming", async s =>
         {
             await ToSettings(s);

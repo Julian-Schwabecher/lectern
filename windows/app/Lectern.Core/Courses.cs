@@ -6,7 +6,7 @@ namespace Lectern.Core;
 
 public sealed class Courses : ICourses, IDisposable
 {
-    const int MostFiles = 40, MostPages = 20, MostOwnFiles = 30, MostClasses = 8;
+    const int MostFiles = 40, MostPages = 20, MostOwnFiles = 30;
     const string NotConnected = "Connect Canvas first.";
 
     readonly LecternPaths _paths;
@@ -148,13 +148,53 @@ public sealed class Courses : ICourses, IDisposable
         catch (Exception e) when (Files.IsBusy(e)) { return 0; }
     }
 
-    static void WriteBytes(string file, byte[] data)
+    readonly Lock _saving = new();
+
+    /// <summary>Saves a document of the school's, but never over something the user changed. What Lectern saved is in
+    /// .lectern.json in the course's folder, as hashes. A file that is no longer that stays, and is read as it is. One
+    /// that is not in there, from a Mac or put there by hand, goes to the Recycle Bin before another takes its name.</summary>
+    void Keep(string root, string file, byte[] data)
+    {
+        static string Hash(byte[] of) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(of));
+        lock (_saving)   // Refresh can work on a course while Make word lists does
+        {
+            var record = Path.Combine(root, ".lectern.json");
+            var known = Files.ReadObject(record) ?? [];
+            var name = Path.GetRelativePath(root, file).Replace('\\', '/');
+            var (fresh, ours) = (Hash(data), CanvasClient.Text(known, name));
+            Action? before = null;
+            if (File.Exists(file))
+            {
+                string now;
+                try { now = Hash(File.ReadAllBytes(file)); }
+                catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"canvas: {name} is in use, so it stays as it is"); return; }
+                if (now != fresh && ours is not null && now != ours) { Log.Write($"canvas: {name} was changed on this PC, so it stays as it is"); return; }
+                if (now == fresh && ours == fresh) return;
+                if (now != fresh && ours is null) before = () => _bin.Recycle([file]);
+                if (now == fresh) file = "";   // it only has to be written down
+            }
+            if (file != "")
+            {
+                try { WriteBytes(file, data, before); }
+                catch (RecycleException e) { Log.Write($"canvas: {name} stays as it is, because it could not go to the Recycle Bin: {e.Message}"); return; }
+            }
+            known[name] = fresh;
+            Files.WriteWhole(record, known.ToJsonString(Files.Json) + "\n");
+        }
+    }
+
+    sealed class RecycleException(Exception why) : Exception(why.Message, why);
+
+    /// <summary>`before` takes the old file away, once the new one is whole on the disk.</summary>
+    static void WriteBytes(string file, byte[] data, Action? before)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         var part = Path.Combine(Path.GetDirectoryName(file)!, $".{Guid.NewGuid():N}.part");
         try
         {
             File.WriteAllBytes(part, data);
+            try { before?.Invoke(); }
+            catch (Exception e) when (Files.IsBusy(e)) { throw new RecycleException(e); }
             Files.Retry(() => File.Move(part, file, overwrite: true));
         }
         finally { File.Delete(part); }
@@ -183,7 +223,7 @@ public sealed class Courses : ICourses, IDisposable
         }
 
         var about = await IfShown(canvas.One($"courses/{course.Id}", "include[]=syllabus_body", stop)).ConfigureAwait(false);
-        if (CanvasClient.Text(about, "syllabus_body") is { Length: > 0 } syllabus) Files.WriteWhole(Path.Combine(root, "syllabus.html"), syllabus);
+        if (CanvasClient.Text(about, "syllabus_body") is { Length: > 0 } syllabus) Keep(root, Path.Combine(root, "syllabus.html"), System.Text.Encoding.UTF8.GetBytes(syllabus));
 
         var files = 0;
         foreach (var file in await IfShown(canvas.List($"courses/{course.Id}/files", stop: stop)).ConfigureAwait(false) ?? [])
@@ -196,14 +236,14 @@ public sealed class Courses : ICourses, IDisposable
             byte[] data;
             try { data = await canvas.Download(from, CourseFolders.Largest, stop).ConfigureAwait(false); }
             catch (CanvasException e) { Log.Write($"canvas: a file of {course.ClassName} was left out: {e.Message}"); continue; }
-            WriteBytes(Place(kind == "pdf" ? "Slides" : "Resources", CanvasNames.StoredName(name, kind)), data);
+            Keep(root, Place(kind == "pdf" ? "Slides" : "Resources", CanvasNames.StoredName(name, kind)), data);
             files++;
         }
         foreach (var page in (await IfShown(canvas.List($"courses/{course.Id}/pages", stop: stop)).ConfigureAwait(false) ?? []).Take(MostPages))
         {
             if (CanvasClient.Text(page, "url") is not { Length: > 0 } slug) continue;
             var whole = await IfShown(canvas.One($"courses/{course.Id}/pages/{Uri.EscapeDataString(slug)}", stop: stop)).ConfigureAwait(false);
-            if (CanvasClient.Text(whole, "body") is { Length: > 0 } body) Files.WriteWhole(Place("Resources", CanvasNames.StoredName(slug, "html")), body);
+            if (CanvasClient.Text(whole, "body") is { Length: > 0 } body) Keep(root, Place("Resources", CanvasNames.StoredName(slug, "html")), System.Text.Encoding.UTF8.GetBytes(body));
         }
     }
 
@@ -345,21 +385,27 @@ public sealed class Courses : ICourses, IDisposable
         return await Add(cls, CourseTerms.Gather(texts), course, stop).ConfigureAwait(false);
     });
 
-    public Task<IReadOnlyList<string>> StartListsAsync(IReadOnlyList<NewClass> classes, string? meetings = null) => Task.Run<IReadOnlyList<string>>(async () =>
+    public Task<IReadOnlyList<StartedClass>> StartListsAsync(IReadOnlyList<NewClass> classes, string? meetings = null) => Task.Run<IReadOnlyList<StartedClass>>(async () =>
     {
         var root = meetings ?? _paths.Meetings;
-        List<string> notes = [];
+        List<StartedClass> notes = [];
         await _lists.WaitAsync(_closing.Token).ConfigureAwait(false);
         try
         {
-            foreach (var one in classes.Take(MostClasses))
+            foreach (var one in classes)
             {
                 var name = one.Name.Trim();
-                if (ListFile(root, name) is not { } file) { notes.Add($"{name}: no file can have this name."); continue; }
                 try
                 {
+                    if (ListFile(root, name) is not { } file) { notes.Add(new($"{name}: no file can have this name.", false)); continue; }
                     var own = File.Exists(file) ? ListText.BareNames(Read(file)) : [];
-                    if (own is null) { notes.Add($"{name}: already has a word list, left as it is."); continue; }
+                    if (own is null)
+                    {
+                        var more = one.OtherNames.Trim().Length + one.Folder.Trim().Length > 0;
+                        notes.Add(more ? new($"{name}: already has a word list, so its other names and course files were not added. Add them on the Classes page, or remove the class here.", false)
+                            : new($"{name}: already has a word list, left as it is.", true));
+                        continue;
+                    }
                     var files = one.Folder.Trim().Length == 0 ? [] : CourseFolders.Documents(CourseFolders.Expand(one.Folder), MostOwnFiles);
                     var problem = "";
                     IReadOnlyList<CourseText> texts = [];
@@ -370,9 +416,14 @@ public sealed class Courses : ICourses, IDisposable
                     var names = own.Concat(one.OtherNames.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).ToList();
                     var (text, words) = ListText.Start($"{name}. Started from course files on {DateTime.Now:yyyy-MM-dd}.", terms, names, sources: one.Folder.Trim());
                     Files.WriteWhole(file, text);
-                    notes.Add($"{name}: {(one.Folder.Trim().Length == 0 ? "added" : Count(words, "word"))}.{problem}");
+                    notes.Add(new($"{name}: {(one.Folder.Trim().Length == 0 ? "added" : Count(words, "word"))}.{problem}", true));
                 }
-                catch (Exception e) when (Files.IsBusy(e)) { notes.Add($"{name}: the word list could not be written ({e.Message})."); }
+                // Whatever it was: the classes before it are made, and those after it still can be.
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    Log.Write($"word lists: {e.GetType().Name}: {e.Message}");
+                    notes.Add(new($"{name}: the word list could not be written ({e.Message}).", false));
+                }
             }
         }
         finally { _lists.Release(); }
