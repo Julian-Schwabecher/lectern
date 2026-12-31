@@ -45,6 +45,8 @@ HERE = Path(__file__).resolve().parent
 KINDS = ("openai", "deepgram", "assemblyai")
 CHUNK_S = 600.0          # stay under the 25 MB Whisper upload limit
 CHUNK_OVERLAP_S = 1.0
+WHOLE = "lectern-cloud"  # the model of a server that takes a whole recording at once, as AAC
+WHOLE_S = 5 * 3600.0     # and no longer one than this
 HTTP_TIMEOUT = 300
 POLL_S = 2.0
 POLL_LIMIT_S = 900.0
@@ -194,6 +196,11 @@ def has_times(client: dict) -> bool:
         r"(?:.*/)?gpt-.*transcribe", (client.get("model") or "").strip(), re.IGNORECASE)
 
 
+def takes_whole(client: dict) -> bool:
+    """Whether the client's server wants a recording in one piece. Every piece can cost it a start of its GPU."""
+    return (client.get("kind") or "openai") == "openai" and (client.get("model") or "").strip().lower() == WHOLE
+
+
 # ---------------------------------------------------------------- HTTP
 
 
@@ -313,6 +320,16 @@ def extract_wav(src: Path, dest: Path, start: float, end: float) -> None:
     )
 
 
+def as_aac(wav: Path) -> bytes:
+    """The recording as an .m4a, about a fifth of the size. The same recording always gives the same bytes: by those the
+    server knows one it already has."""
+    with tempfile.TemporaryDirectory(prefix="lectern-cloud-") as tmp:
+        out = Path(tmp) / "recording.m4a"
+        subprocess.run([ffmpeg_bin(), "-nostdin", "-y", "-i", str(wav), "-ac", "1", "-ar", "16000", "-c:a", "aac",
+                        "-b:a", "48k", "-map_metadata", "-1", "-fflags", "+bitexact", str(out)], check=True, capture_output=True)
+        return out.read_bytes()
+
+
 def spread_words(text: str, start: float, end: float) -> list[tuple[str, float, float]]:
     tokens = [t for t in languages.split(text or "") if t]
     if not tokens:
@@ -427,7 +444,8 @@ def _openai_url(client: dict) -> str:
 
 def transcribe_openai(wav: Path, client: dict, prompt: str | None = None,
                       timed: bool = True) -> list[tuple[str, float, float]]:
-    audio = wav.read_bytes()
+    whole = takes_whole(client)
+    sound = ("recording.m4a", as_aac(wav), "audio/mp4") if whole else (wav.name, wav.read_bytes(), "audio/wav")
     language = language_for(client)
     model = (client.get("model") or "whisper-1").strip() or "whisper-1"
     lists = not has_times(client) and not model.lower().rpartition("/")[2].startswith("gpt-4o")
@@ -445,7 +463,7 @@ def transcribe_openai(wav: Path, client: dict, prompt: str | None = None,
                       *(("timestamp_granularities[]", unit) for unit in units)]
             if prompt:
                 fields.append(("prompt", prompt[:800]))
-        body, ctype = multipart(fields, [("file", wav.name, audio, "audio/wav")])
+        body, ctype = multipart(fields, [("file", *sound)])
         headers = {"Authorization": f"Bearer {client['api_key']}", "Content-Type": ctype}
         payload = http_json(_openai_url(client), method="POST", headers=headers, data=body)
         if isinstance(payload, str):
@@ -562,8 +580,8 @@ def asked_for(client: dict, prompt: str | None) -> str:
 def transcribe_words(wav: Path, client: dict, prompt: str | None = None, kept: Path | None = None) -> list[tuple[str, float, float]]:
     """Word timestamps for a whole recording, chunked when the file is long. `kept` is a file for the chunks that are
     done, so that a run after one that broke off goes on from there."""
-    duration = wav_duration(wav)
-    if duration <= CHUNK_S + 1:
+    duration, most = wav_duration(wav), WHOLE_S if takes_whole(client) else CHUNK_S
+    if duration <= most + 1:
         return transcribe_wav(wav, client, prompt)
     asked = asked_for(client, prompt)
     before = read_kept(kept)
@@ -574,7 +592,7 @@ def transcribe_words(wav: Path, client: dict, prompt: str | None = None, kept: P
         tmp = Path(tmp)
         n = 0
         while start < duration:
-            end = min(duration, start + CHUNK_S)
+            end = min(duration, start + most)
             words = done.get(str(n))
             if words is None:
                 piece = tmp / f"chunk-{n}.wav"
@@ -728,7 +746,8 @@ def selftest() -> int:
             if said is not None:
                 payload = said
             elif self.path.startswith("/v1/audio/transcriptions"):
-                if not re.search(rb"whisper-1|gpt-\S*transcribe", body) or b"RIFF" not in body:
+                if not (b"ftypM4A" in body if WHOLE.encode() in body.lower()
+                        else re.search(rb"whisper-1|gpt-\S*transcribe", body) and b"RIFF" in body):
                     self.send_response(400)
                     self.end_headers()
                     return
@@ -891,6 +910,15 @@ def selftest() -> int:
             said = b'{"text": ""}'
             check("nobody spoke", outcome(lambda: transcribe_text(wav, draft))[0], "")
             said = None
+            lecture = tmp / "lecture.wav"
+            _write_silence(lecture, CHUNK_S + 60)
+            check("a long recording goes in pieces", outcome(lambda: transcribe_words(lecture, draft))[1:], (2, []))
+            cloud = {**draft, "model": " Lectern-Cloud"}
+            check("and in one to a server that takes it whole", outcome(lambda: transcribe_words(lecture, cloud)),
+                  ([("Cloud", 0.0, 0.4), ("lecture", 0.4, 0.9)], 1, []))
+            check("which gets the same bytes when it is asked again", as_aac(lecture) == as_aac(lecture), True)
+            check("only that model on that kind of server", [takes_whole({**draft, "model": m, "kind": k}) for m, k in (
+                (WHOLE, None), (WHOLE, "deepgram"), ("whisper-1", "openai"), (None, "openai"))], [True, False, False, False])
             check("a clip's text is asked for in the form every model has",
                   outcome(lambda: transcribe_text(wav, draft)) + (forms[:],), ("Cloud lecture", 1, [], [b"json"]))
             outcome(lambda: transcribe_words(wav, draft))
