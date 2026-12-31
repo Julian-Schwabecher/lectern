@@ -44,10 +44,30 @@ public static partial class UiTest
         new("schedule-google", async s =>
         {
             s.Fakes.Google.Status = new(true, true, false, Clock.Now.AddMinutes(-12), null);
-            s.Fakes.Schedule.UseCalendar();
+            s.Fakes.Schedule.UseCalendar(replace: true);
             await Week(s);
             s.Check(s.Says("Class times from Google Calendar") && !s.All<Button>().Any(b => b.IsVisible && Stage.NameOf(b) == "Edit times…"), "times of the calendar are not edited here");
             ToText(s, "Where these times are from");
+        }),
+        new("google-keeps-typed", async s =>
+        {
+            s.Fakes.Google.UseClient("client.json");
+            s.Fakes.Schedule.Source = null;   // class times that were typed
+            var had = s.Fakes.Schedule.Times;
+            await ToSettings(s);
+            await s.Press("Connect Google Calendar");
+            await s.Press("Connect");
+            s.Check(s.Fakes.Google.Status.Connected && s.Fakes.Schedule.Times == had && !s.Fakes.Schedule.FollowsCalendar, "to connect replaces nothing");
+            s.Check(s.Says("Your timetable stays in use"), "and it says so");
+            await Week(s);
+            await s.Press("Use Google Calendar…");
+            s.Check(s.Says("The class times you typed will be replaced") && !s.Fakes.Schedule.FollowsCalendar, "it asks first");
+            await s.Press("Cancel");
+            s.Check(!s.Fakes.Schedule.FollowsCalendar, "Cancel keeps them");
+            s.Fakes.Google.Status = s.Fakes.Google.Status with { Problem = "Google Calendar could not be reached." };
+            await s.Press("Use Google Calendar…");
+            await s.Press("Use Google Calendar");
+            s.Check(!s.Fakes.Schedule.FollowsCalendar && s.Says("Your timetable stays"), "nor is it replaced by a calendar that can't be read");
         }),
         new("google-events", async s =>
         {

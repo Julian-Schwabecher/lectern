@@ -153,10 +153,13 @@ internal static class MissedClasses
 
     private static async Task Use(IShell shell)
     {
-        if (!await shell.Ask("Use Google Calendar?", $"Lectern forgets {shell.S.Schedule.Source ?? "the class times you typed"} and takes the class times from your calendar.", "Use Google Calendar", true)) return;
-        try { shell.S.Schedule.UseCalendar(); }
-        catch (Exception e) { shell.Say($"The timetable could not be changed: {e.Message}", Tone.Bad); return; }
-        _ = shell.S.Google?.RefreshAsync();
+        if (shell.S.Google is not { } google) return;
+        var had = shell.S.Schedule.Source is { } file ? $"“{file}”" : "The class times you typed";
+        if (!await shell.Ask("Use Google Calendar?", $"{had} will be replaced by the class times of your calendar, and moved to the Recycle Bin.", "Use Google Calendar", true)) return;
+        await google.RefreshAsync();
+        if (google.Status is not { Connected: true, Problem: null, Read: not null }) { shell.Say($"Your timetable stays: {google.Status.Problem ?? "Google Calendar could not be read."}", Tone.Bad); return; }
+        try { shell.S.Schedule.UseCalendar(replace: true); }
+        catch (Exception e) { shell.Say($"Your timetable stays: {e.Message}", Tone.Bad); }
     }
 
     private static async Task Clear(IShell shell)

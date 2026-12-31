@@ -79,7 +79,7 @@ public sealed partial class SettingsPage
     private async Task Connect(IGoogleCalendar google)
     {
         if (!await shell.Ask("Connect Google Calendar?", GoogleCalendarForm.Asks + "\n\nYour browser opens for the sign-in.", "Connect")) return;
-        try { await GoogleCalendarForm.Connect(shell, google, default); }
+        try { if (await GoogleCalendarForm.Connect(shell, google, default)) shell.Say("Google Calendar is connected. " + GoogleCalendarForm.Stays, Tone.Good, "Open Schedule", () => shell.Go(Main.PageKey.Schedule)); }
         catch (Exception e) { shell.Say(e.Message, Tone.Bad); }
     }
 

@@ -46,7 +46,7 @@ public sealed partial class FakeSchedule
     public bool FollowsCalendar { get; set; }
     public string? Pasted { get; private set; }
     public Task<IReadOnlyList<ClassTime>> ReadTextAsync(string text) { Pasted = text; return ReadAsync("text"); }
-    public void UseCalendar() { (FollowsCalendar, Source) = (true, "Google Calendar"); Changed?.Invoke(); }
+    public void UseCalendar(bool replace = false) { if (Times.Count > 0 && !replace) throw new InvalidOperationException("nobody said yes"); (FollowsCalendar, Source) = (true, "Google Calendar"); Changed?.Invoke(); }
 
     public IReadOnlyList<Session> Missed
     {

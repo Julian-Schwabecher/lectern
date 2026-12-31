@@ -99,7 +99,7 @@ public sealed partial class SetupPage
             if (google is null) return;
             Tell(Ui.Text("Waiting for the sign-in in your browser…", "Quiet"));
             Notice? problem = null;
-            try { await GoogleCalendarForm.Connect(shell, google, default); }
+            try { if (await GoogleCalendarForm.Connect(shell, google, default)) problem = new(Tone.Info, "Google Calendar is connected", GoogleCalendarForm.Stays); }
             catch (Exception e) { problem = new(Tone.Bad, "Google Calendar is not connected", e.Message); }
             if (step != Closing - 1 || classTimes != "") return;
             Fill();

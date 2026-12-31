@@ -34,8 +34,9 @@ public partial interface ISchedule
     bool FollowsCalendar => false;
     /// <summary>Forgets the timetable and every class time. Google Calendar is not asked again until UseCalendar.</summary>
     void Clear() => Save([]);
-    /// <summary>Forgets the timetable, and takes the class times from Google Calendar.</summary>
-    void UseCalendar() { }
+    /// <summary>Takes the class times from Google Calendar. `replace`: the user said yes to that instead of the timetable, which
+    /// goes to the Recycle Bin. Throws, and changes nothing, when there is a timetable without that yes, or the calendar was never read.</summary>
+    void UseCalendar(bool replace = false) { }
     /// <summary>`read`: what ReadAsync gave for this table, or null when it is the one in use with changes. The days a class was
     /// read with are taken from there and from nowhere else.</summary>
     void Save(IReadOnlyList<ClassTime> times, IReadOnlyList<ClassTime>? read) => Save(times);

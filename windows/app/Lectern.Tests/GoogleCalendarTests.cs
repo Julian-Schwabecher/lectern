@@ -97,12 +97,13 @@ public sealed class GoogleCalendarTests : IDisposable
     readonly Schedule _schedule;
     readonly GoogleCalendar _google;
     readonly HttpClient _browser = new();
+    readonly Bin _bin = new();
     string? _opened;
     Func<string, Task>? _instead;
 
     public GoogleCalendarTests()
     {
-        _schedule = new(_folder.Paths, _clock);
+        _schedule = new(_folder.Paths, _clock, bin: _bin);
         _google = New(_schedule);
         _folder.List("Calculus", "@match: Calc, MATH101\n");
         _server.Main =
@@ -246,7 +247,7 @@ public sealed class GoogleCalendarTests : IDisposable
         await _google.RefreshAsync();
         Assert.All(_schedule.Slots, s => Assert.Equal("CHEM102", s.Course));
 
-        _schedule.UseCalendar();
+        _schedule.UseCalendar(replace: true);
         Assert.All(_schedule.Slots, s => Assert.Equal("Calculus", s.ClassName));
 
         _schedule.Clear();
@@ -256,6 +257,29 @@ public sealed class GoogleCalendarTests : IDisposable
         Assert.Empty(new Schedule(_folder.Paths, _clock).Slots);
         _schedule.UseCalendar();
         Assert.Equal(2, _schedule.Slots.Count);
+    }
+
+    sealed class Bin : IRecycleBin
+    {
+        public List<string> Had { get; } = [];
+        public void Recycle(IReadOnlyList<string> files) { foreach (var file in files) { Had.Add(File.ReadAllText(file)); File.Delete(file); } }
+    }
+
+    [Fact]
+    public async Task ATypedTimetableIsReplacedOnlyAfterAYesAndGoesToTheBin()
+    {
+        _schedule.Save([new("Seminar", DayOfWeek.Friday, new(9, 0), new(10, 0), null, "lecture", null, null)]);
+        Assert.Null(_schedule.Source);
+        // Yes, but there is nothing to replace it with yet.
+        Assert.Throws<InvalidOperationException>(() => _schedule.UseCalendar(replace: true));
+        await Connect();
+        Assert.Throws<InvalidOperationException>(() => _schedule.UseCalendar());
+        Assert.Equal("Seminar", new Schedule(_folder.Paths, _clock).Times.Single().Class);
+        Assert.Empty(_bin.Had);
+
+        _schedule.UseCalendar(replace: true);
+        Assert.True(_schedule.FollowsCalendar);
+        Assert.Contains("Seminar", _bin.Had.Single());
     }
 
     [Fact]

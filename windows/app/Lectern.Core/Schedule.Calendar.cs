@@ -52,15 +52,20 @@ public sealed partial class Schedule
         Tell();
     }
 
-    public void UseCalendar()
+    public void UseCalendar(bool replace = false)
     {
         lock (_gate)
         {
             Look(force: true);
-            Files.WriteJson(CalendarPath, new CalendarFile(false, CalendarNow?.Times));
-            if (File.Exists(UploadFile)) Files.Retry(() => File.Delete(UploadFile));
+            if (CalendarNow?.Times is not { } times) throw new InvalidOperationException("Google Calendar has not been read yet, so the timetable stays.");
+            var isThere = File.Exists(UploadFile);
+            if (isThere && !replace) throw new InvalidOperationException("There is a timetable, and nobody said that the calendar replaces it.");
+            // This first: as long as the timetable is there it counts, so nothing is lost when the bin does not take it.
+            var next = new CalendarFile(false, times);
+            Files.WriteJson(CalendarPath, next);
+            _calendar = next;
+            if (isThere) Throw(UploadFile);
             (_upload, _uploadStamp) = (null, "");
-            _calendar = new(false, CalendarNow?.Times);
             CalendarChanged();
         }
         Tell();
