@@ -76,6 +76,9 @@ public static partial class PageReading
     [GeneratedRegex(@"(?<![\w:.])([Il|](?= ?[Pp])|[Il|1][0-2IlO|])( ?[AaPp]\.?[Mm]\b)")]
     private static partial Regex Hour();
 
+    /// <summary>How many course codes and times a reading has, to choose the better of two.</summary>
+    public static int Worth(string text) => Clock().Count(text) + Code().Matches(text).Count(m => char.IsAsciiDigit(m.Value.TrimEnd('H', 'Y')[^1]) && m.Value.Count(char.IsAsciiDigit) >= 3);
+
     static string Digits(string s) => s.Replace('I', '1').Replace('l', '1').Replace('|', '1').Replace('O', '0').Replace('o', '0');
 
     /// <summary>"MATHIOI" as MATH101, or null when it is no code that was misread. Without one real digit the letters have to be a

@@ -76,7 +76,7 @@ public sealed class PageReader(LecternPaths paths, IChildProcesses children) : I
                 pages.Add(text);
                 continue;
             }
-            try { pages.Add(await ReadAsync(await DrawAsync(document, (uint)i, stop).ConfigureAwait(false), stop).ConfigureAwait(false)); }
+            try { pages.Add(await ReadDrawnAsync(await DrawAsync(document, (uint)i, stop).ConfigureAwait(false), stop).ConfigureAwait(false)); }
             catch (NotSupportedException e)
             {
                 failed = e;
@@ -178,15 +178,23 @@ public sealed class PageReader(LecternPaths paths, IChildProcesses children) : I
         return page.Boxes.Count > 0 ? page : throw new NotSupportedException(NoText);
     }
 
+    /// <summary>A page that was drawn has letters of any size, and too large ones are read badly: it is read once more at two thirds.</summary>
+    static async Task<ReadPage> ReadDrawnAsync(Picture image, CancellationToken stop)
+    {
+        var large = await ReadAsync(image, stop).ConfigureAwait(false);
+        var small = await ReadAsync(PageReading.Resize(image, Math.Max(1, image.Width * 2 / 3), Math.Max(1, image.Height * 2 / 3)), stop, enlarge: false).ConfigureAwait(false);
+        return PageReading.Worth(small.Text) > PageReading.Worth(large.Text) ? small : large;
+    }
+
     /// <summary>Reads the picture, straightens it when its text is tilted, and reads it again.</summary>
-    static async Task<ReadPage> ReadAsync(Picture image, CancellationToken stop)
+    static async Task<ReadPage> ReadAsync(Picture image, CancellationToken stop, bool enlarge = true)
     {
         var engine = Engine();
-        var (lines, angle, width, height) = await RecognizeAsync(engine, image, stop).ConfigureAwait(false);
+        var (lines, angle, width, height) = await RecognizeAsync(engine, image, enlarge, stop).ConfigureAwait(false);
         if (lines.Count > 0 && PageReading.Straightening(angle, lines) is { } radians)
         {
             var upright = PageReading.Rotate(image, radians);
-            var straight = await RecognizeAsync(engine, upright, stop).ConfigureAwait(false);
+            var straight = await RecognizeAsync(engine, upright, enlarge, stop).ConfigureAwait(false);
             if (straight.Lines.Count > 0) (image, lines, width, height) = (upright, straight.Lines, straight.Width, straight.Height);
         }
         var boxes = PageReading.Boxes(lines, width, height);
@@ -194,12 +202,12 @@ public sealed class PageReader(LecternPaths paths, IChildProcesses children) : I
     }
 
     /// <summary>The words Windows finds, in the pixels of the size it was given, which is returned with them.</summary>
-    static async Task<(List<IReadOnlyList<PageWord>> Lines, double? Angle, int Width, int Height)> RecognizeAsync(OcrEngine engine, Picture image, CancellationToken stop)
+    static async Task<(List<IReadOnlyList<PageWord>> Lines, double? Angle, int Width, int Height)> RecognizeAsync(OcrEngine engine, Picture image, bool enlarge, CancellationToken stop)
     {
         stop.ThrowIfCancellationRequested();
         var longer = Math.Max(image.Width, image.Height);
         // Larger up to three times for small letters, smaller when the engine takes no more.
-        var scale = Math.Min(Math.Max(1.0, Math.Min(3.0, (double)ReadableSide / longer)), (double)OcrEngine.MaxImageDimension / longer);
+        var scale = Math.Min(enlarge ? Math.Max(1.0, Math.Min(3.0, (double)ReadableSide / longer)) : 1.0, (double)OcrEngine.MaxImageDimension / longer);
         int width = Math.Max(1, (int)(image.Width * scale)), height = Math.Max(1, (int)(image.Height * scale));
         try
         {

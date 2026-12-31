@@ -28,6 +28,13 @@ public class PagesTests
         return new Picture(400, 400, rgba);
     }
 
+    [Fact]
+    public void TheReadingWithMoreCodesAndTimesIsWorthMore()
+    {
+        Assert.Equal(3, PageReading.Worth("Monday 09:00-10:00 MATH101 lecture Hall 1130"));
+        Assert.Equal(0, PageReading.Worth("Monday lecture World History II"));
+    }
+
     [Theory]
     [InlineData("MATHIOI Lec", "MATH101 Lec")]
     [InlineData("MATHIOI", "MATH101")]
