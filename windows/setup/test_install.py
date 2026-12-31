@@ -115,7 +115,8 @@ def halfway(exe: Path, work: Path, key: str) -> None:
 
     def files() -> dict[str, int]:
         return {str(p.relative_to(LOCAL)): p.stat().st_size for folder in (APP, RUNTIME) for p in folder.rglob("*")
-                if p.is_file() and not p.name.startswith("unins") and "__pycache__" not in p.parts}
+                # A Setup that was killed leaves a piece of itself, is-….tmp. The next update takes it away.
+                if p.is_file() and not p.name.startswith(("unins", "is-")) and "__pycache__" not in p.parts}
 
     # The old version differs from the new one in these, so a mixture shows.
     (APP / "old.txt").write_text("old")
@@ -129,6 +130,7 @@ def halfway(exe: Path, work: Path, key: str) -> None:
         now = files()
         check(f"{how}: the old Lectern is whole", now == before, sorted(set(now.items()) ^ set(before.items()))[:6])
         check(f"{how}: and its Python runs", PYTHON.is_file() and run(PYTHON, "-B", "-c", "import numpy", env=BARE).returncode == 0)
+        check(f"{how}: and Windows lists it", value(key, "DisplayVersion") == "0.0.1", value(key, "DisplayVersion"))
 
     once = SIGN_IN + "Once"
     print("Update that dies between two renames, and Windows takes it back at the next sign-in")
@@ -147,7 +149,6 @@ def halfway(exe: Path, work: Path, key: str) -> None:
         with open(APP / "engine/models.json"):
             check("Setup says so", setup(exe, work / "held.log") == 20)
         as_before("held")
-        check("Windows still lists the old version", value(key, "DisplayVersion") == "0.0.1", value(key, "DisplayVersion"))
         check("nothing is left to do", value(once, "LecternSetup") is None and not list(APP.parent.glob("Lectern.*")))
 
         print("Update that is killed while it unpacks")
@@ -175,6 +176,7 @@ def halfway(exe: Path, work: Path, key: str) -> None:
     print("Update after one that died")
     setup(exe, work / "died-again.log", "/breakoff=app")
     check("the next one succeeds", setup(exe, work / "after.log") == 0)
+    check("Windows lists the new one", value(key, "DisplayVersion") not in (None, "0.0.1"))
     check("everything is the new one", not (APP / "old.txt").exists() and not (RUNTIME / "old.txt").exists() and PYTHON.is_file())
     check("nothing is left behind", value(once, "LecternSetup") is None and not list(APP.parent.glob("Lectern.*"))
           and not list(SUPPORT.glob("runtime.*")) and not (SUPPORT / "setup-repair.cmd").exists())

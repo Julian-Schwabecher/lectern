@@ -321,6 +321,9 @@ end;
 // False: nothing was replaced.
 function Swap: Boolean;
 begin
+  // Setup has listed the new version already. Until it is in its place, and if it never gets there, it is the old one.
+  if Before <> '' then
+    RegWriteStringValue(HKCU, Uninstaller, 'DisplayVersion', Before);
   // Someone can have opened Lectern while Setup was unpacking.
   Result := (CloseLectern = '') and BringUninstaller and LeaveRepair;
   if not Result then begin
@@ -341,6 +344,7 @@ begin
     TakeBack;
     Exit;
   end;
+  RegWriteStringValue(HKCU, Uninstaller, 'DisplayVersion', '{#AppVersion}');
   ForgetRepair;
   RemoveFolder(Support + '\runtime.old');
   RemoveFolder(App + '.old');
@@ -399,9 +403,6 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if (CurStep = ssPostInstall) and not Swap then begin
     SwapFailed := True;
-    // It is still the version it was.
-    if Before <> '' then
-      RegWriteStringValue(HKCU, Uninstaller, 'DisplayVersion', Before);
     RemoveFolder(Support + '\runtime.new');
     RemoveFolder(App + '.new');
     SuppressibleMsgBox('Setup could not replace Lectern, because Lectern or another program is using its files. Nothing was changed. '
