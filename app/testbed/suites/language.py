@@ -9,6 +9,7 @@ from bed import Box, case, expect, load_json, same, tone
 from suites import remote
 from suites.fastpass import CALC, cohere_ready, drop, go, heard, lecture, models_here, say, spoken, tree
 from suites.nightly import COHERE, NIGHT, night
+from suites.ui import click_through, library, passed
 
 FRENCH = "@language: fr\nintégrale\n"
 SETS = load_json(Path(__file__).resolve().parents[3] / "models.json")["languages"]
@@ -243,7 +244,19 @@ def in_the_app(box: Box):
     same(said["french"], "# Calculus.|@language: fr|@match: Calc||limit|", "a word list set to French")
     same((said["read"], said["english again"]), ("fr en ja", "true"), "read again, and set back to English")
     expect("@language: de" in said["changed"] and "fr" not in said["changed"], said["changed"])
-    words = box.python("import languages\nwith languages.spoken('ja'):\n    out(languages.split('今日は、deep learning の API」を。A'))")
+    words = box.python("import languages\nwith languages.spoken('ja'):\n    out(languages.split('[unclear] 今日は、deep learning の API」を。A'))")
     same(said["japanese"].split("|"), words, "the words of a Japanese paragraph")
     same(said["cohere-nano + cohere2"].split()[0], "14", "the default pair")
     same((said["v2 + cohere2"], said["ultra + qwen17-8bit"].split()[0]), ("1 en", str(len(set(PARAKEET) & set(QWEN)))), "other pairs")
+
+
+@case("language", "chosen-in-the-app")
+def chosen(box: Box):
+    "The Dictionary page offers what both models know, writes the choice into the word list, says what is left out, and warns when a model does not know the language."
+    library(box)
+    list_, steps = box.meetings / "Vocab/Calculus.txt", ["page Dictionary", "chosen Language = English", "choose Language = French", "sees keeping just the questions", "snapshot french"]
+    passed(click_through(box, {"french": steps})["french"])
+    same(list_.read_text(), "@language: fr\n@match: Calc, MATH101, Calculus\nderivative\n", "the word list")
+    list_.write_text("@language: ru\nderivative\n")
+    passed(click_through(box, {"russian": ["page Dictionary", "chosen Language = Russian", "sees does not know Russian", "snapshot russian", "choose Language = English"]})["russian"])
+    same(list_.read_text(), "derivative\n", "set back to English")
