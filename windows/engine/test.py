@@ -260,6 +260,21 @@ def documents_and_power():
 
 
 @case()
+def old_word_files():
+    "A Word 97-2003 .doc has its text, which no program of Windows reads for us, and one with a password says so."
+    import import_transfer
+    import word_doc
+    doc = TMP / "a.doc"
+    doc.write_bytes(word_doc._doc([("Entropy \u2013 up\r", True), ("\u0394S \u2265 0\r", False)]))
+    same(osdep.document_text(doc), "Entropy \u2013 up\n\u0394S \u2265 0\n", "a .doc")
+    same(import_transfer.read_words(doc).text, "Entropy \u2013 up\n\u0394S \u2265 0\n", "a .doc that is imported")
+    locked = TMP / "locked.doc"
+    locked.write_bytes(word_doc._doc([("x\r", True)], flags=0x0300))
+    true("password" in (import_transfer.read_words(locked).problem or ""), "a .doc with a password")
+    same(Box("worddoc").run("--selftest", script="word_doc.py").strip(), "OK", "word_doc.py's own tests")
+
+
+@case()
 def self_tests():
     "The engine's own tests, those that need no program of the Mac's."
     names = ("split", "index", "json", "slides", "acoustics", "live", "naming", "confidence", "chapters", "backfill-words", "math", "questions",

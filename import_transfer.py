@@ -1118,8 +1118,13 @@ def _read_words(path: Path) -> Words:
     if suf in (".docx", ".doc", ".rtf"):
         with open(path, "rb"):  # textutil says nothing when it may not
             pass
-        raw = osdep.document_text(path) if osdep.WINDOWS else decode(
-            subprocess.run(["textutil", "-convert", "txt", "-stdout", str(path)], capture_output=True).stdout)
+        if osdep.WINDOWS:
+            try:
+                raw = osdep.document_text(path)
+            except (ValueError, KeyError, zipfile.BadZipFile, SyntaxError) as e:   # damaged, or with a password
+                return Words("", problem=str(e))
+        else:
+            raw = decode(subprocess.run(["textutil", "-convert", "txt", "-stdout", str(path)], capture_output=True).stdout)
     else:
         raw = decode(path.read_bytes())
     if suf in (".json", ".csv"):
