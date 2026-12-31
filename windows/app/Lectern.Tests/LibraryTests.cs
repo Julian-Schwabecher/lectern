@@ -161,7 +161,7 @@ public sealed class LibraryTests : IDisposable
             })]),
         }.ToJsonString());
 
-        Shelf(version: 1, "Calculus");
+        Shelf(version: 2, "Calculus");
         var library = await box.Open();
         Assert.Equal([120.5, 7], library.Lectures.Select(l => l.Duration.TotalSeconds));   // the later one first
         await library.RefreshAsync();
@@ -170,8 +170,8 @@ public sealed class LibraryTests : IDisposable
     }
 
     [Theory]
-    [InlineData("{\"version\": 1, \"heads\": [nu")]
-    [InlineData("{\"version\": 1, \"heads\": [null, {}]}")]
+    [InlineData("{\"version\": 2, \"heads\": [nu")]
+    [InlineData("{\"version\": 2, \"heads\": [null, {}]}")]
     [InlineData("{\"version\": 0, \"heads\": 5}")]
     [InlineData("[]")]
     public async Task What_was_kept_from_the_last_start_can_be_broken(string text)

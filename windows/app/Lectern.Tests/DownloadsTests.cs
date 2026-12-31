@@ -79,11 +79,11 @@ public sealed class DownloadsTests : IDisposable
         Script.Put(_f.Paths.Python(), $$"""
             cd "{{_f.Paths.Support}}"
             case "$1 $2 $3" in
-              *models.py\ choices*) echo '{"speakers_ready": {{done}}, "fast": [{"id": "cohere-nano", "download_bytes": 528000000, "ready": {{done}}, "fits": true, "recommended": true},'
+              *-mmodels\ choices*) echo '{"speakers_ready": {{done}}, "fast": [{"id": "cohere-nano", "download_bytes": 528000000, "ready": {{done}}, "fits": true, "recommended": true},'
                 echo ' {"id": "v2", "download_bytes": 730000000, "ready": {{done}}, "fits": true}],'
                 echo ' "accurate": [{"id": "cohere2", "download_bytes": 4300000000, "ready": {{done}}, "fits": true},'
                 echo ' {"id": "cohere-nano", "download_bytes": 916000000, "ready": {{done}}, "fits": true}]}' ;;
-              *install_accurate.py*) echo "install" >> ran
+              *-minstall_accurate*) echo "install" >> ran
                 {{tools}}
                 mkdir -p "{{Path.GetDirectoryName(venv)}}" && touch "{{venv}}" ;;
               *--draft*) shift; echo "$*" >> ran
