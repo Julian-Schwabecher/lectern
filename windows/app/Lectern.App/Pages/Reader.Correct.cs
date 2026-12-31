@@ -17,6 +17,7 @@ public sealed partial class Reader
     private readonly ContentControl foot = new() { Focusable = false };
     /// <summary>What was typed and not saved, by the lecture it is in. It is there again when that one is opened.</summary>
     private readonly Dictionary<string, List<Typed>> kept = [];
+    private readonly Dictionary<string, string> names = [];   // the titles of those lectures
     private readonly Stack<(Turn Now, string Old)> undo = [], redo = [];
     private CorrectionEditor? editor;
     private string editing = "";   // the lecture it is in
@@ -35,11 +36,16 @@ public sealed partial class Reader
             for (var i = 0; i < 100 && editor is { Saving: true }; i++) await Task.Delay(100);
         }
         LeaveEditor();
-        foreach (var gone in kept.Keys.Except(shell.S.Library.Lectures.Select(l => l.Id)).ToList()) kept.Remove(gone);
         if (kept.Count == 0) return true;
-        var titles = shell.S.Library.Lectures.Where(l => kept.ContainsKey(l.Id)).Select(l => $"“{l.Title}”").ToList();
-        if (await shell.Ask("Discard your corrections?", $"What you typed in {string.Join(", ", titles)} is not saved.", "Discard", danger: true)) return true;
-        shell.OpenLecture(shell.S.Library.Lectures.First(l => kept.ContainsKey(l.Id)));
+        // Also of a lecture that is not listed: its disk may only be unplugged.
+        var titles = kept.Keys.Select(id => $"“{names.GetValueOrDefault(id, "a lecture")}”");
+        if (await shell.Ask("Discard your corrections?", $"What you typed in {string.Join(", ", titles)} is not saved.", "Discard", danger: true))
+        {
+            kept.Clear();
+            return true;
+        }
+        if (shell.S.Library.Lectures.FirstOrDefault(l => kept.ContainsKey(l.Id)) is { } there) shell.OpenLecture(there);
+        else shell.Say("That lecture is not there just now. Is its disk connected? What you typed is kept while Lectern runs.", Tone.Warning);
         return false;
     }
 
@@ -108,6 +114,7 @@ public sealed partial class Reader
     {
         var one = editor = new(typed);
         editing = Lecture!.Id;
+        names[editing] = Lecture.Title;
         one.Cancel += () => { if (one == editor) { Forget(one.Now, editing); Close(); } };
         one.Save += now => _ = Change(now, now.Whole, Way.New, one);
         var row = EditedRow();

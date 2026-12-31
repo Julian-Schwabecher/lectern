@@ -65,6 +65,24 @@ public static partial class UiTest
             await Saved(s, () => s.All<CorrectionEditor>().Any(e => e.IsVisible));
             s.Check(Field(s).Text == "Typed and not saved.", "and goes back to it");
         }),
+        new("correct-away", async s =>
+        {
+            var reader = await Squeeze(s);
+            reader.CorrectParagraph();
+            await Stage.Settle();
+            Field(s).Text = "Typed and not saved.";
+            s.Fakes.Library.Clear();   // as when the disk with the Meetings folder is unplugged
+            await Stage.Settle();
+            var leave = s.Window.MayQuit();
+            await Stage.Settle();
+            s.Check(s.Says("Discard your corrections?") && s.Says("“The squeeze theorem”"), "quitting asks, with the title");
+            await s.Press("Cancel");
+            s.Check(!await leave && s.Window.Unsaved, "Cancel keeps what was typed");
+            leave = s.Window.MayQuit();
+            await Stage.Settle();
+            await s.Press("Discard");
+            s.Check(await leave && !s.Window.Unsaved, "Discard lets it go");
+        }),
         new("correct-saved", async s =>
         {
             var reader = await Squeeze(s);
