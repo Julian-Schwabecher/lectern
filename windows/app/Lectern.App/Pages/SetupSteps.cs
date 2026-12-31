@@ -1,4 +1,4 @@
-// The four questions of the setup and what comes after them.
+// The first four questions of the setup and what comes after them.
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -221,14 +221,9 @@ public sealed partial class SetupPage
         Read();
         var flip = Ui.Switch(atSignIn, on => atSignIn = on);
         start = flip;
-        failure.Visibility = Visibility.Collapsed;
-        failure.Margin = new(0, 12, 0, 0);
-        // The same box is used each time this step opens.
-        if (failure.Parent is Panel old) old.Children.Remove(failure);
         return Column(Heading("Microphone and starting"), Lead("Then Lectern is ready when a class is."),
             Ui.Card(mic, new Row(Icons.Power, "Start Lectern when you sign in", "So it can remind you to record, without its window opening.", flip),
-                new Row(Icons.Up, "In the notification area", "Click Lectern's icon to record, also when the window is closed. Right-click it for marks, Settings and Quit.")),
-            failure);
+                new Row(Icons.Up, "In the notification area", "Click Lectern's icon to record, also when the window is closed. Right-click it for marks, Settings and Quit.")));
     }
 
     // MARK: after the questions
@@ -244,14 +239,14 @@ public sealed partial class SetupPage
         downloadFailed = new(Tone.Bad, "The download did not finish", "", Ui.Button("Try again", () => _ = Download())) { Margin = new(0, 0, 0, 16) };
         AutomationProperties.SetName(progress, "Download");
         progressBox = new StackPanel { Children = { progressText, progress.With(new(0, 8, 0, 0)) }, Margin = new(0, 0, 0, 16) };
-        return Column(readyTitle.With(new(0, 8, 0, 16)), downloadFailed, progressBox, readyText);
+        return Column(readyTitle.With(new(0, 8, 0, 16)), downloadFailed, progressBox, readyText, Classes());
     }
 
-    private async Task Download()
+    private async Task Download(bool pressed = true)
     {
         threw = null;
         FillClosing();
-        try { await shell.S.Engine.DownloadAsync(); }
+        try { await (pressed ? shell.S.Engine.DownloadAsync() : shell.S.Engine.DownloadSoonAsync()); }
         catch (OperationCanceledException) { }
         catch (Exception e) { threw = e.Message; }
         FillClosing();
@@ -261,7 +256,7 @@ public sealed partial class SetupPage
     {
         if (step != Closing || downloadFailed is null || progressBox is null) return;
         var now = shell.S.Engine.Download;
-        var error = now.Running ? null : now.Error ?? threw;
+        var error = now.Error ?? (now.Running ? null : threw);
         var ids = Chosen().Select(m => m.Id).ToHashSet();
         var ready = !now.Running && error is null
             && shell.S.Engine.DraftModels().Concat(shell.S.Engine.AccurateModels()).Where(m => ids.Contains(m.Id)).All(m => m.Ready);

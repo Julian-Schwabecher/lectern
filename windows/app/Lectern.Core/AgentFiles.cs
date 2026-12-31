@@ -10,6 +10,8 @@ public static class AgentFiles
 {
     public static string Draft(LecternPaths paths) => Path.Combine(paths.Agents(), "meeting-transcriber.json");
     public static string Nightly(LecternPaths paths) => Path.Combine(paths.Agents(), "meeting-transcriber.nightly.json");
+    /// <summary>The watchdog's thresholds, in the same shape. It is only read.</summary>
+    public static string Watchdog(LecternPaths paths) => Path.Combine(paths.Agents(), "meeting-transcriber.watchdog.json");
     /// <summary>The engine's own name for the choice of models.</summary>
     public static string ModelChoice(LecternPaths paths) => Path.Combine(paths.Support, "models.json");
 
@@ -26,8 +28,11 @@ public static class AgentFiles
         Write(Draft(paths), settings, new()
         {
             ["MEETINGS_DIR"] = meetings,
-            ["TRANSCRIBE_WHEN"] = settings.OnlyOnPower ? "plugged" : "soon",
-            ["ONLY_ON_AC"] = settings.OnlyOnPower ? "1" : "0",
+            ["TRANSCRIBE_WHEN"] = settings.Draft switch { DraftWhen.Overnight => "overnight", DraftWhen.Plugged => "plugged", _ => "soon" },
+            ["ONLY_ON_AC"] = settings.Draft == DraftWhen.Plugged ? "1" : "0",
+            // For drafts that wait for the night.
+            ["NIGHT_START"] = DraftNight(settings).From.ToString(CultureInfo.InvariantCulture),
+            ["NIGHT_END"] = DraftNight(settings).To.ToString(CultureInfo.InvariantCulture),
         });
         Write(Nightly(paths), settings, new()
         {
@@ -36,6 +41,26 @@ public static class AgentFiles
             ["NIGHT_END"] = settings.NightEnd.ToString(CultureInfo.InvariantCulture),
         });
         WriteChoice(paths, settings);
+    }
+
+    /// <summary>The night hours. The same hour twice is never, which is for the accurate pass alone: a draft would wait for good.</summary>
+    public static (int From, int To) DraftNight(Settings settings) =>
+        settings.NightStart == settings.NightEnd ? (1, 7) : (settings.NightStart, settings.NightEnd);
+
+    /// <summary>Changes these names and no other. "" takes a name out. `only`: just in these files.</summary>
+    internal static void Change(LecternPaths paths, IReadOnlyDictionary<string, string> changes, IReadOnlyCollection<string>? only = null)
+    {
+        foreach (var file in changes.Keys.SelectMany(name => AdvancedSettings.FilesOf(name, paths)).Distinct().Where(f => only?.Contains(f) != false).ToList())
+        {
+            var root = ReadOrSetAside(file) ?? [];
+            var variables = new JsonObject();
+            foreach (var (name, value) in Variables(root)) variables[name] = value;
+            foreach (var (name, value) in changes.Where(c => AdvancedSettings.FilesOf(c.Key, paths).Contains(file)))
+                if (value.Length > 0) variables[name] = value;
+                else variables.Remove(name);
+            root[Env] = variables;
+            Files.WriteWhole(file, root.ToJsonString(Files.Json) + "\n");
+        }
     }
 
     static void Write(string file, Settings settings, Dictionary<string, string> managed)

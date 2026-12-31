@@ -227,6 +227,10 @@ public sealed partial class WordLists
 
     /// <summary>A course code: letters then digits ("MATH101", "MATH 101", "CS110A").</summary>
     public static bool IsCourseCode(string t) => CourseCode().IsMatch(t);
+    /// <summary>"MATH 1A". Also "WEEK 1": who asks has to rule those out.</summary>
+    public static bool IsOneDigitCode(string t) => OneDigitCode().IsMatch(t);
+    /// <summary>"18.06", "15-112".</summary>
+    public static bool IsNumberCode(string t) => NumberCode().IsMatch(t);
 
     /// <summary>Names that Record for class can offer: not Canvas hubs, orientation modules or titles too long for a menu.</summary>
     public static bool IsRecordableClassName(string raw)

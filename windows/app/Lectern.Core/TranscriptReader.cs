@@ -6,7 +6,7 @@ namespace Lectern.Core;
 
 /// <summary>What the list of lectures needs: everything but the turns, which are nearly all of the file.</summary>
 internal sealed record TranscriptHead(string? Id, string? Class, string? Audio, string? Source, double Duration,
-    string? Engine, string? Status, string? ScheduledStart, string? StartedAt, string? AlternateOf)
+    string? Engine, string? Status, string? ScheduledStart, string? StartedAt, string? AlternateOf, string? Quality)
 {
     public bool IsFinal => Engine is "cohere-asr" or "qwen3-asr" or "cloud-asr" || Status == "accurate";
 }
@@ -43,7 +43,7 @@ internal static class TranscriptReader
                 reader.Skip();
             }
             else if (name is "schema_version" or "id" or "class" or "audio" or "source" or "duration" or "engine" or "status"
-                     or "scheduled_start" or "started_at" or "alternate_of")
+                     or "scheduled_start" or "started_at" or "alternate_of" or "quality")
             {
                 transcript |= name == "schema_version";
                 fields[name] = JsonElement.ParseValue(ref reader);
@@ -55,7 +55,8 @@ internal static class TranscriptReader
         string? Text(string key) => fields.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
         var duration = fields.TryGetValue("duration", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetDouble() : 0;
         return new(Text("id"), Text("class"), Text("audio"), Text("source"), duration is >= 0 and < 1e7 ? duration : 0,
-            Text("engine"), Text("status"), Text("scheduled_start"), Text("started_at"), Text("alternate_of"));
+            Text("engine"), Text("status"), Text("scheduled_start"), Text("started_at"), Text("alternate_of"),
+            fields.TryGetValue("quality", out var q) ? Said(q, "rating") : null);
     }
 
     static IEnumerable<JsonElement> Items(JsonElement root, string key) =>
@@ -65,11 +66,16 @@ internal static class TranscriptReader
     static string Text(JsonElement o, string key) =>
         o.ValueKind == JsonValueKind.Object && o.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
 
+    static string? Said(JsonElement o, string key) => Text(o, key) is { Length: > 0 } s ? s : null;
+
+    static JsonElement Under(JsonElement o, string key) =>
+        o.ValueKind == JsonValueKind.Object && o.TryGetProperty(key, out var v) ? v : default;
+
     static double? Number(JsonElement o, string key) =>
         o.ValueKind == JsonValueKind.Object && o.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
 
-    public static (IReadOnlyList<Turn> Turns, IReadOnlyList<TimedNote> Marks, IReadOnlyList<TimedNote> Chapters, IReadOnlyList<TimedNote> Slides)
-        Body(byte[] bytes)
+    /// <summary>The whole file, but for what is not in it: the notes and the slides' names.</summary>
+    public static Transcript Body(byte[] bytes, Lecture lecture)
     {
         using var doc = JsonDocument.Parse(WithoutMark(bytes));
         var root = doc.RootElement;
@@ -89,7 +95,10 @@ internal static class TranscriptReader
                 words.Add(new(said, at, Number(w, "end") ?? at, unclear));
             }
             var speaker = Text(raw, "speaker");
-            turns.Add(new(speaker.Length == 0 ? "Speaker" : speaker, start, Number(raw, "end") ?? start, text, words));
+            turns.Add(new(speaker.Length == 0 ? "Speaker" : speaker, start, Number(raw, "end") ?? start, text, words)
+            {
+                Index = starts.Count - 1, Label = Said(raw, "label"), Stored = Text(raw, "text"), Was = Said(Under(raw, "was"), "text"),
+            });
         }
 
         double? At(JsonElement o) => Number(o, "turn") is { } i && i >= 0 && i < starts.Count ? starts[(int)i] : null;
@@ -99,7 +108,14 @@ internal static class TranscriptReader
             .Select(c => new TimedNote(Number(c, "start") ?? At(c) ?? 0, Text(c, "heading"))).ToList();
         var slides = Items(root, "slides").Where(s => Text(s, "marker").Length > 0)
             .Select(s => new TimedNote(At(s) ?? 0, Text(s, "marker"))).ToList();
-        return (turns, marks, chapters, slides);
+        var unplaced = Items(root, "unplaced_edits").ToList();
+        return new(lecture, turns, marks, chapters, slides, null)
+        {
+            Id = Said(root, "id"), Language = Said(root, "language") ?? "en",
+            UnplacedNames = unplaced.Where(e => Text(e, "do") == "name" && Said(e, "name") != null).Select(e => Text(e, "name")).ToList(),
+            UnplacedTexts = unplaced.Where(e => Text(e, "do") == "text")
+                .Select(e => new UnplacedText(Number(Under(e, "seen"), "start") ?? 0, Text(Under(e, "seen"), "text"), Text(e, "text"))).ToList(),
+        };
     }
 
     /// <summary>A turn the accurate model failed on keeps the draft's words and says so, as on the Mac.</summary>

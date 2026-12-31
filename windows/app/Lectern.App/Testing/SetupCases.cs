@@ -16,7 +16,7 @@ public static partial class UiTest
         new("setup-welcome", async s =>
         {
             await FirstRun(s);
-            s.Check(s.Says("Step 1 of 4"), "the first of four steps");
+            s.Check(s.Says("Step 1 of 5"), "the first of five steps");
             s.Check(!s.All<NavigationPane>().Single().IsVisible, "the page underneath is hidden");
             Escape(s);
             await Stage.Settle();
@@ -67,17 +67,17 @@ public static partial class UiTest
         new("setup-save-failed", async s =>
         {
             await FirstRun(s);
-            await ToStep(s, 4);
+            await ToStep(s, 5);
             s.Fakes.Settings.Refuse = "There is not enough space on the disk.";
             await s.Press("Continue");
-            s.Check(s.Says("not enough space") && s.Says("Step 4 of 4"), "it stays and says why");
+            s.Check(s.Says("not enough space") && s.Says("Step 5 of 5"), "it stays and says why");
             s.Check(!s.Fakes.Engine.Done.Contains("download"), "nothing downloads without a saved choice");
         }),
         new("setup-downloading", async s =>
         {
             await FirstRun(s);
             var before = s.Fakes.Settings.Saves;
-            await ToStep(s, 4);
+            await ToStep(s, 5);
             s.Check(s.Fakes.Settings.Saves == before && !s.Fakes.Settings.Current.SetUp, "nothing is saved before the end");
             await s.Press("Continue");
             var saved = s.Fakes.Settings.Current;
@@ -91,7 +91,7 @@ public static partial class UiTest
         new("setup-download-failed", async s =>
         {
             await FirstRun(s);
-            await ToStep(s, 4);
+            await ToStep(s, 5);
             await s.Press("Continue");
             s.Fakes.Engine.Download = new(false, null, 0.3, "The connection was lost.");
             await Stage.Settle();
@@ -103,7 +103,7 @@ public static partial class UiTest
         new("setup-open-while-downloading", async s =>
         {
             await FirstRun(s);
-            await ToStep(s, 4);
+            await ToStep(s, 5);
             await s.Press("Continue");
             s.Fakes.Engine.Download = new(true, "Downloading Cohere Transcribe 2.0", 0.42, null);
             await Stage.Settle();
@@ -116,7 +116,7 @@ public static partial class UiTest
             await Stage.Settle();
             var saves = s.Fakes.Settings.Saves;
             await s.Press("Set up again…");
-            s.Check(s.Says("Step 1 of 4"), "the setup again");
+            s.Check(s.Says("Step 1 of 5"), "the setup again");
             await s.Press("Not now");
             s.Check(!s.All<SetupPage>().Any(), "Not now closes it");
             await s.Press("Set up again…");
@@ -266,7 +266,7 @@ public static partial class UiTest
             // The folder is looked at in the background.
             if (at == 1) await Wait(s, () => s.Says("Lectern can write here") || s.Says("Not much room"), "the folder is fine");
         }
-        s.Check(s.Says($"Step {step} of 4"), $"step {step}");
+        s.Check(s.Says($"Step {step} of 5"), $"step {step}");
     }
 
     private static async Task ToSettings(Stage s)

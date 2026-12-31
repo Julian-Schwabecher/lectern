@@ -19,6 +19,8 @@ internal sealed class ScheduleState
     public int Run;
     public string? Reading;
     public (string Title, string Text)? Failed;
+    /// <summary>The month and the day of the classes without a recording, once somebody chose one.</summary>
+    public DateTime? MissedMonth, MissedDay;
     public Action Show = () => { };
 }
 
@@ -51,24 +53,39 @@ public sealed class SchedulePage : ContentControl, ITicks, IKeepsChanges
     }
 
     public bool Unsaved => state.Draft is { Dirty: true };
+    /// <summary>The class times are being checked or changed.</summary>
+    public bool Editing => state.Draft is not null;
     public async Task<bool> MayLeave() => !Unsaved || await shell.Ask("Discard your changes?", "The class times you changed are not saved.", "Discard", true);
     public void Tick() { if (state.Draft is null) week.Fill(); }
 
+    /// <summary>Scrolls to the classes without a recording, once the week is drawn.</summary>
+    public void ShowMissed() => Dispatcher.BeginInvoke(week.ShowMissed, System.Windows.Threading.DispatcherPriority.Loaded);
+
     /// <summary>Reads a timetable and shows it for a check before anything is saved.</summary>
-    public async Task Add(string file)
+    public Task Add(string file) => Add(Path.GetFileName(file), () => shell.S.Schedule.ReadAsync(file));
+
+    internal Task Add(CopiedTimetable copied) => Add(copied.Text is null ? "the pasted image" : "the pasted text", () => Read(shell, copied));
+
+    internal static Task<IReadOnlyList<ClassTime>> Read(IShell shell, CopiedTimetable copied) => copied switch
+    {
+        { File: { } file } => shell.S.Schedule.ReadAsync(file),
+        { Picture: { } picture } => shell.S.Schedule.ReadPictureAsync(picture),
+        _ => shell.S.Schedule.ReadTextAsync(copied.Text ?? ""),
+    };
+
+    private async Task Add(string name, Func<Task<IReadOnlyList<ClassTime>>> read)
     {
         if (state.Draft is { Dirty: true } && !await shell.Ask("Discard your changes?", "The class times you changed are not saved.", "Discard", true)) return;
         var run = ++state.Run;
-        var name = Path.GetFileName(file);
         (state.Draft, state.Failed, state.Reading) = (null, null, name);
         state.Show();
         try
         {
             // Off the window's thread, however the reader is made.
-            var found = await Task.Run(() => shell.S.Schedule.ReadAsync(file));
+            var found = await Task.Run(read);
             if (run != state.Run) return;
             if (found.Count == 0)
-                state.Failed = ($"No class times were found in {name}", "Lectern reads .ics files, which most schools offer as a calendar download or export.");
+                state.Failed = ($"No class times were found in {name}", "Lectern looks for a course code, such as MATH 101, or the name of a class, next to a start time.");
             else state.Draft = new(found, review: true);
         }
         catch (Exception e)
@@ -82,7 +99,7 @@ public sealed class SchedulePage : ContentControl, ITicks, IKeepsChanges
 
     private void PickTimetable()
     {
-        if (shell.PickFiles("Add timetable", true, false) is [var file, ..]) _ = Add(file);
+        if (!shell.FolderWaits() && shell.PickFiles("Add timetable", true, false) is [var file, ..]) _ = Add(file);
     }
 
     private void Edit()

@@ -2117,6 +2117,12 @@ def _live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None,
         log("live draft: skipped until this Mac is allowed to transcribe")
         return 0
     if osdep.WINDOWS:   # the meeting program and the recorder need the processor too
+        import cloud_clients
+        import models
+        client = cloud_clients.active("draft")
+        if client and cloud_clients.has_times(client) and not models.fast_ready(ASR_MODEL):   # or it would download one now
+            log("live draft: not without a draft model on this PC; a cloud client makes the drafts")
+            return 1
         os.environ.setdefault("ONNX_THREADS", str(max(1, min(4, onnx_threads() // 2))))
     try:
         session = OnnxSession() if onnx_engine() else AsrSession()
@@ -5407,7 +5413,7 @@ def longest_stem(folder: Path) -> int:
 
 def unique_dest(folder: Path, name: str, taken: list[Path] = ()) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
-    if osdep.WINDOWS:   # a path can be too long there although the name is not
+    if osdep.WINDOWS_NAMES:   # a path can be too long there although the name is not
         name = fit_name(Path(name).stem, longest_stem(folder)) + Path(name).suffix
     dest = folder / name
     n = 2
@@ -5643,8 +5649,9 @@ def overnight_tools_ready() -> bool:
 
 def local_topic(text: str) -> str | None:
     """A 2-6 word topic from Qwen3-0.6B, or None when the model is missing or fails.
-    First use may download the weights. Transcription never waits on a failed namer."""
-    if onnx_engine() or os.environ.get("NAMER", "1") == "0":   # it needs MLX: then the name comes from the text
+    First use may download the weights, never on Windows. Transcription never waits on a failed namer."""
+    # An Intel Mac has none: it needs MLX, and then the name comes from the text
+    if onnx_engine() and not osdep.WINDOWS or os.environ.get("NAMER", "1") == "0":
         return None
     import naming
     spoken = (text or "").strip()
@@ -5652,16 +5659,21 @@ def local_topic(text: str) -> str | None:
         return None
     script = HERE / "namer.py"
     py = VENV_PYTHON
+    if osdep.WINDOWS:   # Lectern's own Python: llama.cpp needs no venv, and there is a model only when the user asked for it
+        import namer
+        if not namer.ready():
+            return None
+        py = Path(sys.executable)
     if not script.is_file() or not py.exists():
         return None
     timeout = int(os.environ.get("NAMER_TIMEOUT", "600"))
     # While install-accurate.sh works in the venv, or after it was stopped there, what is there may do. Nothing is added.
-    fetches = venv_ready() and not on_limited_network()
+    fetches = not osdep.WINDOWS and venv_ready() and not on_limited_network()
     try:
         proc = subprocess.run(
             [str(py), str(script), "--topic"] + (["--download-if-missing"] if fetches else [])
             + ([] if languages.now == languages.ENGLISH else ["--language", languages.name(languages.now)]),
-            input=spoken, capture_output=True, text=True, timeout=timeout,
+            input=spoken, capture_output=True, text=True, errors="replace", timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         log(f"lecture naming skipped: {e}")
@@ -10901,6 +10913,9 @@ def main() -> int:
             log("transcription is running; try again when it has finished")
             return 1
         return 0  # another run is in progress
+    if osdep.WINDOWS:   # for the watchdog in the app: only the run that has the lock knows when it began
+        with contextlib.suppress(OSError):
+            lock_path.with_suffix(".began").write_text(str(int(time.time())))
     osdep.sweep_temp()
     own_job_file(NIGHT_JOB_PATH if lock_path == NIGHT_LOCK_PATH else JOB_PATH)
     with opening(lock_path.with_suffix(".opening")):   # a refusal is for the first one that needs the folder

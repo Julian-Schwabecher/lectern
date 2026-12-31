@@ -106,7 +106,7 @@ cp "$HERE/icon/Lectern.icns" "$OUT/Contents/Resources/Lectern.icns"
 mkdir -p "$OUT/Contents/Resources/Icons"
 cp -R "$HERE/icon/tiles/11" "$HERE/icon/tiles/26" "$OUT/Contents/Resources/Icons/"
 cp "$HERE/icon/palettes.tsv" "$OUT/Contents/Resources/Icons/palettes.tsv"
-for f in account_shelf.py quick_start.py transcribe_meetings.py languages.py edits.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py corrections.py slides.py cloud_clients.py runtime.py osdep.py models.json watchdog.sh install-accurate.sh install-runtime.sh accurate-tools.txt; do
+for f in account_shelf.py quick_start.py transcribe_meetings.py languages.py edits.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py corrections.py slides.py word_doc.py cloud_clients.py runtime.py osdep.py models.json watchdog.sh install-accurate.sh install-runtime.sh accurate-tools.txt; do
   cp "$ROOT/$f" "$OUT/Contents/Resources/Pipeline/$f"
 done
 # Speech on an Intel Mac. It is in both versions: transcribe_meetings.py names it, and is the same file in both.
