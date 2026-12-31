@@ -8,9 +8,20 @@ body:
       value: |
         With the text of your timetable and what it should say, your timetable can become a test that Lectern has to pass.
 
-        Lectern leaves out labs, practicals, studios, seminars and workshops on purpose, and tutorials unless you asked for them.
+        Lectern on a Mac leaves out labs, practicals, studios, seminars and workshops on purpose, and tutorials unless you asked for them.
 
-        To put your own week right today, open **Schedule**, click **Show** beside **Lecture schedule**, and click the wrong class. [The guide](https://lecternrecord.app/guide/schedule.html#uploaded-timetable) says more.
+        To put your own week right today, open **Schedule**. On a Mac, click **Show** beside **Lecture schedule**, and click the wrong class. [The guide](https://lecternrecord.app/guide/schedule.html#uploaded-timetable) says more. On Windows, click **Edit times…**.
+
+        Lectern for Windows reads only `.ics` files so far.
+  - type: dropdown
+    id: system
+    attributes:
+      label: "Which Lectern?"
+      options:
+        - "Lectern for the Mac"
+        - "Lectern for Windows"
+    validations:
+      required: true
   - type: dropdown
     id: source
     attributes:
@@ -47,7 +58,7 @@ body:
 
         **From a picture or a PDF:** select the timetable on your school's website or in the PDF, and copy it as text. Please don't add the picture itself: your name and rooms can be in it.
 
-        **From an .ics file:** open it with TextEdit. For each class that went wrong, copy from `BEGIN:VEVENT` to `END:VEVENT`. Of the lines between them, keep only those that start with `SUMMARY`, `LOCATION`, `STATUS`, `DTSTART`, `DTEND`, `RRULE` or `EXDATE`, with the indented lines right under them, and change them as above. Lectern doesn't need the others to find a class, and they can have names, email addresses, links to meetings or a place on the map.
+        **From an .ics file:** open it with TextEdit, or on Windows with Notepad. For each class that went wrong, copy from `BEGIN:VEVENT` to `END:VEVENT`. Of the lines between them, keep only those that start with `SUMMARY`, `LOCATION`, `STATUS`, `DTSTART`, `DTEND`, `RRULE` or `EXDATE`, with the indented lines right under them, and change them as above. Lectern doesn't need the others to find a class, and they can have names, email addresses, links to meetings or a place on the map.
   - type: textarea
     id: timetable
     attributes:
@@ -79,7 +90,7 @@ body:
     id: version
     attributes:
       label: "Lectern version"
-      description: "With Lectern open, choose Lectern → About Lectern in the menu at the top of the screen."
+      description: "On a Mac, choose Lectern → About Lectern in the menu at the top of the screen. On Windows, open Settings in Lectern and look under About."
       placeholder: "0.0.22"
     validations:
       required: true

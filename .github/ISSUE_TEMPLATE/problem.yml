@@ -1,7 +1,7 @@
 # The app opens this form with version, macos and mac in the address, so keep this file's name and those three ids.
-name: "Something isn't working"
-description: "Lectern does something wrong, stops, or you are stuck."
-labels: ["bug"]
+name: "Something isn't working on a Mac"
+description: "Lectern for the Mac does something wrong, stops, or you are stuck."
+labels: ["bug", "mac"]
 body:
   - type: markdown
     attributes:
@@ -10,6 +10,8 @@ body:
 
         - Don't add a recording or a transcript of a class. Other people's voices and course material are in them.
         - In a screenshot, cover the names of people, classes and lectures.
+
+        Lectern for Windows? Use [the form for Windows](https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem-windows.yml).
 
         Lectern read your timetable wrong? Use [the timetable form](https://github.com/Julian-Schwabecher/lectern/issues/new?template=timetable.yml).
   - type: textarea

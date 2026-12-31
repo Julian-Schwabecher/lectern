@@ -14,5 +14,5 @@ body:
     id: version
     attributes:
       label: "Lectern version"
-      description: "You can leave this empty. With Lectern open, it is in the menu at the top of the screen, under Lectern → About Lectern."
+      description: "You can leave this empty. On a Mac, it is in the menu at the top of the screen, under Lectern → About Lectern. On Windows, it is in Lectern's Settings, under About: write Windows in front of it."
       placeholder: "0.0.22"
