@@ -203,9 +203,9 @@ public sealed class EngineTests : IDisposable
         Folders.Put(Path.Combine(_f.Paths.Engine, "install_accurate.py"));
         Script.Put(_f.Paths.Python(), $$"""
             case "$1 $2" in
-              *"models.py choices") echo '{"fast": [], "accurate": [{"id": "off", "fits": true, "ready": true}, {"id": "cohere2", "download_bytes": 0, "ready": true, "fits": true}]}' ;;
-              *"models.py download") echo '{"finished": true}' ;;
-              *install_accurate.py*) echo 'install-accurate: progress 50 100 torch'
+              *"-mmodels choices") echo '{"fast": [], "accurate": [{"id": "off", "fits": true, "ready": true}, {"id": "cohere2", "download_bytes": 0, "ready": true, "fits": true}]}' ;;
+              *"-mmodels download") echo '{"finished": true}' ;;
+              *-minstall_accurate*) echo 'install-accurate: progress 50 100 torch'
                 mkdir -p "{{Path.GetDirectoryName(_f.Paths.VenvPython())}}" && touch "{{_f.Paths.VenvPython()}}" ;;
             esac
             """);
@@ -231,9 +231,9 @@ public sealed class EngineTests : IDisposable
         var marker = Path.Combine(_f.Paths.Support, "tools");
         Script.Put(_f.Paths.Python(), $$"""
             case "$1 $2" in
-              *"models.py choices") echo '{"fast": [], "accurate": [{"id": "cohere2-cpu", "download_bytes": 0, "ready": true, "fits": true}]}' ;;
-              *"models.py download") echo '{"finished": true}' ;;
-              *install_accurate.py*) touch "{{marker}}" ;;
+              *"-mmodels choices") echo '{"fast": [], "accurate": [{"id": "cohere2-cpu", "download_bytes": 0, "ready": true, "fits": true}]}' ;;
+              *"-mmodels download") echo '{"finished": true}' ;;
+              *-minstall_accurate*) touch "{{marker}}" ;;
             esac
             """);
         _settings.Save(new() { AccurateModel = "cohere2-cpu", SetUp = true });

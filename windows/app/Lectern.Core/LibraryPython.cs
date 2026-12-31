@@ -18,15 +18,9 @@ public sealed partial class Library
     {
         if (AskEngine is { } ask) return ask(arguments, input);
         if (!HasEngine) throw new InvalidOperationException("Lectern's engine is not installed. Run Lectern's installer again.");
-        var start = new ProcessStartInfo(_paths.Python())
-        {
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = input != null,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
+        var start = AgentRun.Python(_paths, _paths.Script(), arguments);
+        start.RedirectStandardInput = input != null;
         if (input != null) start.StandardInputEncoding = new UTF8Encoding(false);
-        start.ArgumentList.Add(_paths.Script());
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
         start.Environment["MEETINGS_DIR"] = meetings ?? _paths.Meetings;
         start.Environment["LECTERN_SUPPORT"] = _paths.Support;
         start.Environment["PYTHONUTF8"] = "1";

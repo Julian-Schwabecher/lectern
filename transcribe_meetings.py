@@ -1499,6 +1499,35 @@ def transcribe_onnx(wav: Path, vocab: Path | None = None) -> list[Word]:
     return words
 
 
+SPEAKERS_KEPT = CACHES / "meeting-transcriber-speakers"  # who spoke when in a draft's sound, for its accurate pass: only times
+
+
+def speakers_kept(wav: Path, num_speakers: int | None) -> Path:
+    """Where the answer about this sound is kept, by these models with these settings."""
+    import intel_engine
+    import models
+    for old in SPEAKERS_KEPT.glob("*.json*"):
+        with contextlib.suppress(OSError):
+            if time.time() - old.stat().st_mtime > 30 * 86400:
+                old.unlink()
+    with open(wav, "rb") as f:
+        said = hashlib.file_digest(f, "sha256")
+    said.update(repr((num_speakers, intel_engine.WINDOW_SHIFT, intel_engine.SPEAKERS_APART,
+                      sorted(models.ONNX_FILES["speaker-diarization"].items()))).encode())
+    return SPEAKERS_KEPT / f"{said.hexdigest()}.json"
+
+
+def diarize_once(wav: Path, num_speakers: int | None) -> list[Segment]:
+    """diarize_onnx(), or what it said when the draft was made: the accurate pass asks the same about the same sound."""
+    kept = speakers_kept(wav, num_speakers)
+    with contextlib.suppress(OSError, ValueError, TypeError):
+        return [Segment(who, start, end) for who, start, end in json.loads(kept.read_text())]
+    segs = diarize_onnx(wav, num_speakers)
+    with contextlib.suppress(OSError):
+        atomic_write(kept, json.dumps([[s.speaker, s.start, s.end] for s in segs]))
+    return segs
+
+
 def diarize_onnx(wav: Path, num_speakers: int | None) -> list[Segment]:
     engine = OnnxEngine("diarize", wav, "--model", onnx_folder("speaker-diarization"),
                         *(["--speakers", str(num_speakers)] if num_speakers else []))
@@ -3720,6 +3749,8 @@ def realign(words: list[Word], text: str, edges: tuple[float, float] | None = No
 
 
 def diarize(wav: Path, workdir: Path, num_speakers: int | None) -> list[Segment]:
+    if osdep.WINDOWS:   # a Mac with an Intel processor asks only once
+        return diarize_once(wav, num_speakers)
     if onnx_engine():
         return diarize_onnx(wav, num_speakers)
     if DIARIZER == "nemotron":
@@ -6088,11 +6119,12 @@ def language_problem(j: Path, d: dict) -> str:
 def wrong_language(j: Path, d: dict) -> bool:
     """Whether this draft was heard in another language than its class has now. A finished transcript stays as it is:
     --in-language does those. While the word list can't be read nobody knows, and the draft stays too."""
+    if d.get("status", "draft") != "draft" or not is_draft(d) or made_elsewhere(d):
+        return False
     cls = draft_class(j, d)
     if list_closed(cls):
         return False
-    return bool(cls and d.get("status", "draft") == "draft" and is_draft(d) and not made_elsewhere(d)
-                and (VOCAB / f"{cls}.txt").is_file() and class_language(cls) != language_of(d))
+    return bool(cls and (VOCAB / f"{cls}.txt").is_file() and class_language(cls) != language_of(d))
 
 
 def hear_again(j: Path, audio: Path) -> bool:
@@ -9812,7 +9844,8 @@ def index_lectures() -> list[dict]:
     for stem, j, d in dated + rest:
         cls = draft_class(j, d)
         quality = d.get("quality") if isinstance(d.get("quality"), dict) else {}
-        rel = lambda p: p.relative_to(TRANSCRIPTS).as_posix() if p.exists() else None
+        rel = j.relative_to(TRANSCRIPTS).as_posix()
+        written = lambda ending: rel[:-len(j.suffix)] + ending if j.with_suffix(ending).exists() else None
         try:
             updated = int(j.stat().st_mtime)
         except OSError:  # deleted or renamed meanwhile
@@ -9820,9 +9853,9 @@ def index_lectures() -> list[dict]:
         entry = {
             "stem": stem,
             "class": cls,
-            "json": j.relative_to(TRANSCRIPTS).as_posix(),
-            "md": rel(j.with_suffix(".md")),
-            "srt": rel(j.with_suffix(".srt")),
+            "json": rel,
+            "md": written(".md"),
+            "srt": written(".srt"),
             "pass": lecture_pass(d),
             "quality": quality.get("rating"),
             "unsorted": not cls,
@@ -9855,6 +9888,8 @@ def write_index() -> None:
         data = {k: v for k, v in previous.items() if k not in ("updated", "lectures")}
         data["updated"] = int(time.time())
         data["lectures"] = index_lectures()
+        if "updated" in previous and data == {**previous, "updated": data["updated"]}:
+            return   # most runs find nothing new, and iCloud or OneDrive would send the file each time
         tmp = path.with_name(f".{path.name}.{os.getpid()}")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         osdep.replace(tmp, path)

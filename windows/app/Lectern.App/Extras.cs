@@ -26,6 +26,10 @@ public static class Notation
         try
         {
             using var file = new FileStream(transcript.Lecture.JsonPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var bytes = new byte[file.Length];
+            file.ReadExactly(bytes);
+            if (bytes.AsSpan().IndexOf("\"math_spans\""u8) < 0) return all;   // most have none, and to look costs less than to read it all
+            file.Position = 0;
             using var json = JsonDocument.Parse(file);
             if (!json.RootElement.TryGetProperty("turns", out var turns)) return all;
             var turn = 0;

@@ -8,6 +8,10 @@ which files they leave.
 
 ## Starting it
 
+In the installed app `PY -m transcribe_meetings …`, with `ENGINE` as the working folder, does the same as `PY ENGINE\transcribe_meetings.py …`
+below and starts twice as fast: Python then takes the compiled copy that `windows/setup/build.py` puts beside each module. A script it compiles anew
+each time. Lectern starts all of them like that.
+
 Always start `PY` with `CreateNoWindow`, and with this environment:
 
 | Variable | Value |
