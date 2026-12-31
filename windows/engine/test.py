@@ -678,7 +678,9 @@ def documents_of_a_class():
     names = b"begincmap\n1 begincodespacerange <00> <FF> endcodespacerange\n1 beginbfchar <41> <D835> endbfchar\nendcmap"
     formula = serve.make_pdf([["Hamiltonian A"]]).replace(b"/BaseFont /Helvetica", b"/BaseFont /Helvetica /ToUnicode 9 0 R")
     files[5].write_bytes(formula.replace(b"xref\n", b"9 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\nxref\n" % (len(names), names), 1))
-    done = subprocess.run([sys.executable, str(HERE / "read_documents.py")], env={**box.env, "PYTHONPATH": os.pathsep.join([str(ROOT), box.env.get("PYTHONPATH", "")])},
+    # Git for Windows brings a pdftotext along, which slides.py would take. Most PCs have none, and pypdf reads there.
+    path = os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep) if not (Path(d or ".") / "pdftotext.exe").is_file())
+    done = subprocess.run([sys.executable, str(HERE / "read_documents.py")], env={**box.env, "PATH": path, "PYTHONPATH": os.pathsep.join([str(ROOT), box.env.get("PYTHONPATH", "")])},
                           input=json.dumps([str(f) for f in files]), capture_output=True, text=True, encoding="utf-8", timeout=120, check=True)
     said = [json.loads(line) for line in done.stdout.splitlines()]
     same([Path(s["path"]).name for s in said], [f.name for f in files], "one line for each, in order")
