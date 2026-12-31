@@ -261,6 +261,7 @@ public static class LectureMenu
         yield return show;
         yield return new Separator();
         yield return RecordControl.Item("Delete…", Icons.Delete, () => _ = Delete(shell, lecture, close), "Del");
+        if (shell.S.Account is { View.InUse: true } account) yield return RecordControl.Item("Delete everywhere…", Icons.Delete, () => _ = AccountSection.DeleteEverywhere(shell, account, lecture, close));
     }
 
     /// <summary>Each of its files, to be shown in its folder.</summary>

@@ -160,11 +160,19 @@ public sealed partial class SettingsPage
 
     private async Task FactoryResetNow()
     {
-        if (!await shell.Ask("Put Lectern back to how it comes?", FactoryReset.Question, "Reset", danger: true)) return;
+        var account = shell.S.Account is { View.SignedIn: true } signedIn ? signedIn : null;
+        var question = account is null ? FactoryReset.Question
+            : $"{FactoryReset.Question} This PC is signed out of your Lectern account and forgets its key. {AccountText.IfLast} Settings can show the key now.";
+        if (!await shell.Ask("Put Lectern back to how it comes?", question, "Reset", danger: true)) return;
         try
         {
-            await shell.RestartAfter(() => FactoryReset.Order(shell.S.Paths.Support,
-                FactoryReset.After(Now, shell.S.Engine.DraftModels(), shell.S.Engine.AccurateModels())));
+            await shell.RestartAfter(() =>
+            {
+                // A server that doesn't answer, or anything else, never stops the reset.
+                try { account?.ForgetThisPcAsync().Wait(TimeSpan.FromSeconds(5)); }
+                catch (AggregateException e) { Log.Write($"account: {e.InnerException?.Message}"); }
+                FactoryReset.Order(shell.S.Paths.Support, FactoryReset.After(Now, shell.S.Engine.DraftModels(), shell.S.Engine.AccurateModels()));
+            });
         }
         catch (Exception e) when (Files.IsBusy(e)) { shell.Say($"Nothing was reset: {e.Message}", Tone.Bad); }
     }

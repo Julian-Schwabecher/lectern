@@ -37,6 +37,7 @@ public sealed partial class SettingsPage : ContentControl
         Look();
         Privacy();
         Advanced();
+        Account();
         Updates();
         About();
         Reset();
@@ -61,6 +62,7 @@ public sealed partial class SettingsPage : ContentControl
     partial void Naming();
     partial void Look();
     partial void Advanced();
+    partial void Account();
     partial void Updates();
     partial void Reset();
 

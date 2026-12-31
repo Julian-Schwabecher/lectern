@@ -292,22 +292,24 @@ public interface IAccountSecrets
     void Remove(AccountSecret secret);
 }
 
-/// <summary>Two files in the support folder, each readable only for this Windows user (DPAPI).</summary>
+/// <summary>Two files in the support folder, `{"protected": "…"}` as the token of Canvas: readable only for this Windows user (DPAPI). Their
+/// names end in .json because the uninstaller takes those away with the settings.</summary>
 public sealed class AccountSecretFiles(string support, ISecretKeeper keeper) : IAccountSecrets
 {
-    public static string Name(AccountSecret secret) => secret == AccountSecret.Key ? "account-key" : "account-session";
+    public static string Name(AccountSecret secret) => secret == AccountSecret.Key ? "account-key.json" : "account-session.json";
     string At(AccountSecret secret) => Path.Combine(support, Name(secret));
 
     public byte[]? Read(AccountSecret secret)
     {
         try
         {
-            byte[]? kept = null;
-            Files.Retry(() => kept = File.ReadAllBytes(At(secret)));
-            return keeper.Unprotect(kept!);
+            var kept = "";
+            Files.Retry(() => kept = Files.ReadText(At(secret)));
+            using var json = JsonDocument.Parse(kept);
+            return keeper.Unprotect(json.RootElement.GetProperty("protected").GetBytesFromBase64());
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; }
-        catch (Exception e) when (e is CryptographicException || Files.IsBusy(e))
+        catch (Exception e) when (e is CryptographicException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException || Files.IsBusy(e))
         {
             throw new AccountException(AccountProblem.Other, "Windows did not let Lectern read what it keeps for your account.");
         }
@@ -315,7 +317,7 @@ public sealed class AccountSecretFiles(string support, ISecretKeeper keeper) : I
 
     public void Write(AccountSecret secret, byte[] value)
     {
-        try { Files.WriteWhole(At(secret), keeper.Protect(value)); }
+        try { Files.WriteWhole(At(secret), $"{{\"protected\":\"{Convert.ToBase64String(keeper.Protect(value))}\"}}\n"); }
         catch (Exception e) when (e is CryptographicException || Files.IsBusy(e))
         {
             throw new AccountException(AccountProblem.Other, "Windows did not let Lectern keep your sign-in.");

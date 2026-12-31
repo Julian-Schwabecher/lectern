@@ -201,6 +201,14 @@ public sealed class AccountController(AccountParts parts) : IAccount, IDisposabl
         _folders.Clear();
     }
 
+    /// <summary>What was remembered of the account has titles in it. Also without an engine, as after a new start.</summary>
+    bool ForgetMemory()
+    {
+        if (_engine is { } engine) return engine.Forget();
+        using var made = Engine(new AccountKey());
+        return made.Forget();
+    }
+
     void CloseEngine()
     {
         _engine?.Dispose();
@@ -237,6 +245,13 @@ public sealed class AccountController(AccountParts parts) : IAccount, IDisposabl
     // MARK: one pass at a time
 
     public void Look(bool asked = false) => _turns.Post(() => LookNow(asked));
+
+    /// <summary>For the tests: one whole look, and what is still due after it.</summary>
+    internal Task LookThroughAsync() => _turns.Run(async () =>
+    {
+        LookNow(true);
+        while (_pass is { } pass) await pass;
+    });
 
     void LookNow(bool asked)
     {
@@ -562,7 +577,7 @@ public sealed class AccountController(AccountParts parts) : IAccount, IDisposabl
             try { parts.Secrets.Remove(AccountSecret.Key); } catch (AccountException) { }   // the reset removes the file once more
             // It forgets the tokens first, and then tells the server, which may not answer.
             if (_server is not null) await Task.WhenAny(_server.SignOutAsync(), Task.Delay(TimeSpan.FromSeconds(4)));
-            _engine?.Forget();
+            ForgetMemory();
             return true;
         });
         End();
@@ -582,7 +597,7 @@ public sealed class AccountController(AccountParts parts) : IAccount, IDisposabl
                 throw;
             }
             await server.SignOutAsync();
-            if (_engine is { } engine) await Aside(engine.Forget);
+            await Aside(ForgetMemory);
             await Aside(() => { try { parts.Secrets.Remove(AccountSecret.Key); } catch (AccountException) { } return true; });
             return true;
         });

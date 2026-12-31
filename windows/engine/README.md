@@ -187,6 +187,19 @@ printed is `{"ok": true, "path"}` or `{"ok": false, "why": "changed"|"gone"|"bus
 `{"path", "text"}`, or `{"path", "error"}` for one that can't be read. It reads PDF, PPTX, DOCX, RTF and plain text; HTML comes back with its tags.
 The app picks the words for the word lists out of it.
 
+## The optional account
+
+    PY ENGINE\account_shelf.py --serve
+
+runs while the account syncs (`Lectern.Core/AccountShelf.cs`): one JSON object per line on standard input, one back on standard output, its log on standard
+error. It ends when its input is closed. The questions are `list`, `read`, `write`, `beside`, `trash`, `delete`, `deletions` and `forget`; they and what a lecture
+is on its way are at the top of the file and in `app/account_types.swift`. It is the Mac's, with these differences on Windows:
+
+- A name that Windows doesn't take, such as `Why?` or `CON`, gets another one here. A lecture keeps its real one in its JSON (`account`: `name`, `here`), a class in
+  `account-classes.json` in the support folder (`{"What is art": "What is art?"}`). So the other computers never see the changed one.
+- It shares the locks of the two passes while it writes. A pass that starts then waits for it, and while one is at work nothing is written.
+- What is deleted lies in a folder in `Replaced\Deleted` until the app has moved that to the Recycle Bin.
+
 ## Speech and speaker labels
 
 Both run in `intel_engine.py` on the processor, below normal priority, on as many threads as it has cores, 8 at most: Cohere and

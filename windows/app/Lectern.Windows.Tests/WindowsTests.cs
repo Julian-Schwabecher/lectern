@@ -114,4 +114,19 @@ public class WindowsTests
         Assert.Contains(Directory.EnumerateFiles(bin, "$R*.txt", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }),
             f => File.ReadAllText(f) == "x");
     }
+
+    /// <summary>What the account deletes on this PC comes in folders, a lecture in each.</summary>
+    [Fact]
+    public void AFolderGoesToTheRecycleBinWithAllThatIsInIt()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"lectern-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(folder, "a.slides"));
+        File.WriteAllText(Path.Combine(folder, "a.json"), folder);
+        File.WriteAllText(Path.Combine(folder, "a.slides", "1.png"), "y");
+        new RecycleBin().Recycle([folder]);
+        Assert.False(Directory.Exists(folder));
+        var bin = Path.Combine(Path.GetPathRoot(folder)!, "$Recycle.Bin");
+        Assert.Contains(Directory.EnumerateFiles(bin, "a.json", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }),
+            f => File.ReadAllText(f) == folder && File.Exists(Path.Combine(Path.GetDirectoryName(f)!, "a.slides", "1.png")));
+    }
 }

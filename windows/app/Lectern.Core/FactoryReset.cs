@@ -19,7 +19,7 @@ public static class FactoryReset
         "window.json", "updates.json", "asked.json", "Lectern.ico",
         "models.json", "naming.json", "cloud-clients.json", "cloud-keys.json", "canvas.json", "canvas-token", "canvas-token.json",
         "google-calendar-tokens.json", "google-lectures.json", "google-oauth.keys.json", "google-classes.json",
-        "account.json", "account-key", "account-session", "account-sync.json",
+        "account.json", "account-key.json", "account-session.json", "account-sync.json",
         "schedule-upload.json", "classes.json", "past-classes.json", "class-list.json",
         Path.Combine("agents", "meeting-transcriber.json"), Path.Combine("agents", "meeting-transcriber.nightly.json"),
         Path.Combine("agents", "meeting-transcriber.watchdog.json"), Path.Combine("agents", "tasks.json"),

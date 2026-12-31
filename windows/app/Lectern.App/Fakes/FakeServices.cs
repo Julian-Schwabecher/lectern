@@ -26,6 +26,7 @@ public sealed partial class FakeServices
         AddStudy(empty);
         AddModels(empty);
         AddApp(empty);
+        AddAccount(empty);
         Settings.Set(s => s with { MeetingsFolder = paths.Meetings, DraftModel = "cohere-nano", AccurateModel = "cohere2", SetUp = !empty });
         if (empty) { Library.Clear(); Schedule.Clear(); return; }
         Directory.CreateDirectory(paths.Vocab);
@@ -39,6 +40,7 @@ public sealed partial class FakeServices
     partial void AddStudy(bool empty);
     partial void AddModels(bool empty);
     partial void AddApp(bool empty);
+    partial void AddAccount(bool empty);
 }
 
 public sealed partial class FakeRecorder : IRecorder
