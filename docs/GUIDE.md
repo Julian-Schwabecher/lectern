@@ -1,7 +1,7 @@
 # Lectern: the full guide
 
 The same documentation in pages, with search, is at
-<https://julian-schwabecher.github.io/lectern/guide/>. Those pages are built from
+<https://lecternrecord.app/guide/>. Those pages are built from
 `guide/sections/*.md`. The build does not read this file, so the two are kept in step by hand:
 [How to change those pages](guide/README.md).
 
@@ -364,7 +364,7 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
   come near the 500,000 words Gemini Notebook takes is split between two lectures. The
   transcripts themselves are not changed. These tools run in the cloud, and some courses
   forbid uploading; a note says so before the first file. Lectern itself sends nothing. The
-  steps for each tool are in [the guide](https://julian-schwabecher.github.io/lectern/guide/study-tools.html).
+  steps for each tool are in [the guide](https://lecternrecord.app/guide/study-tools.html).
 
 Drop audio or video anywhere on the window to put it in the Inbox, or choose it with **File →
 Add Recording or Timetable…** (⌘O); a photo, PDF, or calendar file is read as a timetable.
@@ -1091,7 +1091,7 @@ paragraph that was too long and was split.
 writes `1`. The same format is written down as a JSON Schema in
 [`docs/schema/transcript-v1.schema.json`](schema/transcript-v1.schema.json),
 published at
-`https://julian-schwabecher.github.io/lectern/schema/transcript-v1.schema.json`.
+`https://lecternrecord.app/schema/transcript-v1.schema.json`.
 One schema covers the draft, `.fast.json`, and the accurate file.
 
 - The number goes up when a field is removed or renamed, or when its type or

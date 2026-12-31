@@ -19,11 +19,11 @@
 </p>
 
 <p align="center">
-  <a href="https://julian-schwabecher.github.io/lectern/">Website</a>
+  <a href="https://lecternrecord.app/">Website</a>
   ·
-  <a href="https://julian-schwabecher.github.io/lectern/#demo">Preview</a>
+  <a href="https://lecternrecord.app/#demo">Preview</a>
   ·
-  <a href="https://julian-schwabecher.github.io/lectern/guide/">Docs</a>
+  <a href="https://lecternrecord.app/guide/">Docs</a>
   ·
   <a href="https://github.com/Julian-Schwabecher/lectern/releases">Releases</a>
   ·
@@ -38,11 +38,11 @@
 </p>
 
 <p align="center">
-  <a href="https://julian-schwabecher.github.io/lectern/images/lectern-tour.mp4"><img src="docs/images/lectern-search.gif" width="900" alt="A search for “midterm” finds six lectures. One is opened at the sentence with that word, under it the mark “This matters” from class, and a click on a word plays the lecture from there, with each word lit up as it is said"></a><br>
-  <a href="https://julian-schwabecher.github.io/lectern/images/lectern-tour.mp4">Watch the whole tour</a> (half a minute, no sound), or just <a href="https://julian-schwabecher.github.io/lectern/images/lectern-record.mp4">recording a class</a> or <a href="https://julian-schwabecher.github.io/lectern/images/lectern-search.mp4">searching</a>. On <a href="https://julian-schwabecher.github.io/lectern/#watch">the website</a> it plays as you scroll.
+  <a href="https://lecternrecord.app/images/lectern-tour.mp4"><img src="docs/images/lectern-search.gif" width="900" alt="A search for “midterm” finds six lectures. One is opened at the sentence with that word, under it the mark “This matters” from class, and a click on a word plays the lecture from there, with each word lit up as it is said"></a><br>
+  <a href="https://lecternrecord.app/images/lectern-tour.mp4">Watch the whole tour</a> (half a minute, no sound), or just <a href="https://lecternrecord.app/images/lectern-record.mp4">recording a class</a> or <a href="https://lecternrecord.app/images/lectern-search.mp4">searching</a>. On <a href="https://lecternrecord.app/#watch">the website</a> it plays as you scroll.
 </p>
 
-Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English, a class can have [another language](https://julian-schwabecher.github.io/lectern/guide/models.html#languages), and it is [Mac only](https://julian-schwabecher.github.io/lectern/guide/platforms.html) for now.
+Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English, a class can have [another language](https://lecternrecord.app/guide/models.html#languages), and it is [Mac only](https://lecternrecord.app/guide/platforms.html) for now.
 
 ## What it does for you
 
@@ -56,7 +56,7 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
 ### Before the semester
 
 - **Add your timetable once.** Drop in a screenshot, a PDF or your school's `.ics` file. Lectern then names each recording after its class and knows when to remind you.
-- **Start from Canvas.** Lectern can [collect the terms of each course](https://julian-schwabecher.github.io/lectern/guide/classes.html#canvas) from its Canvas documents, which helps it tell your classes apart.
+- **Start from Canvas.** Lectern can [collect the terms of each course](https://lecternrecord.app/guide/classes.html#canvas) from its Canvas documents, which helps it tell your classes apart.
 
 ### In class
 
@@ -80,8 +80,8 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
 - **Click a word to hear it**, skip back 15 seconds, or change the speed.
 - **Jump around a long lecture** by its chapters, your marks and the questions students asked.\*
 - **Read maths as maths.** "x squared" is shown as x².
-- **Get study notes and flashcards.**\* A summary, key terms, formulas, deadlines and Anki cards, written by Claude from the transcript. This is [off until you turn it on](https://julian-schwabecher.github.io/lectern/guide/transcripts.html#study-notes) and needs Claude Code on your Mac.
-- **Bring your old lectures**, as audio or video files or as [exports](https://julian-schwabecher.github.io/lectern/guide/import.html) from Otter, Zoom, Teams and other apps.
+- **Get study notes and flashcards.**\* A summary, key terms, formulas, deadlines and Anki cards, written by Claude from the transcript. This is [off until you turn it on](https://lecternrecord.app/guide/transcripts.html#study-notes) and needs Claude Code on your Mac.
+- **Bring your old lectures**, as audio or video files or as [exports](https://lecternrecord.app/guide/import.html) from Otter, Zoom, Teams and other apps.
 - **Keep everything.** Each lecture is saved as plain files in a folder you choose: subtitles (`.srt`), JSON, and Markdown that opens in any notes app:
 
 ```markdown
@@ -101,7 +101,7 @@ You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models a
 1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**.
 2. Open Lectern. macOS blocks it the first time, because it is not notarized: Apple hasn't checked it. Close the message (don't move Lectern to the Trash), open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** and enter your password. The button is there for about an hour. If it is gone, open Lectern again and it comes back. See [Apple's instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
 3. Choose where recordings go (iCloud Drive or only this Mac) and which model to use. A short walkthrough then shows how Lectern works while it downloads what it needs. You can already record, and transcripts start once the first 0.6 GB is there. Lectern leaves Homebrew and the system Python alone. From then on it opens at login.
-4. Drop your timetable on the walkthrough's first picture, or later on the window: a screenshot, a PDF or an `.ics` file. Recordings are then named after your classes, and you get the reminders. Lectern can also read your [calendar](https://julian-schwabecher.github.io/lectern/guide/schedule.html#calendar), for classes that have a word list.
+4. Drop your timetable on the walkthrough's first picture, or later on the window: a screenshot, a PDF or an `.ics` file. Recordings are then named after your classes, and you get the reminders. Lectern can also read your [calendar](https://lecternrecord.app/guide/schedule.html#calendar), for classes that have a word list.
 
 ### Before your first class
 
@@ -146,7 +146,7 @@ It depends mostly on the room and on how close you sit. There is no human transc
 
 A Mac with 8 GB of memory runs Cohere Transcribe 2.0 in 8 bits. That build was not part of this measurement. On 26 other recordings, 6.5 hours of public lectures and meetings with human transcripts, it got as many words wrong as the full-size model: 10.4%, against 12.9% for Nano.
 
-Take these as a rough guide. Nobody has checked the five models' text by ear, and one of the five is the model of the second pass. Nearly all the lectures are from two courses. Stretches where only the laptop heard someone speak are left out; with them it is 15.9% for the draft and 13.3% for the second pass with Cohere Transcribe 2.0. The second pass was scored on a GPU machine. Four of the lectures were also run on a Mac with the same model and came out about the same (5.0% against 5.1%). The [accuracy notes](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) have the method, the models' published scores and what was tried on the sound.
+Take these as a rough guide. Nobody has checked the five models' text by ear, and one of the five is the model of the second pass. Nearly all the lectures are from two courses. Stretches where only the laptop heard someone speak are left out; with them it is 15.9% for the draft and 13.3% for the second pass with Cohere Transcribe 2.0. The second pass was scored on a GPU machine. Four of the lectures were also run on a Mac with the same model and came out about the same (5.0% against 5.1%). The [accuracy notes](https://lecternrecord.app/guide/accuracy.html) have the method, the models' published scores and what was tried on the sound.
 
 ## How it works
 
@@ -154,7 +154,7 @@ Take these as a rough guide. Nobody has checked the five models' text by ear, an
   <img src="docs/images/pipeline.png" width="980" alt="Pipeline diagram: a Calculus lecture enters as audio, Cohere Nano drafts the words, Qwen names the lecture, pyannote adds speaker labels, then the draft waits overnight. Cohere Transcribe 2.0 rereads it, and the Calculus word list corrects epsilon delta to epsilon-delta.">
 </p>
 
-[How transcription works](https://julian-schwabecher.github.io/lectern/guide/pipeline.html) explains each step, and [Models](https://julian-schwabecher.github.io/lectern/guide/models.html) lists the models you can pick. If you have a Linux machine with an NVIDIA GPU, it can run the second pass as soon as the draft is ready.
+[How transcription works](https://lecternrecord.app/guide/pipeline.html) explains each step, and [Models](https://lecternrecord.app/guide/models.html) lists the models you can pick. If you have a Linux machine with an NVIDIA GPU, it can run the second pass as soon as the draft is ready.
 
 ## Feedback
 
@@ -173,11 +173,11 @@ If Lectern is useful to you, a star on this page helps other students find it.
 
 | To | Read |
 |---|---|
-| Get started | [Install](https://julian-schwabecher.github.io/lectern/guide/install.html) · [First recording](https://julian-schwabecher.github.io/lectern/guide/first-recording.html) |
-| Use it every day | [Recording](https://julian-schwabecher.github.io/lectern/guide/recording.html) · [Classes and word lists](https://julian-schwabecher.github.io/lectern/guide/classes.html) · [Schedule and reminders](https://julian-schwabecher.github.io/lectern/guide/schedule.html) · [Import recordings](https://julian-schwabecher.github.io/lectern/guide/import.html) · [Transcripts](https://julian-schwabecher.github.io/lectern/guide/transcripts.html) |
-| Know how it works | [How transcription works](https://julian-schwabecher.github.io/lectern/guide/pipeline.html) · [Models](https://julian-schwabecher.github.io/lectern/guide/models.html) · [Accuracy](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) · [Privacy](https://julian-schwabecher.github.io/lectern/guide/privacy.html) |
-| Look something up | [Settings](https://julian-schwabecher.github.io/lectern/guide/settings.html) · [Troubleshooting](https://julian-schwabecher.github.io/lectern/guide/troubleshooting.html) · [Uninstall](https://julian-schwabecher.github.io/lectern/guide/uninstall.html) |
-| Use transcripts in other tools | [Transcript format](https://julian-schwabecher.github.io/lectern/guide/format.html) · [Transcript JSON](https://julian-schwabecher.github.io/lectern/guide/json.html) · [JSON Schema](docs/schema/transcript-v1.schema.json) |
+| Get started | [Install](https://lecternrecord.app/guide/install.html) · [First recording](https://lecternrecord.app/guide/first-recording.html) |
+| Use it every day | [Recording](https://lecternrecord.app/guide/recording.html) · [Classes and word lists](https://lecternrecord.app/guide/classes.html) · [Schedule and reminders](https://lecternrecord.app/guide/schedule.html) · [Import recordings](https://lecternrecord.app/guide/import.html) · [Transcripts](https://lecternrecord.app/guide/transcripts.html) |
+| Know how it works | [How transcription works](https://lecternrecord.app/guide/pipeline.html) · [Models](https://lecternrecord.app/guide/models.html) · [Accuracy](https://lecternrecord.app/guide/accuracy.html) · [Privacy](https://lecternrecord.app/guide/privacy.html) |
+| Look something up | [Settings](https://lecternrecord.app/guide/settings.html) · [Troubleshooting](https://lecternrecord.app/guide/troubleshooting.html) · [Uninstall](https://lecternrecord.app/guide/uninstall.html) |
+| Use transcripts in other tools | [Transcript format](https://lecternrecord.app/guide/format.html) · [Transcript JSON](https://lecternrecord.app/guide/json.html) · [JSON Schema](docs/schema/transcript-v1.schema.json) |
 
 The whole guide is also [one Markdown file](docs/GUIDE.md).
 

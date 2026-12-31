@@ -8,13 +8,13 @@
 <meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
 <title>Transcript JSON · Lectern</title>
 <meta name="description" content="The JSON file other tools should read for each lecture.">
-<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/json.html">
+<link rel="canonical" href="https://lecternrecord.app/guide/json.html">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Lectern">
 <meta property="og:title" content="Transcript JSON · Lectern">
 <meta property="og:description" content="The JSON file other tools should read for each lecture.">
-<meta property="og:url" content="https://julian-schwabecher.github.io/lectern/guide/json.html">
-<meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
+<meta property="og:url" content="https://lecternrecord.app/guide/json.html">
+<meta property="og:image" content="https://lecternrecord.app/images/og-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Lectern, a lecture recorder and transcriber for the Mac">
@@ -125,7 +125,7 @@
 <p>Other tools should read <code>status</code> and <code>ready</code> rather than infer them from <code>engine</code> or from a <code>.fast.json</code> beside the file. <code>asr_model</code> is the draft model. After the accurate pass, <code>accurate_model</code> and <code>model</code> name the model that wrote the current text.</p>
 <p>Text you import without a recording has <code>engine</code> set to <code>import</code>, and it is finished as it is: <code>status</code> is <code>draft-only</code>, <code>ready</code> is <code>true</code>, and <code>accurate_model</code> is <code>off</code>. <code>source</code> is the name of the text file, <code>audio</code> is <code>null</code>, and there is no <code>acoustics</code>. When the text says when each part was said, as subtitles do, <code>duration</code> and the turns have those times, and every word in <code>words</code> has <code>guessed</code> set to <code>true</code>: the words of a part are spread over its time. When it does not, all times are estimated from the number of words, and <code>words</code> is <code>null</code> except in a paragraph that was too long and was split.</p>
 <h2 id="fields-and-schema">Fields and schema</h2>
-<p><code>schema_version</code> is the version of this format, a whole number. This version writes <code>1</code>. The same format is written down as a JSON Schema in <a href="../schema/transcript-v1.schema.json"><code>docs/schema/transcript-v1.schema.json</code></a>, published at <code>https://julian-schwabecher.github.io/lectern/schema/transcript-v1.schema.json</code>. One schema covers the draft, <code>.fast.json</code>, and the accurate file.</p>
+<p><code>schema_version</code> is the version of this format, a whole number. This version writes <code>1</code>. The same format is written down as a JSON Schema in <a href="../schema/transcript-v1.schema.json"><code>docs/schema/transcript-v1.schema.json</code></a>, published at <code>https://lecternrecord.app/schema/transcript-v1.schema.json</code>. One schema covers the draft, <code>.fast.json</code>, and the accurate file.</p>
 <ul><li>The number goes up when a field is removed or renamed, or when its type or meaning changes. Each number has its own schema file.</li><li>A new field does not raise the number, and neither does a new <code>engine</code> name. Both are added to the current schema file and to the tables below. The schema lets fields it does not list through, so read the fields you know and ignore the rest, and tell a draft from a finished transcript by <code>status</code> and <code>ready</code>, not by <code>engine</code>.</li><li>If the number is higher than the one your tool was written for, stop or warn rather than guess.</li><li>A file with no <code>schema_version</code> was written before the format was versioned and can lack fields. Lectern also writes the number into such a file when it renames the lecture or keeps it as <code>.fast.json</code>, and does not add the missing fields. So check that a field is there before you use it.</li></ul>
 <p>A mark made while recording is also in this file, as <code>marks</code>. After the accurate pass the file can also carry <code>chapters</code>, and a turn can carry <code>kept_draft</code> or <code>alias</code>.</p>
 <h3 id="fast-draft-and-fastjson">Fast draft, and <code>.fast.json</code></h3>
