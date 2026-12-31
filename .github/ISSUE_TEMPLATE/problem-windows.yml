@@ -1,0 +1,64 @@
+# Lectern for Windows opens this form with version, windows and pc in the address, so keep this file's name and those three ids.
+name: "Something isn't working on Windows"
+description: "Lectern for Windows, the test version, does something wrong, stops, or you are stuck."
+labels: ["bug", "windows"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everything you post here is public**, and older versions stay visible after you edit.
+
+        - Don't add a recording or a transcript of a class. Other people's voices and course material are in them.
+        - In a screenshot, cover the names of people, classes and lectures.
+
+        Lectern for Windows is a test version. [Its release notes](https://github.com/Julian-Schwabecher/lectern/releases?q=windows-v) say what it doesn't have yet.
+
+        Lectern for the Mac? Use [the form for the Mac](https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem.yml). Lectern read your timetable wrong? Use [the timetable form](https://github.com/Julian-Schwabecher/lectern/issues/new?template=timetable.yml).
+  - type: textarea
+    id: what
+    attributes:
+      label: "What went wrong?"
+      description: "What did you do, what did you expect, and what happened instead? If Today or Activity shows a message about it, copy that too. Leave out names. No recordings, transcripts or slides of a class."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Lectern version"
+      description: "Open Lectern, choose Settings and look under About. If it doesn't open, the version is in the name of the installer you downloaded."
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: "Windows version"
+      description: "In Windows Settings, open System → About and look under Windows specifications. Type the edition and the version here. A screenshot of that page would show the name of your PC and its IDs."
+      placeholder: "Windows 11 Home, 25H2"
+    validations:
+      required: true
+  - type: input
+    id: pc
+    attributes:
+      label: "Processor and memory"
+      description: "They are on the same page. If it is about the accurate pass, add your graphics card. If it is about sound, add the kind of microphone: built in, USB or Bluetooth."
+      placeholder: "Intel Core i5-1235U, 16 GB"
+  - type: markdown
+    attributes:
+      value: |
+        ### Lines from the log, if you can
+
+        **Log** at the bottom of **Activity** opens the log. If that doesn't work, **Settings → About → Open log folder** shows the file, `meeting-transcriber.log`. Copy only the few lines from the time it went wrong, never the whole log. Then, before you post them:
+
+        - Write CLASS, LECTURE, NAME or COMPUTER over the names of classes, lectures, recordings, people, and other computers or servers. Folders can have such names too.
+        - Write NAME over your user name. It stands behind `C:\Users\`.
+        - Look at lines with `record:`. They have the name of the microphone or the app that was recorded, and a headset is often called after its owner.
+        - Look at lines with `record-reminder:`. They can say when you have a class.
+        - Delete anything that looks like a key, a password or an email address.
+        - Leave out lines with `haiku`. They can say what a lecture was about.
+  - type: textarea
+    id: log
+    attributes:
+      label: "Log lines"
+      description: "Only the few lines around the problem, with the names taken out as described above. You can leave this empty."
+      render: text

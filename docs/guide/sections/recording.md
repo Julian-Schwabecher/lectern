@@ -148,7 +148,7 @@ Drop audio or video anywhere on the main window to put it in the Inbox, or choos
 
 You can also save a QuickTime or Voice Memos recording into the Inbox folder. Common audio and video formats work: `m4a`, `mp3`, `wav`, `mp4`, `mov`, and so on. A dropped or synced file must sit unchanged for 60 seconds before it is processed. A recording Lectern itself saved skips that wait.
 
-To transcribe a recording made on another device, copy the file into `Meetings/Inbox`. Lectern itself records on a Mac only; see [iPhone and iPad](platforms.html). A recording from your iPhone or iPad can also [come through iCloud](#recordings-from-your-iphone-or-ipad).
+To transcribe a recording made on another device, copy the file into `Meetings/Inbox`. Lectern itself has no app for your iPhone or iPad yet; see [iPhone and iPad](platforms.html). A recording from your iPhone or iPad can also [come through iCloud](#recordings-from-your-iphone-or-ipad).
 
 `5 people`, `5 speakers`, or `5p` in a recording's name tells the speaker labels how many voices to expect. The date and the start time in a name are not read as a number of people.
 

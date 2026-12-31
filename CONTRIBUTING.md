@@ -1,27 +1,31 @@
 # Contributing to Lectern
 
+This repository has two apps: Lectern for the Mac, and [Lectern for Windows](windows/README.md), which is a test version. They share the engine, the Python files that transcribe.
+
 One student maintains Lectern beside their courses. Small, clear reports and small pull requests are the easiest to take.
 
 **Never post a recording, transcript or slides of a class**, here or in a pull request. Other people's voices and course material are in them, and everything here is public.
 
 ## You don't have to write code
 
-- **Something doesn't work:** fill in [the problem form](https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem.yml).
+- **Something doesn't work:** fill in the problem form [for the Mac](https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem.yml) or [for Windows](https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem-windows.yml).
 - **Lectern read your timetable wrong:** fill in [the timetable form](https://github.com/Julian-Schwabecher/lectern/issues/new?template=timetable.yml). Every school's looks different, and the text of yours can become a test.
 - **You miss something:** say what you want to get done in [the idea form](https://github.com/Julian-Schwabecher/lectern/issues/new?template=idea.yml).
-- **The guide is wrong or unclear:** the problem form is fine for that too.
+- **The guide is wrong or unclear:** the problem form is fine for that too. The guide is about the Mac app.
 
 For a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Code that is wanted
 
 - Issues with the label [good first issue](https://github.com/Julian-Schwabecher/lectern/labels/good%20first%20issue) or [help wanted](https://github.com/Julian-Schwabecher/lectern/labels/help%20wanted), when there are any.
-- Bugs that a test has found and nobody has fixed: `app/testbed.sh --known` lists them, also without a build.
+- Bugs that a test has found and nobody has fixed: `python3 app/testbed/run.py --known` lists them, also without a Mac or a build.
 - Better accessibility, and fixes to the guide.
 
 A fix for a clear bug needs no question first. For a new feature, or a change to how something looks or works, open an issue before you write it, so your work isn't wasted.
 
 ## Build and test
+
+### On a Mac
 
 You need a Mac with Apple Silicon, macOS 15 or later, current Command Line Tools (`xcode-select --install`), and `brew install ffmpeg`. Lectern itself runs on macOS 14, but its tests don't.
 
@@ -38,31 +42,72 @@ The first build downloads Sparkle. The tests use stand-ins for the speech models
 
 `./install.sh` is different: it replaces the Lectern in `~/Applications` and starts it at login.
 
-Some changes need no Mac:
+### On Windows
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download), PowerShell 7 for the third test, and Python 3.11 or later for the installer.
+
+```powershell
+dotnet build windows/app/Lectern.slnx -c Release
+dotnet test windows/app/Lectern.Tests            # the core: files, library, timetable, settings
+dotnet test windows/app/Lectern.Windows.Tests    # Task Scheduler, power, notifications
+pwsh -ExecutionPolicy Bypass -File windows/app/tests-of-the-exe.ps1   # the built Lectern.exe, in a folder of its own
+python windows/setup/build.py                    # the installer, in windows/setup/out
+```
+
+`windows/setup/test_install.py` installs and removes Lectern on the PC it runs on, so leave it to GitHub or a test machine. [windows/README.md](windows/README.md) says what is where and what each test covers.
+
+### On any computer
+
+The first two lines for Windows work on Linux too. These work anywhere:
 
 ```sh
-python3 naming.py --selftest           # math_latex.py and import_transfer.py have one too
+python3 naming.py --selftest           # math_latex.py has one too
 python3 tools/build_docs.py && python3 tools/check_docs.py   # after a change in docs/guide
+```
+
+On Linux, the test bed runs the engine's cases that need neither the app nor macOS. It needs `ffmpeg` and `zsh`, and runs only where there is no internet:
+
+```sh
+unshare -rn sh -c 'ip link set lo up; python3 app/testbed/run.py --linux'
 ```
 
 The guide's text is in `docs/guide/sections`. [Its README](docs/guide/README.md) says what else to change with it.
 
 ### Tests on GitHub
 
-A pull request that is ready for review gets the **Mac tests** on GitHub's Macs, and so does every push to it. A draft, or one that conflicts with `main`, gets none. One that changes nothing the tests read, such as only this page, is passed without a Mac. For a pull request from a fork, the maintainer may have to allow the run first.
+A pull request that is ready for review gets the **Mac tests** and the **Windows tests**, also from a fork, and so does every push to it. Only what the change can reach is run: a change in `windows/` starts no Mac, and one to only this page starts neither. A draft, or one that conflicts with `main`, gets none. **Mac tests result** and **Windows tests result** always answer, and both have to be green. For a pull request from a fork, the maintainer may have to allow the run first.
 
 To see the result before you open a pull request, run them in your fork:
 
 1. Open the **Actions** tab of your fork and turn workflows on.
-2. Push your branch, choose **Mac tests** and **Run workflow**, and pick the branch. Or from the command line: `git push -f origin HEAD:refs/heads/mac-tests/try`.
+2. Push your branch, choose **Mac tests** or **Windows tests** and **Run workflow**, and pick the branch. Or from the command line: `git push -f origin HEAD:refs/heads/mac-tests/try`, or `windows-tests/try`.
 
-A run takes about half an hour. Without a Mac, this is how you test a change to the app.
+The Mac tests take about half an hour. Without a Mac or a PC with Windows, this is how you test a change to that app.
+
+## Code that both apps use
+
+| What | Used by |
+|---|---|
+| The `*.py` files in the root, and `models.json` | both. Only `account_shelf.py` and `quick_start.py` are the Mac's alone |
+| `docs/FORMAT.md` and `docs/schema` | both, and other people's tools |
+| `app/`, and the `*.sh` files in the root | the Mac. The timetables in `app/testdata/parser-db` are read by the tests of both |
+| `windows/` | Windows |
+
+A change to something both use needs the Mac tests **and** the Windows tests green, even if you only have one of the two.
+
+- **What the systems do differently goes into `osdep.py`:** a function with one name that does the right thing on each, such as `osdep.replace()` or `osdep.keep_awake()`. On the Mac it has to do what the engine did before. Where there is only a line to choose, the engine asks `osdep.WINDOWS`. Rename, delete and lock files through `osdep`: on Windows, a virus scanner or OneDrive can hold them.
+- **The app calls the engine by a contract.** [windows/engine/README.md](windows/engine/README.md) has the commands, what they print and the files they leave. If you change one of these, change that page and the callers in `app/*.swift` and `windows/app` with it.
+- **A new module** has to import on Python 3.9, which macOS brings. For the Mac, add it to the list in `app/build.sh` and to `pipeline-python39` in `app/testbed/suites/pipeline.py`. The Windows installer takes along what the engine imports by itself.
+- **A new Python package** has to be there on each side: `install-runtime.sh` or `accurate-tools.txt` for the Mac, `PINS` in `windows/setup/build.py` or `windows/engine/accurate-cuda.txt` for Windows, pinned like the others there.
+- **A new model** goes into `models.json`. The lists at the top are for Apple Silicon. `windows` has its own, as `intel` has for drafts, so a model at the top doesn't show up on Windows. Every download names one commit, in `revisions` or in `models.py`, where `ONNX_FILES` and `HUB_FILES` also have the size and SHA-256 of each file that Windows fetches. `python3 models.py check` looks for that, for the system it runs on. A model for Windows also needs its credit in `MODEL_CREDITS` in `windows/setup/build.py`, one for the Mac in the README and the guide's Models page.
+- **Saved files are a contract too.** A Meetings folder can be synced between a Mac and a PC. [docs/FORMAT.md](docs/FORMAT.md) says which fields of a transcript can be relied on and when `schema_version` goes up. A new field goes into that page, the schema and the guide. The word lists and the files beside a recording, such as `.slot.json` and `.marks.json`, are also read by both apps, so change their format in both.
 
 ## A good pull request
 
 - It does one thing, and says what was wrong and what happens now.
 - It has a test that fails without the change, or says why there is none.
 - It says what you ran, and what you couldn't try.
+- If it changes code that both apps use, it says what that means for the other one.
 - A change you can see has a picture, with no real names or classes in it.
 - Test data is made up: names, rooms and what is said.
 - If the change makes the guide wrong, it fixes the guide too.
@@ -71,7 +116,7 @@ You may use AI tools. Read and test what they wrote before you send it, and be r
 
 ## What won't be taken
 
-- Anything that sends audio, transcripts or usage data off the Mac unless the user turns it on.
+- Anything that sends audio, transcripts or usage data off the computer unless the user turns it on.
 - An account, or a service that Lectern can't work without.
 - A rewrite, a new framework, or reformatted files without another reason.
 
