@@ -156,7 +156,7 @@ public sealed partial class ReaderText
         return times;
     }
 
-    private static bool Same(string a, string b) => string.Equals(Bare(a), Bare(b), StringComparison.OrdinalIgnoreCase);
+    private static bool Same(string a, string b) => a == b || string.Equals(Bare(a), Bare(b), StringComparison.OrdinalIgnoreCase);
     private static string Bare(string s) => string.Concat(s.Where(char.IsLetterOrDigit)) is { Length: > 0 } bare ? bare : s;
 
     /// <summary>The row and the word that is said at this time, or was last.</summary>
