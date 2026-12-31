@@ -207,6 +207,7 @@ namespace Lectern.App.Parts
             if (State.ClassColours.TryGetValue(cls, out var i) && i >= 0 && i < Palette.Length) return i;
             i = Enumerable.Range(0, Palette.Length).MinBy(n => State.ClassColours.Values.Count(v => v == n));
             State.ClassColours[cls] = i;
+            State.AutomaticColours.Add(cls);
             State.Save();
             return i;
         }
@@ -214,6 +215,7 @@ namespace Lectern.App.Parts
         public static void Set(string cls, int index)
         {
             State.ClassColours[cls] = index;
+            State.AutomaticColours.Remove(cls);
             State.Save();
             Changed?.Invoke();
         }

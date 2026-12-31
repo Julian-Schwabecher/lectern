@@ -5413,7 +5413,7 @@ def longest_stem(folder: Path) -> int:
 
 def unique_dest(folder: Path, name: str, taken: list[Path] = ()) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
-    if osdep.WINDOWS:   # a path can be too long there although the name is not
+    if osdep.WINDOWS_NAMES:   # a path can be too long there although the name is not
         name = fit_name(Path(name).stem, longest_stem(folder)) + Path(name).suffix
     dest = folder / name
     n = 2

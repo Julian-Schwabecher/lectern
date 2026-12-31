@@ -26,16 +26,10 @@ public sealed class AccountLooks(Dispatcher window, WindowState state) : IAccoun
         return made;
     }
 
-    /// <summary>Only names from the lists of this app come here, and those need no escaping.</summary>
-    static string Text(string value) => $"\"{value}\"";
-
     public Dictionary<string, string> Read()
     {
-        var all = new Dictionary<string, string>();
-        foreach (var (cls, i) in state.ClassColours)
-            if (cls != "" && i >= 0 && i < ClassColours.Palette.Length) all["colour:" + cls] = Text(ClassColours.Palette[i].Name);
-        foreach (var cls in state.ClassColours.Keys.Union(state.ClassIcons.Keys).Where(c => c != ""))
-            all["icon:" + cls] = ClassIcons.Of(cls) is { } icon ? Text(icon.Symbol) : "null";
+        var all = ClassMarks.Chosen(state.ClassColours, state.AutomaticColours, state.ClassIcons, [.. ClassColours.Palette.Select(p => p.Name)],
+            symbol => ClassIcons.Groups.Any(g => g.Any(i => i.Symbol == symbol)));
         all["textSize"] = AccountShelf.Number(state.TextSize);
         all["contents"] = state.ContentsClosed ? "false" : "true";
         all["speed"] = AccountShelf.Number(state.Speed);
@@ -50,9 +44,9 @@ public sealed class AccountLooks(Dispatcher window, WindowState state) : IAccoun
         if (name.StartsWith("colour:"))
         {
             var i = value.ValueKind == JsonValueKind.String ? Array.FindIndex(ClassColours.Palette, p => p.Name == value.GetString()) : -1;
-            // A class without a colour would take one when it is first shown, which would count as a change by the person.
-            if (i < 0) _ = ClassColours.Index(name["colour:".Length..]); else ClassColours.Set(name["colour:".Length..], i);
-            return i >= 0;
+            if (i < 0) return false;
+            ClassColours.Set(name["colour:".Length..], i);
+            return true;
         }
         if (name.StartsWith("icon:"))
         {

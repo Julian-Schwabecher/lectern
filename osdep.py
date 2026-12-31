@@ -292,6 +292,7 @@ def kick(agent: str) -> None:
 
 NAME_LIMIT = 255   # letters in the name of a file. An emoji counts as two
 PATH_LIMIT = 259   # and in a whole path on Windows, unless somebody changed the registry
+WINDOWS_NAMES = WINDOWS   # whether names follow the rules of Windows. A test of ours turns it on elsewhere, for nothing but names
 _FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _RESERVED = re.compile(r"(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?=\.|$)", re.I)
 
@@ -299,13 +300,13 @@ _RESERVED = re.compile(r"(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?=\.|
 def longest_name(folder: Path) -> int:
     """How many letters the name of a file in this folder can have. Some are kept back in Windows for the hidden name under
     which save() writes, and never are there fewer than 60: a folder that deep needs long paths to be on."""
-    return NAME_LIMIT if not WINDOWS else max(60, min(NAME_LIMIT, PATH_LIMIT - len(os.path.abspath(folder)) - 1))
+    return NAME_LIMIT if not WINDOWS_NAMES else max(60, min(NAME_LIMIT, PATH_LIMIT - len(os.path.abspath(folder)) - 1))
 
 
 def possible_name(name: str) -> str:
     """A name Windows takes: what a lecture was called on a Mac, or what a model or person made of it, can have a question
     mark in it. Unchanged on the Mac."""
-    if not WINDOWS:
+    if not WINDOWS_NAMES:
         return name
     name = _FORBIDDEN.sub(lambda m: {":": ".", '"': "'", "/": "-", "\\": "-", "|": "-", "<": "(", ">": ")"}.get(m[0], ""), name).rstrip(" .")
     return f"_{name}" if _RESERVED.match(name) else name or "_"

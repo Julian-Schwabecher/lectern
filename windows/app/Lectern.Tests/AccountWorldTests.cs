@@ -27,24 +27,33 @@ sealed class WorldPc : IDisposable
     }
 
     /// <summary>Moves into a folder, so that a test sees what was in it.</summary>
-    sealed class Bin(string at) : IRecycleBin
+    sealed class Bin(WorldPc pc, string at) : IQuietBin
     {
         int _count;
-        public void Recycle(IReadOnlyList<string> files)
+        public void RecycleQuietly(string path)
         {
+            pc.AskedOfTheBin++;
+            if (pc.HasNoBin) throw new IOException("There is no Recycle Bin.");
             Directory.CreateDirectory(at);
-            foreach (var file in files) Directory.Move(file, Path.Combine(at, $"{++_count}-{Path.GetFileName(file)}"));
+            Directory.Move(path, Path.Combine(at, $"{++_count}-{Path.GetFileName(path)}"));
         }
     }
 
     public sealed class Looks : IAccountLooks
     {
         public Dictionary<string, string> Now { get; } = new() { ["textSize"] = "15", ["contents"] = "true", ["speed"] = "1" };
-        public Dictionary<string, string> Read() => new(Now);
+        /// <summary>As the window does for a class that has no colour: the first one, and nobody chose it.</summary>
+        public Dictionary<string, int> Colours { get; } = [];
+        public HashSet<string> Automatic { get; } = [];
+        public void Draw(string cls)
+        {
+            if (!Now.ContainsKey("colour:" + cls) && Colours.TryAdd(cls, 0)) Automatic.Add(cls);
+        }
+        public Dictionary<string, string> Read() => ClassMarks.Chosen(Colours, Automatic, new Dictionary<string, string>(), ["Blue"], _ => true).Concat(Now).ToDictionary();
         public bool Apply(string name, string json)
         {
             if (json.Contains("future") || name is "surprise") return false;
-            if (json == "null") Now.Remove(name); else Now[name] = json;
+            Now[name] = json;
             return true;
         }
         public T Alone<T>(Func<T> work) => work();
@@ -64,12 +73,15 @@ sealed class WorldPc : IDisposable
     public AccountController Account { get; private set; } = null!;
     public AccountShelf Shelf { get; private set; } = null!;
     public volatile bool Records;
+    public bool HasNoBin;
+    public int AskedOfTheBin;
     readonly AccountConfig? _config;
 
-    public WorldPc(AccountConfig? config)
+    /// <summary>`meetings`: a folder that another PC has too, as with OneDrive.</summary>
+    public WorldPc(AccountConfig? config, string? meetings = null)
     {
         _config = config;
-        Paths = new(Path.Combine(_root, "support"), Path.Combine(_root, "Meetings"), Path.GetFullPath(Path.Combine(ScheduleTestFolder.TestData, "..", "..")));
+        Paths = new(Path.Combine(_root, "support"), meetings ?? Path.Combine(_root, "Meetings"), Path.GetFullPath(Path.Combine(ScheduleTestFolder.TestData, "..", "..")));
         foreach (var folder in new[] { Paths.Support, Paths.Transcripts, Paths.Vocab, Paths.Inbox }) Directory.CreateDirectory(folder);
         if (config is not null) File.WriteAllText(Path.Combine(Paths.Support, "account-server.json"), JsonSerializer.Serialize(config));
         Open();
@@ -79,7 +91,10 @@ sealed class WorldPc : IDisposable
 
     public AccountShelf NewShelf(IAccountLooks? looks, AccountFile? file)
     {
-        var shelf = new AccountShelf(Paths, new Bin(Trash), null, looks, Settings, file) { Command = () => (Python.Value!, Path.Combine(Paths.Engine, "account_shelf.py")) };
+        // Everywhere with the names of Windows, or this would prove nothing on Linux.
+        var helper = Support("helper.py");
+        File.WriteAllText(helper, $"import sys\nsys.path.insert(0, {AccountKey.Quoted(Paths.Engine)})\nimport osdep\nosdep.begin()\nosdep.WINDOWS_NAMES = True\nimport account_shelf\nsys.exit(account_shelf.serve())\n");
+        var shelf = new AccountShelf(Paths, new Bin(this, Trash), null, looks, Settings, file) { Command = () => (Python.Value!, helper) };
         // What only a Mac has, as the Mac's own tests give it to a Linux machine.
         if (!OperatingSystem.IsWindows()) shelf.Environment["PYTHONPATH"] = Path.Combine(Paths.Engine, "app", "testbed", "fakes", "linux");
         shelf.Environment["CACHES_DIR"] = Path.Combine(Paths.Support, "Caches");
@@ -399,6 +414,9 @@ public sealed class AccountWorldTests
             Assert.Equal("Duchamp\n", Encoding.UTF8.GetString(shelf.Read(new(AccountRef.Words, "What is art?"))!.Text!));
             Assert.Equal("Warhol\n", Encoding.UTF8.GetString(shelf.Read(new(AccountRef.Words, "What is art"))!.Text!));
             Assert.Equal(2, Directory.GetFiles(pc.Paths.Vocab, "*.txt").Length);
+            // Windows takes each of these names.
+            Assert.All(Directory.EnumerateFileSystemEntries(pc.Paths.Meetings, "*", SearchOption.AllDirectories).Select(f => Path.GetFileName(f)), n =>
+                Assert.True(n.IndexOfAny([.. "<>:\"/\\|?*"]) < 0 && n[^1] is not ('.' or ' ') && n.Split('.')[0].ToUpperInvariant() is not ("CON" or "AUX" or "LPT1"), n));
             // Nothing outside, nothing twice, and each of its files beside the others.
             Assert.Equal(put.Count + 2, pc.Lectures().Count);
             Assert.All(pc.Lectures(), l => Assert.True(File.Exists(pc.At($"Transcripts/{l}.md")), l));
@@ -433,6 +451,178 @@ public sealed class AccountWorldTests
         Assert.Equal(put.Count + 3, a.Lectures().Count);
         Assert.DoesNotContain(a.Lectures().Select(a.Read), t => t == "hostile");
         Assert.DoesNotContain(Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(a.Paths.Meetings)!, "*", SearchOption.AllDirectories), f => Path.GetFileName(f) is "out" or "evil.json" or "evil.md" or "b.json");
+    }
+
+    static async Task<(int Lectures, string Classes)> Lectures(WorldMac mac)
+    {
+        var all = (await mac.All()).Values.Select(v => v.Item).Where(i => i.Ref.Kind == AccountRef.Lecture && !i.Deleted).ToList();
+        return (all.Count, string.Join(" ", all.Select(i => i.Fields["class"]).Distinct()));
+    }
+
+    const string Who = "Who am I?";
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AClassThatWindowsForbidsKeepsItsColourAndIcon(bool settingsFirst)
+    {
+        if (Server() is not { } server) return;
+        using var _ = server;
+        using WorldPc a = new(server.Config), b = new(server.Config);
+        var key = await a.SignUp(server);
+        await a.Agree();
+        using var mac = await WorldMac.SignIn(server, key);
+        async Task Settings()
+        {
+            var now = (await mac.All())[AccountShelf.SettingsRef].Item;
+            await mac.Put(now.With(new Dictionary<string, string>(now.Fields) { ["colour:" + Who] = "\"Green\"", ["icon:" + Who] = "\"brain\"" }));
+        }
+        if (settingsFirst) await Settings();
+        await a.Look();
+        await mac.Lecture(Who, "2026-10-07 Talk", "a talk");
+        if (!settingsFirst) { await a.Look(); a.Window.Draw("Who am I"); await Settings(); }
+        await b.SignIn(server, key);
+        await b.Agree();
+        foreach (var pc in new[] { a, b, a, b })
+        {
+            await pc.Look();
+            pc.Window.Draw("Who am I");   // the class shows in the window
+            await pc.Look();
+            Assert.Equal(["Who am I/2026-10-07 Talk"], pc.Lectures());
+            Assert.Equal(("\"Green\"", "\"brain\""), (pc.Window.Now["colour:Who am I"], pc.Window.Now["icon:Who am I"]));
+        }
+        var fields = (await mac.All())[AccountShelf.SettingsRef].Item.Fields;
+        Assert.Equal(("\"Green\"", "\"brain\""), (fields["colour:" + Who], fields["icon:" + Who]));
+        Assert.DoesNotContain("colour:Who am I", fields.Keys);
+    }
+
+    [Fact]
+    public void OnlyWhatSomebodyChoseCountsForAClass()
+    {
+        var said = ClassMarks.Chosen(new Dictionary<string, int> { ["Chosen"] = 1, ["By itself"] = 0, ["Gone"] = 7 }, new HashSet<string> { "By itself" },
+            new Dictionary<string, string> { ["Chosen"] = "brain", ["Taken away"] = ClassMarks.NoIcon, ["Unknown"] = "x" }, ["Blue", "Green"], i => i == "brain");
+        Assert.Equal(new Dictionary<string, string> { ["colour:Chosen"] = "\"Green\"", ["icon:Chosen"] = "\"brain\"", ["icon:Taken away"] = "null" }, said);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheNamesOfClassesAreFoundAgain(bool alsoWithoutTheirFile)
+    {
+        if (Server() is not { } server) return;
+        using var _ = server;
+        using var a = new WorldPc(server.Config);
+        var key = await a.SignUp(server);
+        await a.Agree();
+        using var mac = await WorldMac.SignIn(server, key);
+        for (var i = 1; i < 3; i++) await mac.Lecture(Who, $"2026-10-0{i} Talk", $"talk {i}");
+        await mac.Words(Who, "Descartes\n");
+        if (!alsoWithoutTheirFile) await mac.Words("What is art?", "Duchamp\n");   // no lecture says this one
+        await a.Look();
+        a.Lecture("Who am I", "2026-10-03 Talk", "recorded here");
+        await a.Look();
+        await a.Look();
+        Assert.Equal((3, $"\"{Who}\""), await Lectures(mac));
+        // The one from here says the name too: it may be the only one left.
+        Assert.Equal(Who, JsonNode.Parse(File.ReadAllText(a.At("Transcripts/Who am I/2026-10-03 Talk.json")))!["account"]!["class"]!.GetValue<string>());
+
+        void Same(WorldPc pc)
+        {
+            Assert.Equal(["Who am I/2026-10-01 Talk", "Who am I/2026-10-02 Talk", "Who am I/2026-10-03 Talk"], pc.Lectures());
+            Assert.Equal(alsoWithoutTheirFile ? ["Who am I.txt"] : ["What is art.txt", "Who am I.txt"], Directory.GetFiles(pc.Paths.Vocab).Select(f => Path.GetFileName(f)).Order());
+        }
+        // Lectern was removed with its settings and comes back.
+        a.Account.Dispose();
+        Directory.Delete(a.Paths.Support, true);
+        if (alsoWithoutTheirFile) File.Delete(a.At("account-classes.json"));
+        Directory.CreateDirectory(a.Paths.Support);
+        File.WriteAllText(a.Support("account-server.json"), JsonSerializer.Serialize(server.Config));
+        a.Open();
+        await a.SignIn(server, key);
+        await a.Agree();
+        Same(a);
+        Assert.Equal((3, $"\"{Who}\""), await Lectures(mac));
+
+        // A second PC with the same folder, where that file has not arrived yet.
+        if (alsoWithoutTheirFile) File.Delete(a.At("account-classes.json"));
+        using var b = new WorldPc(server.Config, a.Paths.Meetings);
+        await b.SignIn(server, key);
+        await b.Agree();
+        await a.Look();
+        await b.Look();
+        Same(b);
+        Assert.Equal((3, $"\"{Who}\""), await Lectures(mac));
+        Assert.Equal(alsoWithoutTheirFile ? 1 : 2, (await mac.All()).Keys.Count(r => r.Kind == AccountRef.Words));
+    }
+
+    [Fact]
+    public async Task WithoutARecycleBinNothingIsErasedAndNobodyIsAskedAgain()
+    {
+        if (Server() is not { } server) return;
+        using var _ = server;
+        using WorldPc a = new(server.Config), b = new(server.Config);
+        a.Lecture("Calculus", "2026-10-05 Limits", "words");
+        var key = await a.SignUp(server);
+        await a.Agree();
+        await b.SignIn(server, key);
+        await b.Agree();
+        b.HasNoBin = true;
+        Assert.True(await a.Account.DeleteEverywhereAsync(new Lecture("x", "Limits", "Calculus", null, TimeSpan.Zero, LectureState.Final, a.At("Transcripts/Calculus/2026-10-05 Limits.json"), null)));
+        await a.Look();
+        await b.Look();
+        Assert.Empty(b.Lectures());
+        using var mac = await WorldMac.SignIn(server, key);
+        var last = await mac.LastSeq();
+        await b.Look();
+        b.Again();
+        await b.Look();
+        Assert.Equal((1, last, AccountPhase.Working), (b.AskedOfTheBin, await mac.LastSeq(), b.Status.Phase));
+        Assert.Contains("words", File.ReadAllText(b.At("Replaced/No Recycle Bin/2026-10-05 Limits/2026-10-05 Limits.json")));
+        Assert.True(File.Exists(b.At("Replaced/No Recycle Bin/2026-10-05 Limits/2026-10-05 Limits.md")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASettingThatAnotherComputerDroppedStaysGone(bool memoryLost)
+    {
+        if (Server() is not { } server) return;
+        using var _ = server;
+        using var a = new WorldPc(server.Config);
+        var key = await a.SignUp(server);
+        await a.Agree();
+        using var mac = await WorldMac.SignIn(server, key);
+        var main = AccountShelf.SettingsRef;
+        async Task Put(bool with)
+        {
+            var now = (await mac.All())[main].Item;
+            var fields = new Dictionary<string, string>(now.Fields);
+            if (with) fields["surprise"] = "1"; else fields.Remove("surprise");
+            await mac.Put(now.With(fields));
+        }
+        await Put(true);
+        await a.Look();
+        // Carried along with a change of this PC.
+        a.Window.Now["speed"] = "1.5";
+        await a.Look();
+        var there = (await mac.All())[main].Item.Fields;
+        Assert.Equal(("1", "1.5"), (there["surprise"], there["speed"]));
+        await Put(false);
+        var last = await mac.LastSeq();
+        if (memoryLost)
+        {
+            a.Account.Dispose();
+            File.Delete(a.Support("account-sync.json"));
+            a.Open();
+            await a.Agree();
+        }
+        await a.Look();
+        await a.Look();
+        Assert.Equal(last, await mac.LastSeq());
+        a.Window.Now["speed"] = "2";
+        await a.Look();
+        there = (await mac.All())[main].Item.Fields;
+        Assert.Equal((false, "2"), (there.ContainsKey("surprise"), there["speed"]));
     }
 
     [Fact]

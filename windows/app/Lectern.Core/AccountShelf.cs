@@ -21,6 +21,8 @@ public sealed class AccountFile(string support)
         public string? Person { get; init; }
         /// <summary>The account was to be deleted and the server did not confirm it.</summary>
         public bool DeletionAsked { get; init; }
+        /// <summary>Whose account Settings came from.</summary>
+        public string? SettingsOf { get; init; }
         public Dictionary<string, Kept> Settings { get; init; } = [];
     }
 
@@ -58,7 +60,7 @@ public sealed class AccountFile(string support)
 public sealed class AccountShelf : IAccountShelf, IDisposable
 {
     readonly LecternPaths _paths;
-    readonly IRecycleBin _bin;
+    readonly IQuietBin _bin;
     readonly IAccountLooks? _looks;
     readonly ISettingsStore? _settings;
     readonly AccountFile? _file;
@@ -76,13 +78,13 @@ public sealed class AccountShelf : IAccountShelf, IDisposable
     internal int? HelperId { get { lock (_gate) return _helper?.Id; } }
 
     /// <summary>`looks`, `settings` and `file` null: a folder without settings, for an export.</summary>
-    public AccountShelf(LecternPaths paths, IRecycleBin bin, IChildProcesses? children = null, IAccountLooks? looks = null, ISettingsStore? settings = null, AccountFile? file = null)
+    public AccountShelf(LecternPaths paths, IQuietBin bin, IChildProcesses? children = null, IAccountLooks? looks = null, ISettingsStore? settings = null, AccountFile? file = null)
     {
         (_paths, _bin, _children, _looks, _settings, _file) = (paths, bin, children, looks, settings, file);
         Command = () => (paths.Python(), Path.Combine(paths.Engine, "account_shelf.py"));
     }
 
-    AccountShelf(LecternPaths paths, IRecycleBin bin, IChildProcesses? children, string scratch) : this(paths, bin, children) => _scratch = scratch;
+    AccountShelf(LecternPaths paths, IQuietBin bin, IChildProcesses? children, string scratch) : this(paths, bin, children) => _scratch = scratch;
 
     /// <summary>One that writes into another folder. What the helper remembers is about one recordings folder, so this one has a memory of
     /// its own, or each would take the other's.</summary>
@@ -131,7 +133,7 @@ public sealed class AccountShelf : IAccountShelf, IDisposable
 
     public AccountItem? Read(AccountRef item)
     {
-        if (item.Kind == AccountRef.Settings) return item == SettingsRef && _looks is not null ? new(item) { Fields = SettingsNow() } : null;
+        if (item.Kind == AccountRef.Settings) return item == SettingsRef && _looks is not null ? SettingsItem() : null;
         // "item": null says there is none; an answer without it says nothing.
         var said = Ask("read", item).GetProperty("item");
         return said.ValueKind == JsonValueKind.Null ? null : ItemOf(said);
@@ -166,15 +168,29 @@ public sealed class AccountShelf : IAccountShelf, IDisposable
 
     public void Forget(AccountRef deletion) => Ask("forget", deletion);
 
-    /// <summary>A folder that can't be moved stays, and the helper names it again next time. Only what is in Replaced\Deleted is ever moved.</summary>
+    /// <summary>What a drive without a Recycle Bin can't take goes into a folder that nobody empties, and is not named again. Only what is in
+    /// Replaced\Deleted is ever moved.</summary>
     void Discard(JsonElement answer)
     {
         var home = Path.GetFullPath(Path.Combine(_paths.Meetings, "Replaced", "Deleted")) + Path.DirectorySeparatorChar;
         foreach (var said in answer.GetProperty("to_trash").EnumerateArray())
         {
             if (said.GetString() is not { } folder || !Path.IsPathFullyQualified(folder) || !Path.GetFullPath(folder).StartsWith(home, StringComparison.OrdinalIgnoreCase)) continue;
-            try { _bin.Recycle([folder]); }
-            catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"account: a deleted lecture waits in {Path.GetFileName(home.TrimEnd(Path.DirectorySeparatorChar))}: {e.Message}"); }
+            try { _bin.RecycleQuietly(folder); }
+            catch (Exception e) when (Files.IsBusy(e))
+            {
+                if (!Directory.Exists(folder)) continue;
+                var kept = Path.Combine(_paths.Meetings, "Replaced", "No Recycle Bin");
+                var to = Path.Combine(kept, Path.GetFileName(folder));
+                for (var n = 2; Path.Exists(to); n++) to = Path.Combine(kept, $"{Path.GetFileName(folder)} ({n})");
+                try
+                {
+                    Directory.CreateDirectory(kept);
+                    Directory.Move(folder, to);
+                    Log.Write($"account: a deleted lecture is kept in {to}: {e.Message}");
+                }
+                catch (Exception held) when (Files.IsBusy(held)) { Log.Write($"account: a deleted lecture waits in {folder}: {held.Message}"); }   // the helper names it again
+            }
         }
     }
 
@@ -354,7 +370,28 @@ public sealed class AccountShelf : IAccountShelf, IDisposable
     }
 
     /// <summary>{class here: class everywhere else}, which account_shelf.py keeps for the few names that Windows doesn't take.</summary>
-    Dictionary<string, string> Classes => Files.ReadJson<Dictionary<string, string>>(Path.Combine(_paths.Support, "account-classes.json")) ?? [];
+    Dictionary<string, string> Classes
+    {
+        get
+        {
+            var text = "{}";
+            // Held by another program is not the same as none: the colours would go out under the names from here.
+            try { Files.Retry(() => text = Files.ReadText(Path.Combine(_paths.Meetings, "account-classes.json"))); }
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { }
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(text) ?? [];
+        }
+    }
+
+    /// <summary>What the classes of these settings are called here. The helper gives one a name when it has none yet, so that a colour
+    /// is under the right one also when it comes before the first lecture.</summary>
+    List<(string There, string Here)> NamesHere(IEnumerable<string> settings)
+    {
+        var classes = settings.Where(n => n.StartsWith("colour:", StringComparison.Ordinal) || n.StartsWith("icon:", StringComparison.Ordinal))
+            .Select(n => AccountRef.Same(n[(n.IndexOf(':') + 1)..])).Distinct().ToList();
+        if (classes.Count == 0) return [];
+        var here = Ask("classes", more: new() { ["names"] = new JsonArray([.. classes.Select(c => (JsonNode)c)]) }).GetProperty("names");
+        return [.. classes.Zip(here.EnumerateArray().Select(n => n.GetString()!))];
+    }
 
     static string Renamed(string name, IEnumerable<(string From, string To)> classes)
     {
@@ -399,6 +436,13 @@ public sealed class AccountShelf : IAccountShelf, IDisposable
 
     Dictionary<string, string> SettingsNow() => Settings(WithKept);
 
+    AccountItem SettingsItem() => Settings(() =>
+    {
+        var now = WithKept();
+        var own = LocalSettings();
+        return new AccountItem(SettingsRef) { Fields = now, Carried = now.Keys.Where(n => !own.ContainsKey(n)).ToHashSet() };
+    });
+
     /// <summary>On the window's thread, so that the person can't change anything between the look and the writing.</summary>
     T Settings<T>(Func<T> work)
     {
@@ -406,12 +450,19 @@ public sealed class AccountShelf : IAccountShelf, IDisposable
         catch (Exception e) when (e is not (OperationCanceledException or AccountException)) { throw Other("Lectern could not save a setting."); }
     }
 
-    bool WriteSettings(AccountItem item, AccountItem? over) => item.Ref == SettingsRef && _looks is not null && Settings(() =>
+    bool WriteSettings(AccountItem item, AccountItem? over)
+    {
+        if (item.Ref != SettingsRef || _looks is null) return false;
+        var classes = NamesHere(item.Fields.Keys);   // not on the window's thread: the helper may be at work
+        return Settings(() => WriteSettings(item, over, classes));
+    }
+
+    bool WriteSettings(AccountItem item, AccountItem? over, List<(string, string)> classes)
     {
         var now = WithKept();
         if (over is not null ? !AccountItem.AlikeFields(now, over.Fields) : item.Fields.Any(f => now.TryGetValue(f.Key, out var mine) && mine != f.Value)) return false;
-        var kept = new Dictionary<string, AccountFile.Kept>(_file!.Now.Settings);
-        var classes = Classes.Select(c => (c.Value, c.Key)).ToList();
+        // One that is not in there any more was taken out by another computer.
+        var kept = _file!.Now.Settings.Where(k => item.Fields.ContainsKey(k.Key)).ToDictionary();
         // Sorted: the colours come before the icons.
         foreach (var (name, raw) in item.Fields.OrderBy(f => f.Key, StringComparer.Ordinal))
         {
@@ -421,7 +472,7 @@ public sealed class AccountShelf : IAccountShelf, IDisposable
         }
         _file.Change(f => f with { Settings = kept });
         return true;
-    });
+    }
 
     /// <summary>False: this Lectern can't use the value.</summary>
     bool Apply(string name, string raw, List<(string, string)> classes)

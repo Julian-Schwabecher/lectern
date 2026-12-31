@@ -173,7 +173,9 @@ public sealed class AccountController(AccountParts parts) : IAccount, IDisposabl
     /// <summary>Someone is signed in: from now on there is something to look for.</summary>
     void Begin(AccountPerson who)
     {
-        if (_file.Now.Person != who.Id) _file.Change(f => f with { Person = who.Id });
+        // What was only carried along belongs to the account it came from.
+        if (_file.Now.Person != who.Id || _file.Now.SettingsOf != who.Id)
+            _file.Change(f => f with { Person = who.Id, SettingsOf = who.Id, Settings = f.SettingsOf == who.Id ? f.Settings : [] });
         _stopped = false;
         Set(v => v with { Note = "", Status = v.Status with { Email = who.Email, Phase = v.Status.Phase == AccountPhase.None ? AccountPhase.Syncing : v.Status.Phase } });
         _every ??= new(_ => _turns.Post(() => LookNow(false)), null, TimeSpan.FromSeconds(parts.Times.Every), TimeSpan.FromSeconds(parts.Times.Every));

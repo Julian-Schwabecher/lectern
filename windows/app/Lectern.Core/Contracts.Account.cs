@@ -138,6 +138,9 @@ public sealed class AccountItem(AccountRef item)
     public byte[]? Text { get; init; }
     /// <summary>A text with a higher rank replaces one with a lower: 1 draft, 2 draft-only, 3 accurate. 0 for the rest.</summary>
     public int Rank { get; init; }
+    /// <summary>Fields that this Lectern doesn't know and only passes on. Never sealed: where the server has none of them any more, another
+    /// computer took them out, and this one must not bring them back.</summary>
+    public IReadOnlySet<string> Carried { get; init; } = new HashSet<string>();
     /// <summary>The thing was deleted, and nothing else is in here. Sealed like everything, so the server can't make one up.</summary>
     public bool Deleted { get; init; }
 

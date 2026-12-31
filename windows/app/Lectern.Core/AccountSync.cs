@@ -619,6 +619,7 @@ public sealed class AccountEngine : IDisposable
         {
             string? b = was?.Fields.GetValueOrDefault(key), l = local.Fields.GetValueOrDefault(key), r = remote.Fields.GetValueOrDefault(key);
             if (l == r || was is not null && l == b) continue;   // as the server has it
+            if (r is null && local.Carried.Contains(key)) continue;
             if (was is not null && r == b)
             {
                 if (l is null) fields.Remove(key); else fields[key] = l;

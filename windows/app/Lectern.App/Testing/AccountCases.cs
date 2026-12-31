@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using Lectern.App.Fakes;
 using Lectern.App.Main;
 using Lectern.App.Pages;
+using Lectern.App.Parts;
 using Lectern.Core;
 
 namespace Lectern.App;
@@ -233,6 +234,18 @@ public static partial class UiTest
             s.Check(s.Says("It is also deleted from the server."), "asked");
             await s.Press("Delete everywhere");
             s.Check(s.Says("Lectern is working on it just now."), "in use");
+        }),
+        new("account-colours", async s =>
+        {
+            // What the window gives a class by itself is not what somebody chose.
+            var looks = new AccountLooks(s.Window.Dispatcher, s.Window.State);
+            ClassColours.Index("Who am I");
+            s.Check(!looks.Read().Keys.Any(k => k.EndsWith(":Who am I")), "an automatic colour and no icon say nothing");
+            s.Check(looks.Apply("colour:Who am I", "\"Green\"") && looks.Apply("icon:Who am I", "\"brain\"") && !looks.Apply("colour:Calculus", "\"future\""), "both are taken");
+            s.Check(looks.Read()["colour:Who am I"] == "\"Green\"" && looks.Read()["icon:Who am I"] == "\"brain\"" && !looks.Read().ContainsKey("colour:Calculus"), "and count from then on");
+            ClassIcons.Set("Who am I", null);
+            s.Check(looks.Read()["icon:Who am I"] == "null" && ClassIcons.Of("Who am I") is null, "one that was taken away says so");
+            await AccountPage(s, SignedIn(AccountPhase.Working));
         }),
         new("account-reset", async s =>
         {

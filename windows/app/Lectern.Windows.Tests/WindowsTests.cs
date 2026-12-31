@@ -129,4 +129,26 @@ public class WindowsTests
         Assert.Contains(Directory.EnumerateFiles(bin, "a.json", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }),
             f => File.ReadAllText(f) == folder && File.Exists(Path.Combine(Path.GetDirectoryName(f)!, "a.slides", "1.png")));
     }
+
+    /// <summary>A share has no Recycle Bin. During a sync Windows would ask there whether to delete for good, and nobody may be asked.</summary>
+    [Fact]
+    public async Task WithoutARecycleBinNothingIsErasedAndNobodyIsAsked()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"lectern-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "a.json"), "x");
+        try
+        {
+            var full = Path.GetFullPath(folder);
+            var share = $@"\\localhost\{full[0]}$\{full[3..]}";
+            if (!Directory.Exists(share)) return;   // whoever runs this is no administrator
+            var asked = Task.Run(() => Assert.Throws<IOException>(() => new RecycleBin().RecycleQuietly(share)));
+            await asked.WaitAsync(TimeSpan.FromSeconds(30));   // longer: it waits for an answer
+            Assert.Equal("x", File.ReadAllText(Path.Combine(folder, "a.json")));
+            // Here there is one.
+            new RecycleBin().RecycleQuietly(folder);
+            Assert.False(Directory.Exists(folder));
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
 }

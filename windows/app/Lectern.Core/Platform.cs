@@ -6,6 +6,13 @@ public interface IRecycleBin
     void Recycle(IReadOnlyList<string> files);
 }
 
+/// <summary>For what another computer deleted: nobody here may be asked, and nothing may be erased for good.</summary>
+public interface IQuietBin
+{
+    /// <summary>A file, or a folder with all that is in it. Throws, and leaves it where it is, when it can't go to the Recycle Bin.</summary>
+    void RecycleQuietly(string path);
+}
+
 /// <summary>Ties a child process to this one: when Lectern ends, however it ends, so does the child.</summary>
 public interface IChildProcesses
 {

@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Lectern.Core;
 
 namespace Lectern.App.Parts;
 
@@ -38,7 +39,7 @@ public static class ClassIcons
     /// <summary>Null brings the dot back.</summary>
     public static void Set(string cls, ClassIcon? icon)
     {
-        if (icon is null) ClassColours.State.ClassIcons.Remove(cls); else ClassColours.State.ClassIcons[cls] = icon.Symbol;
+        ClassColours.State.ClassIcons[cls] = icon?.Symbol ?? ClassMarks.NoIcon;
         ClassColours.State.Save();
         ClassColours.Repaint();
     }

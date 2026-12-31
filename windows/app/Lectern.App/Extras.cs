@@ -77,6 +77,8 @@ public static class MicrophoneAccess
 public sealed class WindowState
 {
     public Dictionary<string, int> ClassColours { get; set; } = [];
+    /// <summary>Those of them that Lectern gave by itself.</summary>
+    public HashSet<string> AutomaticColours { get; set; } = [];
     public Dictionary<string, string> ClassIcons { get; set; } = [];
     public double Width { get; set; } = 1360;
     public double Height { get; set; } = 840;
@@ -103,6 +105,7 @@ public sealed class WindowState
         state ??= new();
         state.ClassColours ??= [];
         state.ClassIcons ??= [];
+        state.AutomaticColours ??= [];
         state.file = file;
         return state;
     }
