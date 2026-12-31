@@ -24,6 +24,9 @@ public sealed record ReaderRow(RowKind Kind, double Time, string Speaker, bool N
     /// <summary>By Lectern's own label, so a student who got a name is still one.</summary>
     public bool Student => ReaderText.IsStudent(From?.Own ?? Speaker);
     public double End => Words.Count > 0 ? Words[^1].End : Time;
+    // The list asks for this all the time, and the hash of a record reads its whole text. A row is only ever the same as itself.
+    public bool Equals(ReaderRow? other) => ReferenceEquals(this, other);
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
     /// <summary>What a screen reader says for the row.</summary>
     public override string ToString() => Kind == RowKind.Text ? $"{Speaker}, {Format.SpokenTime(Time)}: {Text}" : $"{Text}, {Format.SpokenTime(Time)}";
 }
@@ -158,7 +161,7 @@ public sealed partial class ReaderText
         return times;
     }
 
-    private static bool Same(string a, string b) => string.Equals(Bare(a), Bare(b), StringComparison.OrdinalIgnoreCase);
+    private static bool Same(string a, string b) => a == b || string.Equals(Bare(a), Bare(b), StringComparison.OrdinalIgnoreCase);
     private static string Bare(string s) => string.Concat(s.Where(char.IsLetterOrDigit)) is { Length: > 0 } bare ? bare : s;
 
     /// <summary>The row and the word that is said at this time, or was last.</summary>

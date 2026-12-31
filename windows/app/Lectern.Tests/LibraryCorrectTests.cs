@@ -80,6 +80,25 @@ public sealed class LibraryCorrectTests : IDisposable
     }
 
     [Fact]
+    public async Task AfterAnEditAllOfTheLectureIsReadAgain()
+    {
+        var path = Written();
+        var library = await box.Open();
+        library.AskEngine = (_, _) =>
+        {
+            // The same date and the same size, as the engine can leave it.
+            var date = File.GetLastWriteTimeUtc(path);
+            File.WriteAllText(path, File.ReadAllText(path).Replace("fair", "good"));
+            File.SetLastWriteTimeUtc(path, date);
+            return new($$"""{"ok": true, "path": {{JsonValue.Create(path).ToJsonString()}}}""", "", 0);
+        };
+        var open = library.Open(library.Lectures.Single());
+        Assert.Null((await library.NameSpeakerAsync(open, open.Turns[1], "Kim", true)).Problem);
+        Assert.Equal("good", library.Lectures.Single().Quality);
+        Assert.Contains("good", File.ReadAllText(Path.Combine(box.Paths.Caches(), "lectern-heads.json")));
+    }
+
+    [Fact]
     public async Task AnEditNeverThrows()
     {
         Written();

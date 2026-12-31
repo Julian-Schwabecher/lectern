@@ -93,6 +93,10 @@ def installed(exe: Path, log: Path) -> None:
     code = "import ssl, sqlite3, ctypes, venv, ensurepip, numpy, sherpa_onnx, transcribe_cpp, pypdf; print(sherpa_onnx.__version__, numpy.__version__)"
     done = run(PYTHON, "-c", code, env=BARE)
     check("Python starts, with sherpa-onnx, transcribe.cpp, numpy and pypdf", done.returncode == 0, done.stderr[-800:])
+    if not WINE:   # made on Linux, it may have none
+        code = "import importlib.machinery as m; m.SourceFileLoader.source_to_code = None; import transcribe_meetings, models, cloud_clients, numpy, sherpa_onnx"
+        done = run(PYTHON, "-c", code, env=BARE, cwd=APP / "engine")
+        check("Python finds a compiled copy of all it imports", done.returncode == 0, done.stderr[-800:])
     sound = SUPPORT / "test tone é.m4a"
     done = run(RUNTIME / "bin/ffmpeg.exe", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=2", "-c:a", "aac", sound, env=BARE)
     check("ffmpeg writes AAC", done.returncode == 0, done.stderr[-800:])
