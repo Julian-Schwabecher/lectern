@@ -376,7 +376,7 @@ public sealed partial class SettingsPage : ContentControl
             new Row(Icons.Link, "Website", "lecternrecord.app", Ui.Button("Open website", () => Open.Link(Website))),
             new Row(Icons.Words, "Guide", "How to record a class and use the transcripts.", Ui.Button("Open the guide", () => Open.Link(Guide))),
             new Row("\uED15", "Something not working?", "Opens a form on GitHub in your browser, with Lectern's version, your Windows version, processor and memory filled in. You read it before you send it, and it is public.",
-                Ui.Button("Report a problem", () => Open.Link(FeedbackLinks.Problem(ThisPc.Facts())))),
-            new Row(Icons.Edit, "An idea?", "The same, for something Lectern could do. Only its version is filled in.", Ui.Button("Suggest something", () => Open.Link(FeedbackLinks.Idea(ThisPc.Facts())))));
+                Ui.Button("Report a problem", () => Open.Link(FeedbackLinks.Problem(ReportFacts.Facts())))),
+            new Row(Icons.Edit, "An idea?", "The same, for something Lectern could do. Only its version is filled in.", Ui.Button("Suggest something", () => Open.Link(FeedbackLinks.Idea(ReportFacts.Facts())))));
     }
 }

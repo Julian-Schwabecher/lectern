@@ -5,14 +5,14 @@ using Microsoft.Win32;
 
 namespace Lectern.App;
 
-static class ThisPc
+static class ReportFacts
 {
     /// <summary>For pictures and tests.</summary>
     public static FeedbackFacts? Pretend { get; set; }
 
     [DllImport("kernel32.dll")] private static extern bool GetPhysicallyInstalledSystemMemory(out long kilobytes);
 
-    public static string Version => typeof(ThisPc).Assembly.GetName().Version?.ToString(3) ?? "";
+    public static string Version => typeof(ReportFacts).Assembly.GetName().Version?.ToString(3) ?? "";
 
     public static FeedbackFacts Facts()
     {

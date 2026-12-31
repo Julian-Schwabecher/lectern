@@ -8,7 +8,7 @@ public sealed partial class FakeServices
 
     partial void AddApp(bool empty)
     {
-        ThisPc.Pretend = new("0.1.0", "Windows 11 25H2 (26200.1)", "Made-up chip, 16 GB");
+        ReportFacts.Pretend = new("0.1.0", "Windows 11 25H2 (26200.1)", "Made-up chip, 16 GB");
         Services = Services with { Updates = Updates };
     }
 }
