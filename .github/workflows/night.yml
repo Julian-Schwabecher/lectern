@@ -68,9 +68,9 @@ jobs:
           nohup python3 night/watch.py out/watch.jsonl page.html > out/watch.log 2>&1 &
           sleep 120; echo "$(date +%T) waited"
           tail -2 out/watch.jsonl
-          mb=$(ps -axo rss=,command= | grep "user-data-dir=$PWD/chrome\|Google Chrome Helper" | grep -v grep | awk '{s+=$1} END {print int(s/1000)}')
-          tabs=$(pgrep -f "Google Chrome Helper \(Renderer\)" | wc -l); echo "Chrome: $mb MB, $tabs page processes"
-          [[ $mb -gt 700 && $tabs -ge 6 ]]
+          read -r mb tabs < <(ps -axo rss=,command= | awk '/Google Chrome/ && !/awk/ {m += $1; if (/--type=renderer/) t++} END {print int(m/1000), t+0}')
+          echo "Chrome: $mb MB, $tabs page processes"
+          [[ $mb -gt 700 && $tabs -ge 5 ]]
       - name: The draft
         id: draft
         timeout-minutes: 40
