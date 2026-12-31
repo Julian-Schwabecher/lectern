@@ -60,12 +60,17 @@ jobs:
       - name: Lectern and a browser are open
         timeout-minutes: 6
         run: |
-          nohup python3 night/watch.py out/watch.jsonl page.html > out/watch.log 2>&1 &
           soon() { perl -e 'alarm shift; exec @ARGV or die' 40 "$@" && echo "$(date +%T) opened" || echo "$(date +%T) NOT opened: $*"; }
           soon open --env LECTERN_SUPPORT="$PWD/window-support" app/build/Lectern.app
-          soon open -a "Google Chrome" --args --no-first-run --no-default-browser-check --disable-backgrounding-occluded-windows https://en.wikipedia.org/wiki/Quantum_mechanics https://en.wikipedia.org/wiki/World_War_II https://www.youtube.com https://github.com/Julian-Schwabecher/lectern https://ocw.mit.edu https://www.nytimes.com https://www.openstreetmap.org https://www.reddit.com
+          # Not with "open": that asks a Chrome that is running, and the hidden one that times pages does not answer.
+          nohup "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir="$PWD/chrome" --disable-renderer-backgrounding --no-first-run --no-default-browser-check --disable-backgrounding-occluded-windows https://en.wikipedia.org/wiki/Quantum_mechanics https://en.wikipedia.org/wiki/World_War_II https://www.youtube.com https://github.com/Julian-Schwabecher/lectern https://ocw.mit.edu https://www.nytimes.com https://www.openstreetmap.org https://www.reddit.com > out/chrome.log 2>&1 &
+          sleep 45
+          nohup python3 night/watch.py out/watch.jsonl page.html > out/watch.log 2>&1 &
           sleep 120; echo "$(date +%T) waited"
           tail -2 out/watch.jsonl
+          mb=$(ps -axo rss=,command= | grep "user-data-dir=$PWD/chrome\|Google Chrome Helper" | grep -v grep | awk '{s+=$1} END {print int(s/1000)}')
+          tabs=$(pgrep -f "Google Chrome Helper \(Renderer\)" | wc -l); echo "Chrome: $mb MB, $tabs page processes"
+          [[ $mb -gt 700 && $tabs -ge 6 ]]
       - name: The draft
         id: draft
         timeout-minutes: 40
