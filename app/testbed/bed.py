@@ -16,6 +16,7 @@ See README.md for the rules (what makes a case worth having, how to mark a known
 from __future__ import annotations
 
 import fcntl
+import itertools
 import json
 import os
 import pwd
@@ -262,14 +263,34 @@ def forget_preferences(bundle_id: str = BUNDLE_ID) -> None:
 _worker = threading.local()
 _workers: list[str] = []
 _workers_lock = threading.Lock()
+_claims: list[int] = []   # open lock files: macOS lets go of each when this process ends, however it ends
+
+
+def claim_name() -> str:
+    """The first bundle ID that no other copy on this Mac has now: com.lectern.testbed.r1, r2, …
+
+    macOS never forgets an app that used the network, and looks up every one it knows again and again. A new name for
+    each run left thousands behind. app/selftest.sh does the same for its copy.
+    """
+    folder = Path(os.confstr(65537))   # the account's own temporary folder, whatever TMPDIR says (_CS_DARWIN_USER_TEMP_DIR)
+    for n in itertools.count(1):
+        lock = os.open(folder / f"{BUNDLE_ID}.r{n}.lock", os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.close(lock)
+            continue
+        _claims.append(lock)
+        forget(f"{BUNDLE_ID}.r{n}")   # what a run that was killed left under this name
+        return f"{BUNDLE_ID}.r{n}"
 
 
 def worker_app() -> tuple[str, Path]:
     """This thread's own copy of the app. Two copies with one bundle ID would share, and reset, each other's settings."""
     if not hasattr(_worker, "app"):
         with _workers_lock:
-            _workers.append(f"{BUNDLE_ID}.r{os.getpid()}w{len(_workers) + 1}")
-            _worker.id = _workers[-1]
+            _worker.id = claim_name()
+            _workers.append(_worker.id)
         _worker.app = clone_app(RUN.folder, _worker.id, RUN.binary.parents[2])
     return _worker.id, _worker.app
 
@@ -284,20 +305,23 @@ def running(pid: int) -> bool:
     return True
 
 
-def forget_workers() -> None:
-    """What macOS keeps for the test copies of the app, outside their sandboxes."""
+def forget(bundle_id: str) -> None:
+    """What macOS keeps for a test copy of the app, outside its sandbox."""
     library = REAL_HOME / "Library"
-    left = {p.name.removesuffix(".plist") for folder in (library / "Preferences", GRAPHICS) for p in folder.glob(f"{BUNDLE_ID}.r*")}
+    forget_preferences(bundle_id)
+    (library / "Preferences" / f"{bundle_id}.plist").unlink(missing_ok=True)
+    shutil.rmtree(GRAPHICS / bundle_id, ignore_errors=True)
+    for folder in OWN_FOLDERS:
+        shutil.rmtree(library / folder / bundle_id, ignore_errors=True)
+        shutil.rmtree(library / folder / f"{bundle_id}.savedState", ignore_errors=True)
+
+
+def forget_workers() -> None:
+    """The copies of this run, and those of killed runs from when each run had names of its own (….r<pid>w<n>)."""
+    left = {p.name.removesuffix(".plist") for folder in (REAL_HOME / "Library/Preferences", GRAPHICS) for p in folder.glob(f"{BUNDLE_ID}.r*w*")}
     killed = [name for name in left if (run := re.fullmatch(r".*\.r(\d+)w\d+", name)) and not running(int(run[1]))]
     for bundle_id in {*_workers, *killed}:
-        settings = library / "Preferences" / f"{bundle_id}.plist"
-        if bundle_id in _workers or settings.exists():
-            forget_preferences(bundle_id)
-            settings.unlink(missing_ok=True)
-        shutil.rmtree(GRAPHICS / bundle_id, ignore_errors=True)
-        for folder in OWN_FOLDERS:
-            shutil.rmtree(library / folder / bundle_id, ignore_errors=True)
-            shutil.rmtree(library / folder / f"{bundle_id}.savedState", ignore_errors=True)
+        forget(bundle_id)
 
 
 # ---------------------------------------------------------------- the sandbox
