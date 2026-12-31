@@ -48,4 +48,6 @@ no Lectern is offered anything. **If a version is bad**, release a higher one: a
 - **Text for Windows that can't wait for the Mac's next release** goes on a branch made from `website`: push it to `website`, then merge
   `website` into `main`. Never push `main` to `website` for it.
 - **`website` never has a commit that `main` lacks.** Otherwise the next Mac release can't be pushed. `release.py` checks it.
+- **Whoever releases can push to `main` and `website` directly.** If `main` has a rule with required checks, they have to be on its
+  bypass list. The commit with the feed is new, so it has no checks, and GitHub would refuse it after the installer is public.
 - **`docs/windows-update.json` is written only by `release.py`**, never by hand and never before the release is public.

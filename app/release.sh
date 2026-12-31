@@ -18,7 +18,8 @@
 #      Add --draft for the first notarized release, and test it as app/NOTARIZING.md says before step 3.
 #   3. Push the same commit to main and to the branch website. GitHub Pages serves docs/ of website, not of main, so that the
 #      site and the guide are about the released version. Only this second push gives the new feeds to people's Lecterns:
-#        git push origin HEAD:main HEAD:website
+#        git push --atomic origin HEAD:main HEAD:website
+#      If main has a rule with required checks, whoever releases has to be allowed to bypass it: this commit has no Windows result.
 #      It publishes all of docs/, so nothing in there may be about a Lectern for Windows that is not out yet (windows/RELEASING.md).
 #      If it is refused, a release for Windows came in between: merge main, and begin again at step 1 with the tests.
 # GitHub lists same-day releases by version, so each new short version must be

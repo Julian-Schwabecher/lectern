@@ -48,10 +48,10 @@ def inside(text: str) -> str:
     return re.search(r"\$\{\{(.*?)\}\}", text, re.S)[1]
 
 
-def event(kind: str, *, branch="topic", draft=False, fork=False, run=1) -> dict:
+def event(kind: str, *, branch="topic", draft=False, fork=False, base="main", number=7, run=1) -> dict:
     known = {"github.event_name": kind, "github.repository": REPO, "github.run_id": str(run), "github.ref": f"refs/heads/{branch}"}
     if kind == "pull_request":
-        known |= {"github.event.pull_request.draft": draft, "github.head_ref": branch, "github.ref": "refs/pull/7/merge",
+        known |= {"github.event.pull_request.draft": draft, "github.head_ref": branch, "github.base_ref": base, "github.ref": f"refs/pull/{number}/merge",
                   "github.event.pull_request.head.repo.full_name": "someone/lectern" if fork else REPO}
     return known
 
@@ -254,6 +254,9 @@ def rules():
         # A draft: no test, and no check with the name that a branch rule waits for.
         starts, name, green = whole_run(flow, event("pull_request", draft=True), "true")
         same((starts, name != title, green), (False, True, True), f"{flow}: a draft")
+        # Pointed at main later, it would keep this check, and what is new to main was never looked at.
+        starts, name, green = whole_run(flow, event("pull_request", base="other"), "false")
+        same((starts, name != title, green), (False, True, True), f"{flow}: a pull request to another branch")
         # By hand, and main.
         same(whole_run(flow, event("workflow_dispatch"), "false"), (True, title, True), f"{flow}: by hand")
         same(whole_run(flow, event("push", branch=f"{flow}-tests/x"), "false"), (True, title, True), f"{flow}: by a push to its branch")
@@ -268,8 +271,8 @@ def rules():
         pull = group(flow, event("pull_request"))
         same(group(flow, event("pull_request", run=2)), pull, f"{flow}: a newer push to a pull request")
         same(group(flow, event("workflow_dispatch", run=2)), pull, f"{flow}: by hand on the same branch")
-        others = [event("pull_request", draft=True, run=3), event("pull_request", fork=True), event("pull_request", branch="other"), event("push", branch="main", run=4)]
-        same(len({pull, *(group(flow, e) for e in others)}), 5, f"{flow}: runs that have nothing to do with each other")
+        others = [event("pull_request", draft=True, run=3), event("pull_request", fork=True), event("pull_request", branch="other"), event("pull_request", base="other", number=8), event("push", branch="main", run=4)]
+        same(len({pull, *(group(flow, e) for e in others)}), 6, f"{flow}: runs that have nothing to do with each other")
         same(group(flow, event("pull_request", branch="main", fork=True)) != group(flow, event("push", branch="main")), True, f"{flow}: a fork's branch called main")
     two = [group("windows", event("push", branch="main", run=n)) for n in (1, 2)]
     same(two[0] != two[1], True, "windows: every push to main has a run of its own")

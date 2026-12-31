@@ -32,7 +32,7 @@ permissions:
 concurrency:
   group: >-
     mac-tests-${{ github.event.pull_request.draft && github.run_id
-    || github.event.pull_request.head.repo.full_name == github.repository && format('refs/heads/{0}', github.head_ref)
+    || github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main' && format('refs/heads/{0}', github.head_ref)
     || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
@@ -247,9 +247,11 @@ jobs:
 
   # One name that always reports, for a branch rule: the parts have no result of their own when no Mac was needed.
   # On a draft it has another name. GitHub takes a skipped check for a passed one, and the draft's would still count
-  # after "Ready for review", until the tests are done.
+  # after "Ready for review", until the tests are done. A pull request to another branch than main has another name too:
+  # what it doesn't change there can be new to main, and the check would stay when it is pointed at main. After that, push
+  # to it, or close and open it again.
   result:
-    name: ${{ github.event.pull_request.draft && 'Mac tests wait until this is ready' || 'Mac tests result' }}
+    name: ${{ github.event.pull_request.draft && 'Mac tests wait until this is ready' || github.event_name == 'pull_request' && github.base_ref != 'main' && 'Mac tests against another branch' || 'Mac tests result' }}
     needs: [needed, test, linux]
     if: ${{ always() }}
     runs-on: ubuntu-latest
