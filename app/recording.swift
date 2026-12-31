@@ -405,6 +405,16 @@ func lectureFields(_ file: URL) -> [String: Any]? {
     return fields
 }
 
+/// Reads the fields of the lectures not read yet on all cores. One after the other, a year of lectures takes a third of a
+/// second when the app starts. One new lecture is left to whoever asks for it.
+private func readLectureFields(_ files: [URL]) {
+    lectureFieldsLock.lock()
+    let new = files.filter { lectureFieldsCache[$0.path] == nil }
+    lectureFieldsLock.unlock()
+    guard new.count > 4 else { return }
+    DispatchQueue.concurrentPerform(iterations: new.count) { _ = lectureFields(new[$0]) }
+}
+
 func lectureDetail(_ d: [String: Any]) -> (detail: String, rating: String?) {
     let rating = (d["quality"] as? [String: Any])?["rating"] as? String
     if d["alternate_of"] != nil { return ("Second recording", rating) }
@@ -470,7 +480,7 @@ func lectureFiles(_ lecture: PipelineStatus.Lecture) -> [LectureFile] {
         files.append(.init(title: title, url: url))
     }
     add("Show transcript", lecture.transcript)
-    let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: lecture.json))) as? [String: Any] ?? [:]
+    let d = lectureFields(lecture.json) ?? [:]
     if let audio = lecture.audio ?? audioURL(from: d) {
         add("Show recording", audio)
     } else if let path = d["audio"] as? String, !path.isEmpty {
@@ -629,6 +639,7 @@ func recordingsFromIndex() -> [PipelineStatus.Lecture]? {
     guard let data = try? Data(contentsOf: index),
           let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let rows = root["lectures"] as? [[String: Any]] else { return nil }
+    readLectureFields(rows.compactMap { ($0["json"] as? String).flatMap { $0.isEmpty ? nil : lectureFileURL($0) } })
     var found: [PipelineStatus.Lecture] = []
     for row in rows {
         guard let rel = row["json"] as? String, !rel.isEmpty else { continue }
@@ -663,6 +674,7 @@ func recordingsByWalking() -> [PipelineStatus.Lecture] {
         .sorted { $0.stem > $1.stem }
     let rest = found.filter { $0.stem.range(of: #"^\d{4}-\d{2}-\d{2}"#, options: .regularExpression) == nil }
         .sorted { $0.stem.localizedStandardCompare($1.stem) == .orderedAscending }
+    readLectureFields(found.map(\.file))
     return (dated + rest).map { lecture(fromJSON: $0.file, cls: $0.cls) }
 }
 

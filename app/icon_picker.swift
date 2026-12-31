@@ -137,13 +137,19 @@ enum AppIcon {
     }
 
     /// A small copy for the picker, so nine full-size drawings are not kept in memory for it.
+    /// Kept, because the picker asks for all of them each time Settings changes page and every 15 seconds while it is open.
     static func thumbnail(_ palette: IconPalette, dark: Bool, pixels: Int = 160) -> NSImage? {
+        let key = "\(palette.id) \(dark) \(pixels)"
+        if let kept = thumbnails[key] { return kept }
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                         kCGImageSourceThumbnailMaxPixelSize: pixels]
         guard let source = CGImageSourceCreateWithURL(url(palette, dark: dark) as CFURL, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return NSImage(cgImage: image, size: NSSize(width: pixels / 2, height: pixels / 2))
+        let made = NSImage(cgImage: image, size: NSSize(width: pixels / 2, height: pixels / 2))
+        thumbnails[key] = made
+        return made
     }
+    private static var thumbnails: [String: NSImage] = [:]
 
     /// The choice and what macOS shows, as last applied: nothing is redone while they stay the same.
     private static var applied: String?
