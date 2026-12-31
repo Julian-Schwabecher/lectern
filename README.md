@@ -42,7 +42,7 @@
   <a href="https://julian-schwabecher.github.io/lectern/images/lectern-tour.mp4">Watch the whole tour</a> (half a minute, no sound), or just <a href="https://julian-schwabecher.github.io/lectern/images/lectern-record.mp4">recording a class</a> or <a href="https://julian-schwabecher.github.io/lectern/images/lectern-search.mp4">searching</a>. On <a href="https://julian-schwabecher.github.io/lectern/#watch">the website</a> it plays as you scroll.
 </p>
 
-Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English ([other languages](https://julian-schwabecher.github.io/lectern/guide/models.html#languages)) and is [Mac only](https://julian-schwabecher.github.io/lectern/guide/platforms.html) for now.
+Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English, a class can have [another language](https://julian-schwabecher.github.io/lectern/guide/models.html#languages), and it is [Mac only](https://julian-schwabecher.github.io/lectern/guide/platforms.html) for now.
 
 ## What it does for you
 
@@ -63,7 +63,7 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
 - **Record in one click**, from the menu bar or with a keyboard shortcut you set. Your notes stay in front.
 - **Get a reminder if you forget.** Ten minutes into a class, a silent banner offers to record it.
 - **Mark the moment** as *Didn't follow*, *This matters* or *Deadline*, and find it again later.
-- **Add the slides**, and the transcript shows which page each part was about. (PDFs need `brew install poppler`; PowerPoint works without it.)
+- **Add the slides**, and the transcript shows which page each part was about. PDF and PowerPoint both work.
 - **Take class online.** Record the sound of one app, such as your browser or a call, instead of the microphone.
 - **Keep what you recorded.** Lectern warns you when no sound arrives or the disk is filling up. If you close the lid, it saves, and offers to record the rest if class is still on when you open it.
 

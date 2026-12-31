@@ -143,15 +143,19 @@ def parts(box: Box):
 
 @case("guard", "linux-cases")
 def linux_cases(box: Box):
-    "What the Macs leave to Linux on GitHub is in a suite that runs there, and the workflow runs each of those suites."
+    "Every case that the Macs leave out on GitHub is one that Linux runs there, and a failed one is seen."
     import run
-    left = {c.suite for c in run.CASES if c.linux}
-    same((bool(left), sorted(left - run.ON_LINUX)), (True, []), "suites with such cases that do not run on Linux")
+    theirs = run.on_linux()   # ends when one of them does not exist
+    own = sorted(c.id for c in run.CASES if c.id in theirs and (c.suite not in run.LINUX_SUITES or c.mac or run.MACS_OWN.search(c.about)))
+    same((bool(theirs), own), (True, []), "cases on the list that are a Mac's own")
     text = (REPO / ".github/workflows/mac-tests.yml").read_text()
-    ran = re.search(r"run\.py (.+?) --part", text)
-    jobs = re.split(r"^  (?=\w+:$)", text, flags=re.M)
-    same([j.split(":")[0] for j in jobs if "| tee \"$REPORTS" in j and "shell: bash -eo pipefail" not in j], [], "jobs that are green when their tests fail")
-    same(sorted(ran[1].split()) if ran else None, sorted(run.ON_LINUX), "the suites that the workflow runs on Linux")
+    jobs = {j.split(":")[0]: j for j in re.split(r"^  (?=[\w-]+:$)", text, flags=re.M)}
+    beds = {name: re.findall(r"(?:testbed\.sh|testbed/run\.py) (--\S+)", j) for name, j in jobs.items()}
+    same({name: found for name, found in beds.items() if found}, {"test": ["--without-linux"], "linux": ["--linux"]}, "what each job of the workflow runs")
+    same([name for name, j in jobs.items() if '| tee "$REPORTS' in j and "shell: bash -eo pipefail {0}" not in j], [], "jobs that are green when their tests fail")
+    for name in ("test", "linux"):
+        parts = re.search(r"part: \[([\d, ]+)\]", jobs[name])[1].split(", ")
+        same(re.findall(r"matrix\.part \}\}/(\d+)", jobs[name]), [parts[-1]], f"in how many parts {name} is, and how many run")
 
 
 @case("guard", "odd-sandbox")

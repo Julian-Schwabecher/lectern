@@ -79,7 +79,7 @@ class Case:
     known: str = ""               # a known bug: the case must keep failing until the mark is removed
     batch: Callable | None = None  # several cases answered by one process: batch(cases) -> rows
     file: str = ""                # the suite file it was registered in, such as suites.windows
-    linux: bool = False           # on GitHub a Linux machine runs it, and the Macs leave it out (--without-linux)
+    mac: bool = False             # GitHub's Macs keep it, even if it would pass on Linux (see linux.json)
 
     def __post_init__(self) -> None:
         frame = sys._getframe(1)
@@ -92,11 +92,11 @@ CASES: list[Case] = []
 
 
 def case(suite: str, name: str, *, timeout: int = 60, serial: bool = False, known: str = "", args: tuple = (),
-         linux: bool = False):
+         mac: bool = False):
     """Register a case. `args` are passed after the box, for cases made in a loop."""
     def add(fn: Callable) -> Callable:
         CASES.append(Case(suite, f"{suite}-{name}" if not name.startswith(f"{suite}-") else name,
-                          (lambda box: fn(box, *args)), (fn.__doc__ or "").strip(), timeout, serial, known, linux=linux))
+                          (lambda box: fn(box, *args)), (fn.__doc__ or "").strip(), timeout, serial, known, mac=mac))
         return fn
     return add
 
@@ -228,6 +228,14 @@ def guard_profile() -> str:
 """
 
 
+def online() -> bool:
+    """Whether a Linux machine has a way out. The guard refuses one on a Mac; here there must be none, or a case about a
+    download that fails downloads a model."""
+    routes = [Path(f"/proc/self/net/{name}") for name in ("route", "ipv6_route")]
+    ways = [line.split() for f in routes if f.exists() for line in f.read_text().splitlines()]
+    return any("lo" not in (way[0], way[-1]) for way in ways if way[0] != "Iface")
+
+
 def guarded(cmd: list[str]) -> list[str]:
     return ["/usr/bin/sandbox-exec", "-f", str(RUN.guard), *cmd] if RUN.guard else cmd
 
@@ -323,6 +331,7 @@ class Box:
         self._left: list[int] = []        # process groups of finished commands in which something still runs
         self._started: list[subprocess.Popen] = []
         self.overnight_model = True       # False for a case about a Mac that doesn't have it yet
+        self.draft_model = True           # False for one that doesn't have the Parakeet draft model
         self.env = self._env()
 
     @property
@@ -370,6 +379,7 @@ class Box:
             "VENV_PYTHON": str(FAKES / "bin/venv-python"),
             "CLAUDE_BIN": str(FAKES / "bin/claude"),
             "EMBED_BIN": str(RUN.binary.parent / "embed"),
+            "PDFTEXT_BIN": str(RUN.binary.parent / "pdftext"),
             "NAMER": "0",
             "LIVE_DRAFT": "0",
             "LECTERN_TEST_LID": "open",
@@ -398,6 +408,18 @@ class Box:
             for name in ("config.json", "model.safetensors") if model.get("mlx") else ():
                 self.write(f"hf-hub/models--{model['mlx'].replace('/', '--')}/snapshots/bed/{name}", "{}")
 
+    def put_draft_models(self) -> None:
+        """Files with the names of Parakeet v2 and of the model for word lists. Without them the pipeline would download them."""
+        self.put_fluid_model("parakeet-tdt-0.6b-v2", ("Preprocessor", "Encoder", "Decoder", "JointDecision"), ("parakeet_vocab.json",))
+        self.put_fluid_model("parakeet-ctc-110m-coreml", ("MelSpectrogram", "AudioEncoder"), ("vocab.json", "tokenizer.json"))
+
+    def put_fluid_model(self, folder: str, bundles: tuple[str, ...], files: tuple[str, ...]) -> None:
+        for bundle in bundles:
+            for name in ("coremldata.bin", "model.mil", "weights/weight.bin"):
+                self.write(f"fluid-models/{folder}/{bundle}.mlmodelc/{name}", "x")
+        for name in files:
+            self.write(f"fluid-models/{folder}/{name}", "{}")
+
     def _with(self, env: dict | None) -> dict:
         """The environment of a command, with what the case adds to it. None takes a variable away."""
         merged = {k: str(v) for k, v in {**self.env, **(env or {})}.items() if v is not None}
@@ -405,9 +427,12 @@ class Box:
             merged.pop("PYTHONPYCACHEPREFIX", None)   # this case looks at where Python writes them when nobody says so
         return merged
 
-    def _before_the_night(self, cmd: list) -> None:
+    def _put_models(self, cmd: list) -> None:
         if self.overnight_model and any("--nightly" in str(c) for c in cmd):
             self.put_overnight_models()   # without one the night job doesn't start the stand-in for it
+        if self.draft_model and any("transcribe_meetings" in str(c) for c in cmd):
+            self.put_draft_models()
+            self.draft_model = False      # once: a case can take them away again
 
     # processes
 
@@ -416,7 +441,7 @@ class Box:
         """Run a command inside the guard. `ok=True` wants exit 0, `ok=False` a failure, `None` takes either."""
         if RUN.stopping:
             raise Skip("the run was stopped")
-        self._before_the_night(cmd)
+        self._put_models(cmd)
         cmd = [str(c) for c in cmd]
         merged = self._with(env)
         full = guarded(cmd)
@@ -454,7 +479,7 @@ class Box:
     def start(self, cmd: list, env: dict | None = None) -> subprocess.Popen:
         """Start a command in the guard and go on, for cases that interrupt it. End it with `stop`.
         What it prints is in the file `proc.said`."""
-        self._before_the_night(cmd)
+        self._put_models(cmd)
         merged = self._with(env)
         said = self.root / f"started-{len(self._started) + 1}.log"
         with open(said, "wb") as log:

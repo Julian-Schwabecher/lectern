@@ -169,7 +169,7 @@ for name, files, want in (
         for name, slot in files.items():
             box.json(f"meetings/Inbox/{WED} {name}.slot.json", {"course": "", "room": "", "scheduled_start": "2026-11-04T14:10:00-05:00", **slot})
         got = sort(box, *(f"{WED} {name}.m4a" for name in files))
-        same([cls for cls, _ in got.values()], want, "the classes")
+        same([got[f"{WED} {name}.m4a"][0] for name in files], want, "the classes")   # by name: a disk lists its files in any order
 
 
 @case("classify", "event-from-the-app")

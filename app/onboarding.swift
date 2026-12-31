@@ -771,28 +771,8 @@ func courseTerms(in text: String, limit: Int = 40) -> [String] {
     return found
 }
 
-func pdftotextPath() -> String? {
-    for p in ["/opt/homebrew/bin/pdftotext", "/usr/local/bin/pdftotext"] {
-        if FileManager.default.isExecutableFile(atPath: p) { return p }
-    }
-    return nil
-}
-
 func textOfCourseFile(_ url: URL) -> String? {
-    if url.pathExtension.lowercased() == "pdf" {
-        guard let bin = pdftotextPath() else { return nil }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: bin)
-        p.arguments = ["-q", "-f", "1", "-l", "12", "-layout", url.path, "-"]
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return nil }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        guard p.terminationStatus == 0 else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
+    if url.pathExtension.lowercased() == "pdf" { return canvasPDFText(url, pages: 12) }
     return try? String(contentsOf: url, encoding: .utf8)
 }
 
@@ -858,11 +838,7 @@ func writeWordLists(_ s: Setup, root: URL) -> [String] {
         }
         do {
             try body.write(to: dest, atomically: true, encoding: .utf8)
-            if terms.isEmpty && folder != nil && pdftotextPath() == nil && folder!.pathExtension.lowercased() == "pdf" {
-                notes.append("\(name): no words read. PDFs need pdftotext (brew install poppler).")
-            } else {
-                notes.append("\(name): \(terms.count) words.")
-            }
+            notes.append("\(name): \(terms.count) words.")
         } catch {
             notes.append("\(name): could not write the word list (\(error.localizedDescription)).")
         }

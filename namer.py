@@ -6,6 +6,7 @@ Nothing is sent off the machine. Thinking stays off.
 
   namer.py --download              fetch the 4-bit MLX weights (and mlx-lm if needed)
   namer.py --topic                 read a transcript on stdin, print a 2-6 word topic
+           --language French       the lecture's language, when it is not English: the topic is written in it
   namer.py --ready                 exit 0 when the weights and mlx-lm are both here
   namer.py --selftest              naming rules that need no model
 """
@@ -40,6 +41,10 @@ SYSTEM = (
 )
 
 
+def system(language: str | None = None) -> str:
+    return SYSTEM + (f" The lecture is in {language}. Write the topic in {language}." if language else "")
+
+
 def app_support() -> Path:
     if os.environ.get("LECTERN_SUPPORT"):
         return Path(os.environ["LECTERN_SUPPORT"])
@@ -69,6 +74,12 @@ def hf_hub_dir() -> Path:
 
 def repo_dir(repo: str = REPO) -> Path:
     return hf_hub_dir() / ("models--" + repo.replace("/", "--"))
+
+
+def revision(repo: str = REPO) -> str | None:
+    """The commit of it that this Lectern uses. None for a model of someone's own."""
+    import models
+    return models.revision(repo)
 
 
 def weights_present(repo: str = REPO) -> bool:
@@ -149,7 +160,7 @@ def download(repo: str = REPO) -> Path:
     env["HF_HUB_DISABLE_TELEMETRY"] = "1"
     code = (
         "from huggingface_hub import snapshot_download; "
-        f"snapshot_download({repo!r})"
+        f"snapshot_download({repo!r}, revision={revision(repo)!r})"
     )
     proc = subprocess.run([str(py), "-c", code], capture_output=True, text=True, env=env)
     if proc.returncode != 0:
@@ -167,17 +178,18 @@ def clean_topic(topic: str) -> str:
     return t if len(t) <= 60 else t[:60].rsplit(" ", 1)[0]
 
 
-def parse_topic(raw: str) -> str | None:
-    """A 2-6 word topic from the model reply, or None when the reply is unusable."""
+def parse_topic(raw: str, language: str | None = None) -> str | None:
+    """A 2-6 word topic from the model reply, or None when the reply is unusable. In another language than English one
+    long word will do ("Photosynthese"), and it may take 8 ("La dérivée d'une fonction en un point")."""
     text = raw or ""
     text = re.sub(r"<think>.*?</think>", " ", text, flags=re.S | re.I)
     text = re.sub(r"</?think>", " ", text, flags=re.I)
     line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
     line = re.sub(r"^(topic|title)\s*[:\-]\s*", "", line, flags=re.I)
     line = clean_topic(line)
-    if word_count(line) < TOPIC_WORDS[0]:
+    if word_count(line) < TOPIC_WORDS[0] and not (language and len(line) >= 6):
         return None
-    topic = clean_topic(clip_words(line, TOPIC_WORDS[1]))
+    topic = clean_topic(clip_words(line, 8 if language else TOPIC_WORDS[1]))
     if not topic or topic.lower() in {"lecture", "class", "untitled"}:
         return None
     return topic[0].upper() + topic[1:] if topic else None
@@ -206,9 +218,9 @@ def transcript_text(payload: str) -> str:
     return raw
 
 
-def clip_prompt(tokenizer, text: str) -> str:
+def clip_prompt(tokenizer, text: str, language: str | None = None) -> str:
     messages = [
-        {"role": "system", "content": SYSTEM},
+        {"role": "system", "content": system(language)},
         {"role": "user", "content": "Transcript:\n" + text},
     ]
     kwargs = {"tokenize": False, "add_generation_prompt": True, "enable_thinking": False}
@@ -233,18 +245,19 @@ def clip_prompt(tokenizer, text: str) -> str:
         return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
 
 
-def generate_topic(text: str, repo: str = REPO) -> str | None:
+def generate_topic(text: str, repo: str = REPO, language: str | None = None) -> str | None:
     spoken = transcript_text(text)
     if not says_enough(spoken):
         return None
     from mlx_lm import load, generate
     from mlx_lm.sample_utils import make_sampler
 
-    model, tokenizer = load(repo)
-    prompt = clip_prompt(tokenizer, spoken)
-    raw = generate(model, tokenizer, prompt=prompt, max_tokens=MAX_TOKENS,
+    from accurate_worker import model_files
+    model, tokenizer = load(str(model_files(repo, revision(repo))))
+    prompt = clip_prompt(tokenizer, spoken, language)
+    raw = generate(model, tokenizer, prompt=prompt, max_tokens=MAX_TOKENS * (2 if language else 1),
                    sampler=make_sampler(temp=0.0), verbose=False)
-    return parse_topic(raw)
+    return parse_topic(raw, language)
 
 
 def ready() -> bool:
@@ -264,6 +277,12 @@ def selftest() -> int:
     long = parse_topic("The constant multiple rule for derivatives of scaled functions")
     if long != "The constant multiple rule for derivatives":
         problems.append(f"trimmed topic: {long}")
+    if parse_topic("Photosynthese", "German") != "Photosynthese" or parse_topic("Photosynthese") is not None:
+        problems.append("one long word")
+    if parse_topic("La dérivée d'une fonction en un point.", "French") != "La dérivée d'une fonction en un point":
+        problems.append("eight words")
+    if system() != SYSTEM or not system("French").endswith("Write the topic in French."):
+        problems.append("language in the prompt")
     sample = json.dumps({"turns": [{"speaker": "Instructor", "text": "Today we prove the constant multiple rule."}]})
     if "constant multiple rule" not in transcript_text(sample).lower():
         problems.append("json transcript")
@@ -288,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if "--topic" in argv:
         download_if_missing = "--download-if-missing" in argv
+        language = argv[argv.index("--language") + 1] if "--language" in argv[:-1] else None
         if not mlx_lm_ready() and not is_this(venv_python()):
             py = venv_python()
             if py.exists() and mlx_lm_ready(py):
@@ -302,14 +322,14 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"namer download skipped: {e}", file=sys.stderr)
                 return 0
         try:
-            topic = generate_topic(sys.stdin.read())
+            topic = generate_topic(sys.stdin.read(), language=language)
         except Exception as e:
             print(f"namer failed: {e}", file=sys.stderr)
             return 0
         if topic:
             print(topic)
         return 0
-    raise SystemExit("usage: namer.py [--download|--topic|--ready|--selftest] [--download-if-missing]")
+    raise SystemExit("usage: namer.py [--download|--topic|--ready|--selftest] [--language NAME] [--download-if-missing]")
 
 
 if __name__ == "__main__":

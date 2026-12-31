@@ -91,6 +91,7 @@
 <a class="sub" href="#where-the-errors-come-from">Where the errors come from</a>
 <a class="sub" href="#what-was-tried-on-the-decoding">What was tried on the decoding</a>
 <a class="sub" href="#on-public-sets">On public sets</a>
+<a href="#other-languages">Other languages</a>
 <a href="#what-is-still-missing">What is still missing</a>
 <a href="#scoring-a-model-on-your-clips">Scoring a model on your clips</a></details>
 <p>A lecture transcript is useful when the words match what was said, including names, formulas, and student questions. This page explains word error rate, the published model scores, and Lectern&#x27;s own measurements from the <code>bench/</code> tools. Change the model or the pass only when a score on the same clips actually improves.</p>
@@ -154,6 +155,11 @@
 <p>In the two meeting sets people often talk at the same time, and every word of every speaker counts.</p>
 <p>Of the Qwen3-ASR builds, 1.7B 8-bit is the one measured on the Mac: TED-LIUM 2.06%, AMI distant mic 19.86%. The 4-bit 1.7B build is faster and is not the build measured on TED and AMI. The 0.6B rows on the <a href="models.html">Models</a> page cite a 100-clip clean-English sample, and they say they were not scored on these lectures.</p>
 <p>The Granite and Cohere versions for the Mac that were available in September 2026 produced empty or garbled output. The Cohere 2.0 version Lectern uses now does not.</p>
+<h2 id="other-languages">Other languages</h2>
+<p>A class can have <a href="models.html#languages">another language than English</a>. No lecture in another language has been measured yet. What follows are sentences from <a href="https://huggingface.co/datasets/google/fleurs" rel="noopener noreferrer">FLEURS</a> (Conneau et al., CC BY 4.0), read aloud by volunteers and joined into one recording of about 10 minutes for each language. The scores are percent of the words wrong, after removing capitals and punctuation, or of the characters in the languages with a star. An empty cell was not measured.</p>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Table: Other languages"><table><thead><tr><th scope="col">Language</th><th scope="col">Nano, draft</th><th scope="col">Cohere 2.0, accurate pass</th><th scope="col">Parakeet Ultra, draft</th><th scope="col">Qwen3-ASR 1.7B, accurate pass</th></tr></thead><tbody><tr><td>Arabic</td><td>12.6%</td><td>11.5%</td><td></td><td>17.5%</td></tr><tr><td>Chinese *</td><td>6.1%</td><td>4.2%</td><td></td><td>4.9%</td></tr><tr><td>Dutch</td><td>5.8%</td><td>3.9%</td><td></td><td></td></tr><tr><td>English</td><td>4.6%</td><td>3.4%</td><td>5.0%</td><td>3.7%</td></tr><tr><td>French</td><td>3.9%</td><td>2.4%</td><td>5.2%</td><td>3.9%</td></tr><tr><td>German</td><td>2.7%</td><td>2.4%</td><td>3.4%</td><td></td></tr><tr><td>Greek</td><td>7.5%</td><td>4.3%</td><td>33.5%</td><td></td></tr><tr><td>Italian</td><td>2.3%</td><td>1.9%</td><td></td><td></td></tr><tr><td>Japanese *</td><td>3.4%</td><td>1.8%</td><td></td><td>5.7%</td></tr><tr><td>Korean</td><td>11.8%</td><td>10.8%</td><td></td><td>13.0%</td></tr><tr><td>Polish</td><td>6.6%</td><td>3.7%</td><td></td><td></td></tr><tr><td>Portuguese</td><td>5.2%</td><td>2.2%</td><td></td><td></td></tr><tr><td>Russian</td><td>unknown to it</td><td>unknown to it</td><td>5.9%</td><td>5.7%</td></tr><tr><td>Spanish</td><td>3.2%</td><td>2.2%</td><td></td><td></td></tr><tr><td>Swedish</td><td>unknown to it</td><td>unknown to it</td><td>14.5%</td><td>20.9%</td></tr><tr><td>Vietnamese</td><td>5.0%</td><td>3.8%</td><td></td><td>5.4%</td></tr></tbody></table></div>
+<p>The drafts are Lectern&#x27;s whole draft on an M-series Mac. The accurate passes ran on a GPU at full precision, from segments that were cut at the sentences. A Mac&#x27;s own accurate pass uses the same weights for Cohere: in French and Japanese, the two that were tried there, it got the same scores. For Qwen3-ASR it uses smaller builds.</p>
+<p>Ten minutes is little: a difference of a point or two between two models means nothing, and languages cannot be compared with each other this way. A lecture hall is harder than a person reading into a microphone, in any language. For Greek, choose Cohere: Parakeet Ultra leaves off the &quot;ς&quot; at the end of words, which makes a third of them wrong.</p>
 <h2 id="what-is-still-missing">What is still missing</h2>
 <p>These would make the measurements on real lectures hold up better. None of them is recorded here yet:</p>
 <ul><li>a sample of the 17 lectures transcribed by a person who does not see any model&#x27;s text</li><li>each model scored against a vote without its own maker&#x27;s model</li><li>the filters run again with their settings written down, and one more maker&#x27;s model on the filtered sound</li><li>lecturers who agree to have their recording published, so that others can repeat the test</li></ul>
@@ -174,6 +180,7 @@
 <a class="sub" href="#where-the-errors-come-from">Where the errors come from</a>
 <a class="sub" href="#what-was-tried-on-the-decoding">What was tried on the decoding</a>
 <a class="sub" href="#on-public-sets">On public sets</a>
+<a href="#other-languages">Other languages</a>
 <a href="#what-is-still-missing">What is still missing</a>
 <a href="#scoring-a-model-on-your-clips">Scoring a model on your clips</a></aside>
 </div>

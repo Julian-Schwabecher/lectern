@@ -694,14 +694,15 @@ def schedule_clear(box: Box):
 
 @case("windows", "dictionary-lists")
 def dictionary_lists(box: Box):
-    "Dictionary shows each class's own terms, by where they came from, and leaves out shared lists and lists that are no class."
+    "Dictionary shows each class's language and own terms, by where they came from, and leaves out shared lists and lists that are no class."
     box.write("meetings/Vocab/Calculus.txt", "# a note\n@match: Calc, MATH101\nderivative: dee ex\n\n# from: Canvas documents\nJacobian\n"
               "# from: syllabus\nEpsilon delta\n# from: hand-edited word list\nHessian\n")
     box.write("meetings/Vocab/Physics.txt", "@match: PHYS110\n")
     box.write("meetings/Vocab/_shared.txt", "shared word\n")
     box.write("meetings/Vocab/Friends.txt", "@noclass\nparty\n")
     lines = page(drive(box, "page Dictionary", "dump")["dump"])[1:]
-    about = ["No documents on this Mac yet.", "Refresh from documents", "Open word list"]
+    about = ["No documents on this Mac yet.", "Refresh from documents", "Open word list",
+             "Language", "What the lectures are in. The menu has the languages that both chosen models know.", "English"]
     same(lines, ["Calculus", "4 terms", *about, "Syllabus", "Epsilon delta", "Canvas documents", "Jacobian",
                  "Hand-edited word list", "derivative: dee ex", "Hessian", "Physics", "No terms yet", *about], "Dictionary")
 

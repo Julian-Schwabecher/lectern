@@ -36,6 +36,10 @@ if [[ -x "$CLI" ]] && ! "$CLI" cohere-transcribe --help 2>&1 | grep -q '2.0-nano
   rm -f "$CLI"
 fi
 # Upstream FluidAudio has no --serve yet. The live draft uses it to keep Cohere loaded.
+# An older version of the patch goes first: it has no text for Japanese and Chinese, whose words come in pieces.
+if [[ -f "$SERVE_PATCH" && -f "$SERVE_SRC" ]] && grep -q 'let serve = arguments\[0\] == "--serve"' "$SERVE_SRC" && ! grep -q 'writesWithoutSpaces == true { print' "$SERVE_SRC"; then
+  git -C "$FLUID" checkout -- Sources/FluidAudioCLI/Commands/ASR/Cohere/CohereTranscribeCommand.swift 2>/dev/null || true
+fi
 if [[ -f "$SERVE_PATCH" && -f "$SERVE_SRC" ]] && ! grep -q 'let serve = arguments\[0\] == "--serve"' "$SERVE_SRC"; then
   echo "install-agents: adding FluidAudio --serve for the live draft"
   if git -C "$FLUID" apply --check "$SERVE_PATCH"; then

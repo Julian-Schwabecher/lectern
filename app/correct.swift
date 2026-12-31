@@ -126,7 +126,7 @@ final class CorrectionEditor: NSView, NSTextViewDelegate {
 
     /// Put the cursor before the word that was said then.
     func select(word n: Int) {
-        let words = wordRanges(field.string)
+        let words = wordRanges(field.string, turn.language)
         guard words.indices.contains(n) else { return }
         field.setSelectedRange(words[n])
     }
