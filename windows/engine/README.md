@@ -65,6 +65,13 @@ All in `Caches\`, each replaced in one step. Names starting with a full stop are
 
 Running or not: ask Task Scheduler, or start the pass; a second one ends at once.
 
+## Cloud clients
+
+`cloud-clients.json` in the support folder is the Mac's, written by the app (`CloudClients.cs`). `cloud-keys.json` beside it is
+`{"<client id>": "<key>"}`. Here a value is `dpapi:<base64>`: what `CryptProtectData` makes of the UTF-8 key for the current
+user, without entropy. A value without that prefix is read as the key itself. One that can't be unprotected (another account
+or PC) counts as no key, and the pass stays on this PC.
+
 ## The live draft
 
     PY ENGINE\transcribe_meetings.py --live <recording> --cache <base>.draft.json --stop-file <base>.stop
@@ -90,11 +97,19 @@ process ended with another code than 0 there is no usable cache: leave it out. T
 | `PY ENGINE\models.py inventory --json` | what is on the disk: `{"total_bytes", "unused_bytes", "items": [{"id", "name", "role", "status", "bytes", "can_remove"}]}` |
 | `PY ENGINE\models.py remove <id> --json` | deletes one that is not in use |
 
+With `--no-fast`, `download` (with or without `--progress`) and `status` leave the draft model out: a cloud client makes the drafts.
+The speaker labels stay. When a client does the accurate pass, `--accurate off` leaves that model out. With `ACCURATE_HOST`,
+in the environment or else in the nightly agent's file, neither the model nor the tools are needed here.
+
 `download` also takes the draft model's id by itself: `download --draft v2`. `--fast ID` and `--accurate ID` ask or fetch for another choice than the saved one.
 
-    {"gpu": {"name": "NVIDIA GeForce RTX 3060", "memory_gb": 12.0} or null,
-     "fast":     [{"id", "name", "description", "download_bytes", "ready", "fits", "why_not", "selected", "recommended"}],
+    {"gpu": {"name": "NVIDIA GeForce RTX 3060", "memory_gb": 12.0} or null, "speakers_ready": true,
+     "fast":     [{"id", "name", "description", "download_bytes", "ready", "fits", "why_not", "selected", "recommended",
+                   "languages", "memory_gb", "on_card"}],
      "accurate": [the same; the first is "off"]}
+
+`languages` is how many it writes. `memory_gb` is what it takes while it runs: of the graphics card's memory when `on_card`,
+otherwise of the PC's.
 
 `fits` is false when this PC can't run it, and `why_not` says so in a sentence. On a PC without a suitable NVIDIA GPU that is so for `cohere2` and
 `cohere-nano`, unless a GPU host is set; `cohere2-cpu` runs on every PC. Only a model with a
@@ -106,8 +121,8 @@ process ended with another code than 0 there is no usable cache: leave it out. T
     {"finished": true}
     {"error": "…", "code": 28}
 
-`done` and `total` are bytes over everything this command fetches. The exit code is 0, 28 when the disk is full, 75 when nothing answers (offline), 1 for anything
-else. Checking a file that has arrived takes some seconds in which `done` stands still.
+`done` and `total` are bytes over everything this command fetches. The exit code is 0, 28 when the disk is full, 75 when nothing answers (offline), 69 when the server no longer has that
+version of a model, 1 for anything else. Checking a file that has arrived takes some seconds in which `done` stands still.
 
 ## Importing
 
@@ -141,6 +156,12 @@ reference and the same stretches left out. The Mac's draft gets 12.3% there. All
 Parakeet v2 was in sherpa-onnx first, as `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8`, and got 24.1%, mostly by leaving words out. Ultra loses nothing
 there. Cohere Nano does not work in sherpa-onnx 2.0.4. In plain onnxruntime it takes 2.5 min and in torch on the processor 6.4 min for an hour, on 4 threads;
 both need far more on the disk.
+
+## Downloads
+
+The app (`Engine.Downloads.cs`) runs them one at a time, in this order: `download --draft`, `install_accurate.py` when the
+chosen model needs tools, `download --overnight`. One that stops is tried again by itself. On a metered network the last two
+wait, unless somebody pressed a button for them.
 
 ## The accurate pass
 

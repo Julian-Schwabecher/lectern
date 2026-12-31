@@ -2117,6 +2117,12 @@ def _live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None,
         log("live draft: skipped until this Mac is allowed to transcribe")
         return 0
     if osdep.WINDOWS:   # the meeting program and the recorder need the processor too
+        import cloud_clients
+        import models
+        client = cloud_clients.active("draft")
+        if client and cloud_clients.has_times(client) and not models.fast_ready(ASR_MODEL):   # or it would download one now
+            log("live draft: not without a draft model on this PC; a cloud client makes the drafts")
+            return 1
         os.environ.setdefault("ONNX_THREADS", str(max(1, min(4, onnx_threads() // 2))))
     try:
         session = OnnxSession() if onnx_engine() else AsrSession()

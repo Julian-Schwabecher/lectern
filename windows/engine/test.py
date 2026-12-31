@@ -279,6 +279,51 @@ def self_tests():
     same("\n".join(bad), "", "self-tests that failed")
 
 
+@case()
+def cloud_keys():
+    "A key of a cloud client is kept for this Windows user alone, as the app writes it, and a pass gets it back."
+    box = Box("cloud")
+    said = box.python("""
+import base64, json, subprocess, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import cloud_clients as cc, osdep
+
+heard = []
+
+class Server(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        heard.append(self.headers.get("Authorization"))
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Server)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+cc.save_store({"draft": "c", "accurate": None, "clients": [{"id": "c", "name": "Local", "kind": "openai",
+    "base_url": f"http://127.0.0.1:{server.server_port}/v1", "model": "whisper-1", "language": "en"}]})
+cc.save_keys({"c": "made-up-key"})
+kept = cc.keys_path().read_text()
+client = cc.active("draft")
+print("made-up-key" in kept, '"dpapi:' in kept)
+print(client["api_key"], cc.check_key(client, client["api_key"])["status"], heard)
+# What .NET's ProtectedData makes, the app's side of the same Windows call, reads too.
+made = subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Security;"
+    "[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect("
+    "[Text.Encoding]::UTF8.GetBytes('from-dotnet'), $null, 'CurrentUser'))"], capture_output=True, text=True, check=True).stdout.strip()
+cc.keys_path().write_text(json.dumps({"c": "dpapi:" + made}))
+print(cc.active("draft")["api_key"])
+cc.keys_path().write_text(json.dumps({"c": "typed-by-hand"}))
+print(cc.active("draft")["api_key"])
+cc.keys_path().write_text(json.dumps({"c": "dpapi:" + base64.b64encode(b"of another account").decode()}))
+print(cc.active("draft"), osdep.unprotect("dpapi:%%"))
+""")
+    same(said.split("\n"), ["False True", "made-up-key ok ['Bearer made-up-key']", "from-dotnet", "typed-by-hand", "None"], "a key that is kept")
+
+
 # ---------------------------------------------------------------- models
 
 
@@ -641,6 +686,56 @@ for repo in ("CohereLabs/cohere-transcribe-2.0-nano",):
     true("upgraded 1 transcript" in said, said)
     same(data["engine"], "cohere-asr", "who wrote it")
     true(box.lectures()[0].with_name(f"{box.lectures()[0].stem}.fast.json").exists(), "the draft is kept")
+
+
+@case()
+def by_a_cloud_client():
+    "With a client for both passes, neither needs a speech model on this PC. The client is a server of this test's own."
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    asked: list[str] = []
+
+    class Service(BaseHTTPRequestHandler):
+        def log_message(self, *_args) -> None:
+            return
+
+        def say(self, what: dict) -> None:
+            body = json.dumps(what).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:  # noqa: N802
+            self.say({"data": []})
+
+        def do_POST(self) -> None:  # noqa: N802
+            self.rfile.read(int(self.headers["Content-Length"]))
+            asked.append(self.path)
+            self.say({"text": SAYS, "words": [{"word": w, "start": i * 0.2, "end": i * 0.2 + 0.15} for i, w in enumerate(SAYS.split())]})
+
+    box = Box("cloud")
+    os.rmdir(box.support / "Models")   # the junction, not what it leads to
+    (box.support / "Models").mkdir()
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(box.support / "Models" / SPEAKERS), str(MODELS / SPEAKERS)], check=True, capture_output=True)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Service)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        client = {"id": "test", "name": "Test", "kind": "openai", "base_url": f"http://127.0.0.1:{server.server_port}/v1", "model": "whisper-1"}
+        (box.support / "cloud-clients.json").write_text(json.dumps({"draft": "test", "accurate": "test", "clients": [client]}))
+        (box.support / "cloud-keys.json").write_text(json.dumps({"test": "not-a-key"}))
+        said = box.run("download", "--draft", "--progress", "--no-fast", "--accurate", "off", script="models.py", stderr=subprocess.DEVNULL)
+        same(json.loads(said.splitlines()[-1]), {"finished": True}, "the speaker labels alone")
+        box.drop("2026-11-04 14.10 Heat.m4a", "short.m4a")
+        box.run()
+        same(box.json(box.lectures()[0])["engine"], "cloud", "who wrote the draft")
+        said = box.run("--nightly", "--force")
+        true("upgraded 1 transcript" in said, said)
+        same(box.json(box.lectures()[0])["engine"], "cloud-asr", "who wrote it in the end")
+        true(asked, "nothing was asked of the service")
+        same(sorted(p.name for p in (box.support / "Models").iterdir() if not p.name.startswith(".")), [SPEAKERS], "no speech model was fetched")
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 @case()

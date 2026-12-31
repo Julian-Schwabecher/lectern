@@ -195,6 +195,11 @@ def gpu_host() -> str:
     import runtime
     if os.environ.get("ACCURATE_HOST"):
         return os.environ["ACCURATE_HOST"].strip()
+    if osdep.WINDOWS:   # there the app writes it into the nightly agent's file, and nowhere else
+        try:
+            return str((osdep.agent_settings("meeting-transcriber.nightly") or {}).get("ACCURATE_HOST") or "").strip()
+        except (OSError, ValueError, AttributeError, TypeError):
+            return ""
     try:
         setup = json.loads(Path(os.environ.get("SETUP_FILE") or runtime.app_support() / "setup.json").read_text())
         return str(setup.get("host") or "").strip()
@@ -707,10 +712,11 @@ def check_windows() -> None:
             continue
         size = sum(size for size, _ in HUB_FILES[spec.get("cuda") or spec["cpu"]][1].values()) / 1e6
         assert abs(spec["disk_mb"] - size) < 2, f"{spec['id']} is {size:.0f} MB"
-    told = {name: os.environ.pop(name, None) for name in ("LECTERN_GPU", "MODEL_ACCURATE", "ACCURATE_HOST", "MODEL_CONFIG", "SETUP_FILE")}
+    told = {name: os.environ.pop(name, None) for name in ("LECTERN_GPU", "MODEL_ACCURATE", "ACCURATE_HOST", "MODEL_CONFIG", "SETUP_FILE", "LAUNCH_AGENTS_DIR")}
     try:
         with tempfile.TemporaryDirectory() as tmp:
             os.environ["MODEL_CONFIG"], os.environ["SETUP_FILE"] = str(Path(tmp) / "models.json"), str(Path(tmp) / "setup.json")
+            os.environ["LAUNCH_AGENTS_DIR"] = str(Path(tmp) / "agents")
             for gpu, want, runs in (("none", "cohere2", "off"), ("none", "cohere2-cpu", "cohere2-cpu"), ("GeForce RTX 3060,12288,591.44,8.6", "cohere2", "cohere2"),
                                     ("GeForce RTX 4060,8188,591.44,8.9", "cohere2", "cohere2"), ("GeForce RTX 3050,4096,591.44,8.6", "cohere2", "off"),
                                     ("GeForce RTX 3050,4096,591.44,8.6", "cohere-nano", "cohere-nano"), ("GeForce GTX 1080,8192,580.88,6.1", "cohere-nano", "off"),
@@ -728,6 +734,14 @@ def check_windows() -> None:
             Path(os.environ["MODEL_CONFIG"]).write_text(json.dumps({"accurate": "cohere2"}))
             activate()
             assert accurate_id == "cohere2", "a GPU host does it for this PC"
+            del os.environ["ACCURATE_HOST"]
+            if osdep.WINDOWS:   # without it in the environment, as the draft's agent is
+                osdep.write_agent_settings("meeting-transcriber.nightly", {"ACCURATE_HOST": "me@gpu"})
+                activate()
+                assert (gpu_host(), accurate_id) == ("me@gpu", "cohere2"), "the nightly agent's file names it"
+            data = download_status("cohere-nano", "off", None, "", no_fast=True)
+            assert not any(m.startswith("draft:") for m in data["missing"]), data
+            assert [name for name, _, _ in wanted_files(data, True, False, no_fast=True) if name != "Speaker labels"] == []
     finally:
         for name, value in told.items():
             os.environ.pop(name, None) if value is None else os.environ.update({name: value})
@@ -1401,7 +1415,7 @@ def _namer_cut_off() -> bool:
 
 def download_status(fast: str | None = None, accurate: str | None = None,
                     diarizer: str | None = None, host: str | None = None,
-                    draft_only: bool = False) -> dict:
+                    draft_only: bool = False, no_fast: bool = False) -> dict:
     """Which of the current choice's models are already on this Mac."""
     host = accurateHost(host)
     fast_now, acc_now = _choice_ids(fast, accurate, host)
@@ -1410,7 +1424,7 @@ def download_status(fast: str | None = None, accurate: str | None = None,
     fast_ok = fast_ready(fast_now)
     diarizer_ok = diarizer_ready(diarizer)
     accurate_ok = accurate_ready(acc_now, host)
-    if not fast_ok:
+    if not fast_ok and not no_fast:
         missing.append(f"draft:{fast_now}")
     if not diarizer_ok:
         missing.append(f"diarizer:{diarizer}")
@@ -1431,9 +1445,10 @@ def accurate_here() -> bool:
 def download_models(fast: str | None = None, accurate: str | None = None,
                     diarizer: str | None = None, host: str | None = None,
                     draft_only: bool = False, dry_run: bool = False,
-                    overnight_only: bool = False, namer: bool = False) -> dict:
-    """Fetch the models the current choice needs. Safe to call again."""
-    data = download_status(fast, accurate, diarizer, host, draft_only=draft_only)
+                    overnight_only: bool = False, namer: bool = False, no_fast: bool = False) -> dict:
+    """Fetch the models the current choice needs. Safe to call again. `no_fast`: something else makes the drafts, so only
+    the speaker labels are fetched of what a draft needs."""
+    data = download_status(fast, accurate, diarizer, host, draft_only=draft_only, no_fast=no_fast)
     if dry_run:
         if data["missing"]:
             print("missing " + ", ".join(data["missing"]))
@@ -1443,7 +1458,8 @@ def download_models(fast: str | None = None, accurate: str | None = None,
     fast_now, acc_now = data["fast"], data["accurate"]
     diarizer, host = data["diarizer"], data["host"]
     if not overnight_only:
-        _download_fast(fast_now)
+        if not no_fast:
+            _download_fast(fast_now)
         _download_diarizer(diarizer)
     if not draft_only:  # first of all: the app counts these files as free space
         _drop_unfinished(None if accurate_ready(acc_now, host) else accurate_mlx_repo(acc_now))
@@ -1451,7 +1467,7 @@ def download_models(fast: str | None = None, accurate: str | None = None,
         _download_namer()
     if not draft_only:
         _download_accurate(acc_now, host)
-    return download_status(fast_now, acc_now, diarizer, host, draft_only=draft_only)
+    return download_status(fast_now, acc_now, diarizer, host, draft_only=draft_only, no_fast=no_fast)
 
 
 def recommended_accurate() -> str:
@@ -1464,7 +1480,7 @@ def choices(host: str | None = None) -> dict:
     host = accurateHost(host)
     fast_now, acc_now = _choice_ids(None, None, host)
     best = {"fast": (load_catalog() or {}).get("default_fast"), "accurate": recommended_accurate()}
-    out: dict = {"gpu": None, "fast": [], "accurate": []}
+    out: dict = {"gpu": None, "speakers_ready": diarizer_ready(_speaker_model(None)), "fast": [], "accurate": []}
     gpu = osdep.nvidia_gpu()
     if gpu:
         out["gpu"] = {"name": gpu["name"], "memory_gb": gpu["memory_gb"]}
@@ -1472,18 +1488,23 @@ def choices(host: str | None = None) -> dict:
         for spec in _table(kind).values():
             why = "" if kind == "fast" or host else gpu_too_small(spec["id"])
             ready = fast_ready(spec["id"]) if kind == "fast" else spec["id"] == "off" or accurate_ready(spec["id"], "")
+            on_card = bool(spec.get("cuda") and not spec.get("cpu") and spec.get("vram_gb"))   # its memory is the card's
             out[kind].append({"id": spec["id"], "name": "Off" if spec["id"] == "off" else spec["name"], "description": spec["blurb"],
                               "download_bytes": spec.get("disk_mb", 0) * 1_000_000, "ready": ready, "fits": not why, "why_not": why,
-                              "selected": spec["id"] == now, "recommended": spec["id"] == best[kind]})
+                              "selected": spec["id"] == now, "recommended": spec["id"] == best[kind],
+                              "languages": len(languages_of(kind, spec["id"])), "on_card": on_card,
+                              "memory_gb": spec.get("vram_gb" if on_card else "ram_gb", 0)})
     return out
 
 
-def wanted_files(data: dict, draft_only: bool, overnight_only: bool) -> list[tuple[str, Path, int]]:
+def wanted_files(data: dict, draft_only: bool, overnight_only: bool, no_fast: bool = False) -> list[tuple[str, Path, int]]:
     """What download_models() will fetch here and what of it is there already: (the model's name, file, size)."""
     files = []
     if not overnight_only:
         for name, folder in ((_table("fast").get(data["fast"], {}).get("name", data["fast"]), FAST_DIRS.get(data["fast"], "")),
                              ("Speaker labels", DIARIZER_DIRS["pyannote"][0])):
+            if no_fast and folder != DIARIZER_DIRS["pyannote"][0]:
+                continue
             files += [(name, onnx_dir(folder) / file, size) for file, (_, size, _) in (ONNX_FILES.get(folder) or {}).items()]
     repo = None if draft_only or data["host"] else accurate_mlx_repo(data["accurate"])
     if repo in HUB_FILES:
@@ -1491,12 +1512,13 @@ def wanted_files(data: dict, draft_only: bool, overnight_only: bool) -> list[tup
     return files
 
 
-def download_telling(fast: str | None, accurate: str | None, host: str | None, draft_only: bool, overnight_only: bool) -> int:
+def download_telling(fast: str | None, accurate: str | None, host: str | None, draft_only: bool, overnight_only: bool,
+                     no_fast: bool = False) -> int:
     """`download --progress`: JSON lines on standard output, for the app's progress bar. Everything else goes to standard error."""
     out, sys.stdout = sys.stdout, sys.stderr
     tell = lambda said: print(json.dumps(said, ensure_ascii=False), file=out, flush=True)
     over = threading.Event()
-    files = wanted_files(download_status(fast, accurate, None, host), draft_only, overnight_only)
+    files = wanted_files(download_status(fast, accurate, None, host), draft_only, overnight_only, no_fast)
 
     def there(path: Path, size: int) -> int:
         for name in (path, path.with_name(f"{path.name}.part")):
@@ -1519,7 +1541,7 @@ def download_telling(fast: str | None, accurate: str | None, host: str | None, d
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
     try:
-        download_models(fast, accurate, None, host, draft_only=draft_only, overnight_only=overnight_only)
+        download_models(fast, accurate, None, host, draft_only=draft_only, overnight_only=overnight_only, no_fast=no_fast)
         end: dict = {"finished": True}
     except Exception as e:
         print(f"models: {e}", file=sys.stderr)
@@ -1561,7 +1583,7 @@ def main(argv: list[str] | None = None) -> int:
         return there
 
     as_json, dry_run, namer, progress = flag("--json"), flag("--dry-run"), flag("--namer"), flag("--progress")
-    draft_only, overnight_only = flag("--draft"), flag("--overnight")
+    draft_only, overnight_only, no_fast = flag("--draft"), flag("--overnight"), flag("--no-fast")
     fast = take("--fast")
     accurate = take("--accurate")
     diarizer = take("--diarizer")
@@ -1576,12 +1598,12 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "download" and progress:
         if not onnx_engine():
             raise SystemExit("--progress is for the engine of Windows and Intel Macs")
-        return download_telling(fast, accurate, host, draft_only, overnight_only)
+        return download_telling(fast, accurate, host, draft_only, overnight_only, no_fast)
     if cmd == "download":
         signal.signal(signal.SIGTERM, _stop)
         try:
             data = download_models(fast, accurate, diarizer, host, draft_only=draft_only, dry_run=dry_run,
-                                   overnight_only=overnight_only, namer=namer)
+                                   overnight_only=overnight_only, namer=namer, no_fast=no_fast)
         except Exception as e:
             print(f"models: {e}", file=sys.stderr)
             return _failure_code(e)
@@ -1589,7 +1611,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(data))
         return 0
     if cmd == "status":
-        data = download_status(fast, accurate, diarizer, host, draft_only=draft_only)
+        data = download_status(fast, accurate, diarizer, host, draft_only=draft_only, no_fast=no_fast)
         if as_json:
             print(json.dumps(data))
         elif data["missing"]:
@@ -1618,7 +1640,7 @@ def main(argv: list[str] | None = None) -> int:
         data = prune_unused(fast, accurate, diarizer, host)
         print(json.dumps(data) if as_json else f"{data['total']} still downloaded")
         return 0
-    raise SystemExit("usage: models.py [check|choices|inventory|download [ID]|status|remove ID|prune] [--json] [--progress] [--draft|--overnight] [--namer] [--dry-run] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
+    raise SystemExit("usage: models.py [check|choices|inventory|download [ID]|status|remove ID|prune] [--json] [--progress] [--draft|--overnight] [--no-fast] [--namer] [--dry-run] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
 
 
 if __name__ == "__main__":
