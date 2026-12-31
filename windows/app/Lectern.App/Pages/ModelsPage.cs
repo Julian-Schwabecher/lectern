@@ -274,14 +274,14 @@ public sealed class ModelsPage : ContentControl
             rows.Add(new Row(Icons.Delete, "Unused downloads", $"Frees {Format.Bytes(stored.UnusedBytes)} without changing the models in use.", all));
         }
         box.Children.Add(Ui.Card([.. rows]));
-        box.Children.Add(Ui.Text("A removed model is downloaded again the next time it is needed.", "Quiet").With(new(0, 8, 0, 0)));
+        box.Children.Add(Ui.Text("A removed model is downloaded again the next time it is needed. The one for names is not, unless you download it.", "Quiet").With(new(0, 8, 0, 0)));
     }
 
     private async Task Remove(StoredModel? one)
     {
         if (busy || stored is null) return;
         var yes = await shell.Ask(one is null ? "Remove unused downloads?" : $"Remove {one.Name}?",
-            one is null ? $"This frees {Format.Bytes(stored.UnusedBytes)}. Models in use stay." : "Its files leave this PC. It is downloaded again when it is needed.", "Remove", danger: true);
+            one is null ? $"This frees {Format.Bytes(stored.UnusedBytes)}. Models in use stay." : one.Role == "Lecture naming" ? "Its files leave this PC. Names then come from the text alone." : "Its files leave this PC. It is downloaded again when it is needed.", "Remove", danger: true);
         if (!yes) return;
         busy = true;
         Fill();

@@ -174,6 +174,8 @@ public sealed partial class FakeEngine : IEngine
     public event Action? Changed;
     public bool ModelsReady { get; set; } = true;
     public bool HasGpu { get; set; } = true;
+    /// <summary>The accurate model that needs no card is offered too.</summary>
+    public bool OnProcessor { get; set; }
     public List<string> Done { get; } = [];
 
     public IReadOnlyList<ModelChoice> DraftModels() =>
@@ -184,7 +186,7 @@ public sealed partial class FakeEngine : IEngine
     public IReadOnlyList<ModelChoice> AccurateModels() =>
     [
         new("cohere2", "Cohere Transcribe 2.0", "A slower second pass on your graphics card, overnight.", 4_800_000_000, ModelsReady, HasGpu) { Languages = 14, MemoryGb = 8, OnCard = true, Recommended = HasGpu, WhyNot = HasGpu ? "" : "This PC has no NVIDIA graphics card that Lectern can use." },
-        new("cohere2-cpu", "Cohere Transcribe 2.0 on the processor", "As exact, and slower.", 2_352_000_000, false, true) { Languages = 14, MemoryGb = 11, Recommended = !HasGpu },
+        .. OnProcessor ? [new ModelChoice("cohere2-cpu", "Cohere Transcribe 2.0 on the processor", "As exact, and slower.", 2_352_000_000, false, true) { Languages = 14, MemoryGb = 11, Recommended = !HasGpu }] : (ModelChoice[])[],
         new("qwen3", "Qwen3-ASR", "An alternative for lectures the first one gets wrong.", 3_900_000_000, false, false),
     ];
     public async Task DownloadAsync(CancellationToken stop = default)

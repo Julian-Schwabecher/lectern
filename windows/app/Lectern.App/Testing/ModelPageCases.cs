@@ -20,14 +20,14 @@ public static partial class UiTest
         }),
         new("models-lists", async s =>
         {
-            s.Fakes.Engine.Pc = s.Fakes.Engine.Pc with { MemoryGb = 15.8 };
+            s.Fakes.Engine.OnProcessor = true;
             await ToModels(s);
             ScrollModels(s, "Accurate version");
             s.Check(s.Says("English only") && s.Says("14 languages") && s.Says("fits this PC") && s.Says("tight on this PC"), "languages and room");
         }),
         new("models-no-card", async s =>
         {
-            s.Fakes.Engine.HasGpu = false;
+            (s.Fakes.Engine.HasGpu, s.Fakes.Engine.OnProcessor) = (false, true);
             s.Fakes.Engine.Pc = new("Intel(R) Celeron(R) N4020 CPU @ 1.10GHz", 2, 3.8, "Intel(R) UHD Graphics 600", null);
             await ToModels(s);
             s.Check(s.Says("too big for this PC") && s.Says("has no NVIDIA graphics card"), "what is too much for it");

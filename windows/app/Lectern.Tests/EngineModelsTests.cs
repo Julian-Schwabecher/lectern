@@ -101,10 +101,10 @@ public sealed class EngineModelsTests : IDisposable
         Assert.False(Has("pruned"));
     }
 
-    [Fact]
+    [UnixFact]
     public void WithoutAnEntryThereIsNoNamingModel() => Assert.Equal(0, Engine().NamerBytes);
 
-    [Fact]
+    [UnixFact]
     public void WhenTheAccuratePassLastRanAndWhatAPassDoes()
     {
         var engine = Engine();

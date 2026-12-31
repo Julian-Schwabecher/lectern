@@ -203,7 +203,7 @@ public sealed partial class SettingsPage : ContentControl
         {
             if (filling || accurate.SelectedItem is not ComboBoxItem { Tag: string id }) return;
             Save(x => Passes.WithAccurate(x, id));
-            _ = engine.DownloadSoonAsync();
+            _ = engine.DownloadAsync();   // picked just now, so also over a metered network
         };
         engineFills.Add(() =>
         {
@@ -322,8 +322,18 @@ public sealed partial class SettingsPage : ContentControl
     {
         var sort = Switch(x => x.ClaudeSorts, on => _ = Claude(on, "Turn on sorting with Claude?", Sorting, (x, yes) => x with { ClaudeSorts = yes }));
         var notes = Switch(x => x.ClaudeNotes, on => _ = Claude(on, "Turn on study notes from Claude?", Notes, (x, yes) => x with { ClaudeNotes = yes }));
+        var here = new Row(Icons.Lock, "On this PC");
+        fills.Add(() =>
+        {
+            // Not so any more once a pass was given to somebody else.
+            var draft = Passes.Client(shell.S, CloudRole.Draft)?.Name;
+            var accurate = Now.AccurateModel == "off" && Passes.Client(shell.S, CloudRole.Accurate) is null ? null : Passes.AccurateAway(shell.S);
+            here.About = draft is null && accurate is null ? "Recording, transcription, speaker labels and sorting happen on this PC."
+                : "Recording, speaker labels and sorting happen on this PC. The sound of your lectures goes to "
+                + (draft == accurate ? $"{draft} for both passes." : string.Join(" and to ", new[] { draft is null ? null : $"{draft} for the draft", accurate is null ? null : $"{accurate} for the accurate version" }.OfType<string>()) + ".");
+        });
         Section("Privacy",
-            new Row(Icons.Lock, "On this PC", "Recording, transcription, speaker labels and sorting happen on this PC."),
+            here,
             new Row(Icons.Cloud, "Sort recordings with Claude", $"Sends to Claude: {Lower(Sorting)}.", sort),
             new Row(Icons.Notes, "Study notes from Claude", $"Sends to Claude: {Lower(Notes)}.", notes));
         Under("Both are off until you turn them on, and both need Claude Code on this PC.");

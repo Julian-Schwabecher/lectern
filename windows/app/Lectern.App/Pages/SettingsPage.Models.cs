@@ -61,6 +61,7 @@ public sealed partial class SettingsPage
             if (wrong) return;
             try { shell.S.Settings.SaveAgentValues(new Dictionary<string, string> { [key] = text == usual ? "" : text }); }
             catch (Exception e) { shell.Say($"Lectern can't save this: {e.Message}", Tone.Bad); }
+            if (key == "ACCURATE_HOST" && text == "") _ = shell.S.Engine.DownloadSoonAsync();   // this PC does it again, and may lack the model
             _ = Dispatcher.BeginInvoke(Fill);
         }
         void Show()

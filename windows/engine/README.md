@@ -19,9 +19,15 @@ Always start `PY` with `CreateNoWindow`, and with this environment:
 | everything in the agent's `EnvironmentVariables` | as it stands in the file |
 
 The names in the agents' files, all text: `MEETINGS_DIR`, `TRANSCRIBE_WHEN` (`soon`, `plugged`, `overnight`; draft only), `NIGHT_START`,
-`NIGHT_END` (hours; the same hour twice is never), `CLASSIFIER` (`rules` or `haiku`), `NOTES` (`0` or `1`), `ACCURATE_HOST`
+`NIGHT_END` (hours; the same hour twice is never; in the draft agent's file they are for `overnight`), `CLASSIFIER` (`rules` or `haiku`), `NOTES` (`0` or `1`), `ACCURATE_HOST`
 (`me@gpu-box`, or left out), `ACCURATE_REMOTE_DIR`, `DIARIZER` (`pyannote`). Which models run is not in there but in `models.json` in the
 support folder: `{"fast": "<id>", "accurate": "<id>"}`.
+
+`Lectern.Core/AdvancedSettings.cs` has the names that Settings, Advanced can change (`SETTLE_SECONDS`, `CLASSIFY_MARGIN` and so on), with the defaults of
+`transcribe_meetings.py`. They and `ACCURATE_…` are only in these files: Lectern writes what was changed there and leaves every other name alone.
+`settings.json` has a copy under `agentValues`, for a file that is gone or broken. `STUCK_MINUTES`, `STALE_MINUTES`, `DRAFT_DAYS` and `REPEAT_HOURS` are in
+`agents\meeting-transcriber.watchdog.json` and are for the watchdog in the app (`Lectern.Core/Watchdog.cs`), which has the rules of the Mac's `watchdog.sh`.
+How the agents' last runs ended is in `Caches\agent-draft.json` and `agent-nightly.json`: `{"started", "ended", "code"}`.
 
 Standard output and standard error are the log: append both to `Logs\meeting-transcriber.log`. The commands below that print JSON
 print nothing else on standard output; their log is on standard error.

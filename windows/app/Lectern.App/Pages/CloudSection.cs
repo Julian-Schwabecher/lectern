@@ -94,7 +94,7 @@ public sealed class CloudSection : StackPanel
         if (filling || box.SelectedItem is not ComboBoxItem item) return;
         var id = item.Tag as string;
         if (id == cloud!.Of(role)?.Id) return;
-        if (id is null) { Try(() => cloud.Assign(role, null)); return; }
+        if (id is null) { Try(() => cloud.Assign(role, null)); Local(); return; }
         // Back to what it was until the question is answered.
         _ = Dispatcher.BeginInvoke(Fill);
         if (asking || cloud.Clients.FirstOrDefault(c => c.Id == id) is not { } client) return;
@@ -123,8 +123,14 @@ public sealed class CloudSection : StackPanel
     private async Task Remove(CloudClient c)
     {
         if (await shell.Ask($"Remove {c.Name}?", "The key is deleted too. A pass assigned to this client goes back to this PC.", "Remove", danger: true))
+        {
             Try(() => cloud!.Remove(c.Id));
+            Local();
+        }
     }
+
+    /// <summary>A pass that came back to this PC may need a model that was never fetched.</summary>
+    private void Local() => _ = shell.S.Engine.DownloadSoonAsync();
 
     private async Task Edit(CloudClient? existing)
     {
