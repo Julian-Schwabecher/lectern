@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2]
+        run: [1, 2, 3]
     runs-on: macos-26
     timeout-minutes: 110
     env:
@@ -58,12 +58,13 @@ jobs:
           python3 models.py download 2>&1 | tee out/models.log | tail -5
           python3 models.py inventory | tee out/inventory.txt
       - name: Lectern and a browser are open
+        timeout-minutes: 6
         run: |
           nohup python3 night/watch.py out/watch.jsonl page.html > out/watch.log 2>&1 &
-          open --env LECTERN_SUPPORT="$PWD/window-support" app/build/Lectern.app
-          open -a "Google Chrome" --args --no-first-run --no-default-browser-check --disable-backgrounding-occluded-windows https://en.wikipedia.org/wiki/Quantum_mechanics https://en.wikipedia.org/wiki/World_War_II https://www.youtube.com https://github.com/Julian-Schwabecher/lectern https://ocw.mit.edu https://www.nytimes.com https://www.openstreetmap.org https://www.reddit.com
-          sleep 150
-          screencapture -x out/screen.png || true
+          soon() { perl -e 'alarm shift; exec @ARGV or die' 40 "$@" && echo "$(date +%T) opened" || echo "$(date +%T) NOT opened: $*"; }
+          soon open --env LECTERN_SUPPORT="$PWD/window-support" app/build/Lectern.app
+          soon open -a "Google Chrome" --args --no-first-run --no-default-browser-check --disable-backgrounding-occluded-windows https://en.wikipedia.org/wiki/Quantum_mechanics https://en.wikipedia.org/wiki/World_War_II https://www.youtube.com https://github.com/Julian-Schwabecher/lectern https://ocw.mit.edu https://www.nytimes.com https://www.openstreetmap.org https://www.reddit.com
+          sleep 120; echo "$(date +%T) waited"
           tail -2 out/watch.jsonl
       - name: The draft
         id: draft
@@ -81,14 +82,14 @@ jobs:
           date +%s > out/night-end
           grep -q "accurate done" out/night.log
       - name: Keep the numbers
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         run: |
           pkill -f night/watch.py || true
           cp -R Meetings/Transcripts out/ || true
           pgrep -lf "MacOS/Lectern|MacOS/Google Chrome$" | cut -c1-150 || true
           ls "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports > out/reports.txt 2>&1 || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         with:
           name: night-${{ matrix.run }}
           path: out

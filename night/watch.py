@@ -9,7 +9,7 @@ def pages():
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             try:
                 subprocess.run([CHROME, "--headless=new", "--no-first-run", f"--user-data-dir={d}", f"--screenshot={d}/p.png", "file://" + page],
-                               capture_output=True, timeout=55); ok = os.path.exists(f"{d}/p.png")
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=55); ok = os.path.exists(f"{d}/p.png")
             except subprocess.TimeoutExpired: ok = False
         out.write(json.dumps({"at": t, "page_s": round(time.time() - t, 2), "ok": ok}) + "\n")
         time.sleep(max(0, 60 - (time.time() - t)))
