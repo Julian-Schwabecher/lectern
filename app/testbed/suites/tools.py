@@ -203,6 +203,7 @@ def clean_up(box: Box):
 def full_size_unused(box: Box):
     "With the 8-bit build chosen, the full-size one is unused under its own name, though a GPU machine would run it."
     downloads(box)
+    box.put_draft_models()
     box.json("work/models.json", {"fast": "cohere-nano", "accurate": "cohere2-8bit"})
     same(tool(box, "models.py", "download", "--dry-run", "--fast", "v2").stdout, "missing accurate:cohere2-8bit\n", "what is missing")
     small = "models--mlx-community--cohere-transcribe-2.0-8bit"
