@@ -63,7 +63,7 @@ Speaker labels are chosen in **Advanced settings…**: pyannote community-1 by d
 
 ## Languages
 
-Each class has a language, and it is English until you choose another one under **Settings → Dictionary**. The menu there offers only the languages that the draft model and the accurate model you chose both know. Both passes and the live draft are then told that language, on this Mac and on a GPU host. So is a cloud client, unless its entry in `cloud-clients.json` names a language of its own.
+Each class has a language, and it is English until you choose another one under **Settings → Dictionary**. The menu there offers only the languages that the draft model and the accurate model you chose both know. Both passes and the live draft are then told that language, on this Mac and on a GPU host. So is a cloud client. The `language` in its entry in `cloud-clients.json` counts only for classes in English.
 
 What the models know:
 

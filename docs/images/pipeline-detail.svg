@@ -191,7 +191,7 @@
     <text x="332" y="770" font-size="13" fill="#1c2230">mlx-audio on this Mac</text>
     <text x="332" y="790" font-size="13" fill="#1c2230">Class aliases applied</text>
     <text x="332" y="814" font-size="12" fill="#5c6573">Qwen3-ASR optional</text>
-    <text x="332" y="830" font-size="12" fill="#5c6573">8 GB Mac: Nano again</text>
+    <text x="332" y="830" font-size="12" fill="#5c6573">8 GB Mac: same, in 8 bits</text>
 
     <path d="M572 778h24" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
 
