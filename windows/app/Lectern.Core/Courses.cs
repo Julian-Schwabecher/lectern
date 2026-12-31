@@ -370,7 +370,7 @@ public sealed class Courses : ICourses, IDisposable
                     var names = own.Concat(one.OtherNames.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).ToList();
                     var (text, words) = ListText.Start($"{name}. Started from course files on {DateTime.Now:yyyy-MM-dd}.", terms, names, sources: one.Folder.Trim());
                     Files.WriteWhole(file, text);
-                    notes.Add($"{name}: {Count(words, "word")}.{problem}");
+                    notes.Add($"{name}: {(one.Folder.Trim().Length == 0 ? "added" : Count(words, "word"))}.{problem}");
                 }
                 catch (Exception e) when (Files.IsBusy(e)) { notes.Add($"{name}: the word list could not be written ({e.Message})."); }
             }

@@ -134,7 +134,7 @@ public sealed class WordListView : StackPanel
         find.Visibility = words.Count > Many ? Visibility.Visible : Visibility.Collapsed;
         rows.Children.Clear();
         groups.Clear();
-        var sources = words.Select((entry, at) => (Entry: entry, At: at)).GroupBy(w => w.Entry.Source).OrderBy(g => g.Key).ToList();
+        var sources = words.Select((entry, at) => (Entry: entry, At: at)).GroupBy(w => w.Entry.Source).OrderBy(g => g.Key != TermSource.Hand).ThenBy(g => g.Key).ToList();
         foreach (var source in sources)
         {
             // A list that is all typed by hand needs no heading.

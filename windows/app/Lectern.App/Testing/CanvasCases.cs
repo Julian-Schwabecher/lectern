@@ -82,7 +82,7 @@ public static partial class UiTest
             s.Check(s.Says("can't be a class name") && !File.Exists(ListOf(s, "Statistics")), "a wrong name is said before anything is made");
             await s.Press("Remove class 2");
             await s.Press("Make the word lists of these classes");
-            await Until(s, () => s.Says("Statistics: 0 words."), "what came of it");
+            await Until(s, () => s.Says("Statistics: added."), "what came of it");
             s.Check(File.ReadAllText(ListOf(s, "Statistics")).Contains("@match: Stats, STAT200\n"), "the list has the other names");
             await s.Press("Add a class");
         }),

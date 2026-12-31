@@ -81,7 +81,7 @@ public sealed partial class SettingsPage
             var files = new Row(Icons.Folder, "Files", "", Ui.Button("Open", () => Try(() => Open.Folder(courses.CanvasFolder), "The folder can’t be opened")).Named("Open the folder with the files from Canvas"));
             Add(files);
             _ = Count(files);
-            Add(new Row(Icons.Document, "Words from Canvas", "Each class gets the words that only its own documents use.",
+            Add(new Row(Icons.Document, "Words from Canvas", "Downloads the syllabus, files and pages of each class. Each gets the words that only its own documents use.",
                 Do("Make word lists", () => { if (!shell.FolderWaits()) _ = courses.MakeListsAsync(); }, "AccentButtonStyle").Named("Make word lists from Canvas")));
         }
         else

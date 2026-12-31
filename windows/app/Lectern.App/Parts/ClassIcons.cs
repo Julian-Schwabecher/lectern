@@ -19,7 +19,7 @@ public static class ClassIcons
     public static readonly ClassIcon[][] Groups =
     [
         [new("Function", "function", "\u0192", Letter), new("Square root", "x.squareroot", "\u221A", Letter), new("Sum", "sum", "\u2211", Letter), new("Chart", "chart.bar.fill", "\U0001F4CA", Picture)],
-        [new("Atom", "atom", "\u269B", Picture), new("Flask", "flask.fill", "\u2697", Picture), new("Leaf", "leaf.fill", "\U0001F343", Picture), new("Brain", "brain", "\U0001F9E0", Picture),
+        [new("Atom", "atom", "\u269B", Picture), new("Flask", "flask.fill", "\U0001F9EA", Picture), new("Leaf", "leaf.fill", "\U0001F343", Picture), new("Brain", "brain", "\U0001F9E0", Picture),
             new("Stethoscope", "stethoscope", "\U0001FA7A", Picture), new("Mountains", "mountain.2.fill", "\u26F0", Picture), new("Moon", "moon.stars.fill", "\uE708", Icon)],
         [new("Code", "chevron.left.forwardslash.chevron.right", "\uE943", Icon), new("Chip", "cpu.fill", "\uE950", Icon), new("Bolt", "bolt.fill", "\uE945", Icon), new("Gear", "gearshape.fill", "\uE713", Icon),
             new("Tools", "wrench.and.screwdriver.fill", "\uE90F", Icon), new("Ruler", "ruler.fill", "\U0001F4D0", Picture), new("Cube", "cube.fill", "\U0001F9CA", Picture)],

@@ -168,7 +168,7 @@ public sealed class CoursesTests : IDisposable
         _folder.List("Taken", "word\n");
         _folder.List("Bare", "@match: Bare\n");
         var notes = await _courses.StartListsAsync([new("Calculus", "Calc, MATH101", files), new("Taken", "", ""), new("Bare", "BIO1", ""), new("a/b", "", "")]);
-        Assert.Equal(["Calculus: 1 word.", "Taken: already has a word list, left as it is.", "Bare: 0 words.", "a/b: no file can have this name."], notes);
+        Assert.Equal(["Calculus: 1 word.", "Taken: already has a word list, left as it is.", "Bare: added.", "a/b: no file can have this name."], notes);
         Assert.EndsWith($"\n@match: Calc, MATH101\n@sources: {files}\n\n# from: syllabus\nLagrange multipliers\n", List("Calculus"));
         Assert.Contains("@match: Bare, BIO1\n", List("Bare"));
         Assert.Equal("word\n", List("Taken"));
