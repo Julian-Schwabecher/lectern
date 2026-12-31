@@ -211,7 +211,7 @@ A class can have [another language than English](models.html#languages). No lect
 | Swedish | unknown to it | unknown to it | 14.5% | 20.9% |
 | Vietnamese | 5.0% | 3.8% |  | 5.4% |
 
-The drafts are Lectern's whole draft on an M-series Mac. The accurate passes ran on a GPU at full precision, from segments that were cut at the sentences. A Mac's own accurate pass uses the same weights for Cohere: in French and Japanese, the two that were tried there, it got the same scores. For Qwen3-ASR it uses smaller builds.
+The drafts are Lectern's whole draft on an M-series Mac. The accurate passes ran on a GPU at full precision, from segments that were cut at the sentences. A Mac's own accurate pass uses the same weights for Cohere 2.0: in French and Japanese, the two that were tried there, it got the same scores. The 8-bit build for 8 GB Macs has not been measured in other languages. For Qwen3-ASR a Mac uses smaller builds.
 
 Ten minutes is little: a difference of a point or two between two models means nothing, and languages cannot be compared with each other this way. A lecture hall is harder than a person reading into a microphone, in any language. For Greek, choose Cohere: Parakeet Ultra leaves off the "ς" at the end of words, which makes a third of them wrong.
 

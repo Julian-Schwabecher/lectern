@@ -1451,7 +1451,8 @@ lectures it would change.
 
 ## Fast draft now, accurate version overnight
 
-Every recording is transcribed twice:
+On a Mac with Apple Silicon every recording is transcribed twice. An Intel Mac does it once, at night: see
+[On an Intel Mac](#on-an-intel-mac).
 
 1. **Fast draft (minutes).** ffmpeg first writes a 16 kHz mono WAV, at the level that
    was recorded. Cohere Transcribe 2.0 Nano then runs on the Neural Engine. It hears at
@@ -1512,7 +1513,7 @@ Every recording is transcribed twice:
    from an older version back into a draft, so all of them get the improvement. The old
    versions go to `Meetings/Replaced/v<N>/`, with what you typed into them, a changed copy from
    the course folder (`<name> (course folder).md`) and a copy of the study notes. With study notes
-   turned on, new ones are written, 4 lectures per run. Names given in Lectern go along. The command can be stopped and started again.
+   turned on, new ones are written, 4 lectures per run. Names and corrections made in Lectern go along. The command can be stopped and started again.
    `--dry-run` lists the lectures first, and `--audio-dir DIR` also looks for recordings in another
    folder. It is for all lectures at once: with a lecture's name or `--limit` it changes nothing.
    A transcript stays as it is when its recording is gone or can't be read, when the file with that
@@ -1719,7 +1720,7 @@ An assigned draft sends the recording to that client after Stop and still labels
 words that appear while you record come from the draft model on this Mac.
 An assigned accurate pass sends the recording to that client in pieces of up to 30
 seconds whenever a draft is waiting, the same way a GPU host does. Picking a local model for
-that pass puts it back on this Mac. A draft of a long recording is sent in ten-minute pieces.
+that pass puts it back on this Mac. A draft of a long recording is sent in pieces of up to ten minutes.
 Words from the class's word list go along with each request, so that the service can spell them.
 
 When a few pieces of a lecture come back without a text, those sentences keep the draft's words,
@@ -1738,9 +1739,15 @@ lecture, so that a service that hears nothing shows early. It charges for those 
 Lectern asks it about that lecture again only after a day, then after two, four, and so on.
 **Run now** on **Activity** asks at once.
 
-For OpenAI, Lectern fills in `whisper-1`, which OpenAI plans to shut down on February 26, 2027.
-Its newer models `gpt-transcribe` and `gpt-4o-transcribe` don't say when each word was spoken.
-They can do the accurate pass, but not the draft.
+For OpenAI, Lectern uses `gpt-transcribe`. That model doesn't say when each word was spoken. So for a
+draft, Lectern takes the times from this Mac's own draft: the one made while you record or, when there
+is none, one it makes then. The text is OpenAI's. Where OpenAI leaves out a long stretch that this Mac
+heard, Lectern sends that piece once more, in two halves. What is still missing then stays as this Mac
+heard it.
+
+Lectern used `whisper-1` for OpenAI before. OpenAI shuts it down on February 26, 2027, so a client saved
+with it is moved to `gpt-transcribe` when the new version of Lectern starts. Clients on other servers
+keep their model, also when it is called `whisper-1`.
 
 The audio leaves the Mac for the assigned pass. Check your school's rules before
 turning a client on.
@@ -1781,7 +1788,7 @@ the full-size build.
 
 ### Languages
 
-Each class has a language, and it is English until you choose another one under **Settings → Dictionary**. The menu there offers only the languages that the draft model and the accurate model you chose both know. Both passes and the live draft are then told that language, on this Mac and on a GPU host. So is a cloud client, unless its entry in `cloud-clients.json` names a language of its own.
+Each class has a language, and it is English until you choose another one under **Settings → Dictionary**. The menu there offers only the languages that the draft model and the accurate model you chose both know. Both passes and the live draft are then told that language, on this Mac and on a GPU host. So is a cloud client. The `language` in its entry in `cloud-clients.json` counts only for classes in English.
 
 What the models know:
 
