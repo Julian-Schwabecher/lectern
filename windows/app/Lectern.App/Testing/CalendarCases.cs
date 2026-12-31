@@ -19,8 +19,7 @@ public static partial class UiTest
             s.Check(s.Says("September 2026") && !s.All<Button>().First(b => Stage.NameOf(b) == "Previous month").IsEnabled, "last month, and no further");
             await s.Press("Next month");
             var missed = s.Fakes.Schedule.Missed[^1];
-            await s.Press(s.All<Button>().Select(Stage.NameOf).First(b => b.StartsWith("Add a recording of", StringComparison.Ordinal)));
-            s.Check(s.Fakes.Library.Done.Count == 0, "no file picked, nothing added");
+            s.Check(s.All<Button>().Any(b => b.IsVisible && Stage.NameOf(b).StartsWith($"Add a recording of {missed.Class}", StringComparison.Ordinal)), "each class takes a recording");
             await s.Window.AddRecording(missed, @"C:\Users\Sam\Downloads\from a friend.m4a");
             await Stage.Settle();
             s.Check(s.Fakes.Library.Done.Contains($"import 1 {missed.Class}") && s.Says($"Added to {missed.Class}"), "a recording for that class");

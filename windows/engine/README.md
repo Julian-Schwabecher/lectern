@@ -65,6 +65,14 @@ All in `Caches\`, each replaced in one step. Names starting with a full stop are
 
 Running or not: ask Task Scheduler, or start the pass; a second one ends at once.
 
+## A timetable in a PDF
+
+    PY ENGINE\read_timetable.py FILE.pdf
+
+prints `{"pages": [{"text": "…", "items": [{"text", "x", "y", "w", "h"}]}]}`, or `{"error": "<sentence>"}` for a PDF that is locked or damaged, and writes nothing.
+The items are what stands together on one baseline, so the columns of a grid stay apart; positions go from 0 to 1 over the page as it is shown, its origin at
+the bottom left. At most 12 pages. The app draws a page with hardly any text and reads it as a picture, with Windows' own text recognition.
+
 ## The live draft
 
     PY ENGINE\transcribe_meetings.py --live <recording> --cache <base>.draft.json --stop-file <base>.stop

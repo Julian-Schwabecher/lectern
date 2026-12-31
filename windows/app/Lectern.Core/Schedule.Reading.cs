@@ -66,15 +66,16 @@ public sealed partial class Schedule
         TimetableText.zone = _clock.LocalTimeZone;
         try
         {
-            string? kept = null;
             var text = string.Join("\n", pages.Select(p => p.Text));
-            // A grid is one page. Without one the words count in their order, over all pages.
+            var kept = TimetableText.TextToKeep(text, [], null, now, nicknames, classes, events);
+            // A grid is one page. In a picture it counts before the words in their order; a PDF has its words exactly, so
+            // there the grid has to find more classes than they do.
             if (pages.Any(p => p.Boxes.Count > 0 && TimetableText.GridText(p.Boxes, p.Picture, classes) is not null))
             {
                 var each = pages.Select(p => TimetableText.TextToKeep(p.Text, p.Boxes, p.Picture, now, nicknames, classes, events)).OfType<string>().ToList();
-                if (each.Count > 0) kept = string.Join("\n", each);
+                var grid = each.Count > 0 ? string.Join("\n", each) : null;
+                if (pages.All(p => p.Picture is not null) ? grid is not null : Count(grid) > Count(kept)) kept = grid;
             }
-            kept ??= TimetableText.TextToKeep(text, [], null, now, nicknames, classes, events);
             if (kept is null)
             {
                 Log.Write($"record-reminder: {name} had no classes in {text.Length} characters");
@@ -86,6 +87,10 @@ public sealed partial class Schedule
         }
         catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { throw new NotSupportedException($"{name} is too long for a timetable."); }
     }
+
+    /// <summary>How many classes a week has in it.</summary>
+    int Count(string? text) => text is null ? 0
+        : TimetableText.UploadedScheduleSlots(new(text), LocalNow, Lists.Nicknames(), Lists.Classes()).Select(s => (s.Start.DayOfWeek, s.Start.TimeOfDay, s.Course)).Distinct().Count();
 
     /// <summary>Every time a class is on, from last month to a year ahead. The parser reads two weeks at a time, so a
     /// timetable without dates is asked once, and one with dates again and again.</summary>
