@@ -68,15 +68,28 @@ internal sealed class LibraryEngine(LecternPaths paths)
         return false;
     }
 
-    /// <summary>The lock the engine holds from looking for a free name until a lecture has it (naming()).</summary>
+    sealed class Both(FileStream first, FileStream second) : IDisposable
+    {
+        public void Dispose() { second.Dispose(); first.Dispose(); }
+    }
+
+    /// <summary>The locks the engine holds while it changes a finished lecture (changing()), and from looking for a free name
+    /// until a lecture has it (naming()). In this order, as there.</summary>
     public IDisposable Naming()
     {
-        var path = Path.Combine(paths.Caches(), "meeting-transcriber-names.lock");
         Directory.CreateDirectory(paths.Caches());
-        var file = Open(path, FileMode.OpenOrCreate);
-        for (var tries = 0; !TryLock(file); tries++)
+        var until = DateTime.UtcNow.AddSeconds(5);
+        var edits = Wait("meeting-transcriber-edits.lock", until);
+        try { return new Both(edits, Wait("meeting-transcriber-names.lock", until)); }
+        catch { edits.Dispose(); throw; }
+    }
+
+    FileStream Wait(string name, DateTime until)
+    {
+        var file = Open(Path.Combine(paths.Caches(), name), FileMode.OpenOrCreate);
+        while (!TryLock(file))
         {
-            if (tries == 50)
+            if (DateTime.UtcNow > until)
             {
                 file.Dispose();
                 throw new InvalidOperationException("Lectern is saving a lecture just now. Try again in a moment.");

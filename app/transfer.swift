@@ -92,6 +92,13 @@ func transferScript() -> URL {
     pipelineDir.appendingPathComponent("transcribe_meetings.py")
 }
 
+/// Somebody waits for these runs, so Python keeps its compiled copy of the script, outside the signed app (quick_start.py).
+func quickStart(_ script: URL) -> [String] {
+    let starter = script.deletingLastPathComponent().appendingPathComponent("quick_start.py")
+    guard FileManager.default.fileExists(atPath: starter.path) else { return [script.path] }
+    return [starter.path, cachesDir.appendingPathComponent("meeting-transcriber-python").path, script.path]
+}
+
 func runTransferPython(_ args: [String], input: Data? = nil) -> (ok: Bool, output: String, error: String) {
     let script = transferScript()
     guard FileManager.default.fileExists(atPath: script.path) else {
@@ -100,7 +107,7 @@ func runTransferPython(_ args: [String], input: Data? = nil) -> (ok: Bool, outpu
     guard let py = pipelinePython() else { return (false, "", noPythonYet) }
     let p = Process(), out = Pipe(), err = Pipe()
     p.executableURL = URL(fileURLWithPath: py)
-    p.arguments = [script.path] + args
+    p.arguments = quickStart(script) + args
     var e = env
     e["MEETINGS_DIR"] = meetingsDir.path
     e["PATH"] = pipelinePATH()

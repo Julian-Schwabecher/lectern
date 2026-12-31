@@ -25,6 +25,24 @@ public class ScheduledTasksTests
     }
 
     [Fact]
+    public void SaysWhetherATaskIsThereAndOn()
+    {
+        var tasks = new ScheduledTasks();
+        var name = $"Test-{Guid.NewGuid():N}";
+        var xml = TaskXml.Draft(@"C:\Program Files\Lectern & Ümlaut\Lectern.exe", new Settings());
+        Assert.False(tasks.Works(name));
+        try
+        {
+            tasks.Register(name, xml);
+            Assert.True(tasks.Works(name));
+            tasks.Register(name, xml.Replace("<Enabled>true</Enabled>\r\n    <Hidden>", "<Enabled>false</Enabled>\r\n    <Hidden>")
+                .Replace("<Enabled>true</Enabled>\n    <Hidden>", "<Enabled>false</Enabled>\n    <Hidden>"));
+            Assert.False(tasks.Works(name));
+        }
+        finally { tasks.Remove(name); }
+    }
+
+    [Fact]
     public void SaysWhyATaskWasNotTaken()
     {
         var error = Assert.Throws<InvalidOperationException>(() => new ScheduledTasks().Register($"Test-{Guid.NewGuid():N}", "<no/>"));

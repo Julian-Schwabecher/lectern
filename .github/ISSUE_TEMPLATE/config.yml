@@ -3,10 +3,10 @@ blank_issues_enabled: false
 contact_links:
   - name: "Troubleshooting"
     url: "https://lecternrecord.app/guide/troubleshooting.html"
-    about: "What to check when recording, transcription or sorting stops. Often the quickest answer."
+    about: "For the Mac: what to check when recording, transcription or sorting stops. Often the quickest answer."
   - name: "The guide"
     url: "https://lecternrecord.app/guide/"
-    about: "How to install Lectern, record a class, and use the transcripts."
+    about: "For the Mac: how to install Lectern, record a class, and use the transcripts."
   - name: "Report a security problem in private"
     url: "https://github.com/Julian-Schwabecher/lectern/security/policy"
     about: "For a way to get at someone's recordings, files or keys. Please don't describe it in a public issue."

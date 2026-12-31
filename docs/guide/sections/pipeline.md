@@ -2,6 +2,8 @@
 
 Follow a recording from the live draft to the overnight accurate pass.
 
+This page is about Macs with Apple Silicon. An Intel Mac transcribes once, at night, with another model: see [Lectern on an Intel Mac](intel.html).
+
 Lectern transcribes every recording twice on the same Mac that recorded it. The first pass is a fast draft you can read in minutes. The second pass is a more accurate reread, usually overnight while the Mac is plugged in. An optional GPU machine can run that second pass as soon as a draft is ready.
 
 <figure class="diagram">
@@ -82,7 +84,7 @@ Until the next accurate pass those lectures show their draft again. The old vers
 
 Add `--audio-dir DIR` when the recordings are somewhere else, such as a voice-memo folder. A transcript stays as it is when its recording is gone or can't be read, when the file with that name is not as long as the transcript, or when its course folder is on a disk that is not connected. While the accurate pass is **Off**, the command changes nothing. With **Fast drafts only**, the lectures stay drafts until you press **Run now** on **Activity**.
 
-Transcribing a 50-minute lecture takes about a minute and a half on an M3 Mac, and less on a GPU host. With Cohere 2.0 the pass uses about 5 GB of memory while it runs, with Nano about 1.9 GB.
+Transcribing a 50-minute lecture takes about a minute and a half on an M3 Mac, and less on a GPU host. With Cohere 2.0 the pass uses about 5 GB of memory while it runs, in 8 bits up to about 4 GB, and with Nano about 1.9 GB.
 
 To run the accurate pass right now, regardless of time or power, press **Run now** on **Activity**. The same [by hand](settings.html#running-a-script-by-hand), here for at most 4 lectures:
 

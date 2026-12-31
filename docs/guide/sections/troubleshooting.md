@@ -31,7 +31,7 @@ You need a GitHub account, which is free. What you submit is public, so leave ou
 - the fast pass or the accurate pass is running but has got nowhere for 6 hours, counted while the Mac is awake. Until that run ends, no new recording gets a draft, or no draft gets its accurate version. Restarting the Mac ends it;
 - the transcriber says what stops it: macOS doesn't let it open the recordings folder, its speech model is not on this Mac yet, the cloud client can't be reached or refuses its key, or the disk is full;
 - the recordings folder has been opening for more than half a minute. macOS may be asking whether python3 may open it: see [Permissions](#permissions);
-- a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`). With **Draft: Overnight** it has a day longer, because it waits for the night;
+- a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`). With **Draft: Overnight**, and on an [Intel Mac](intel.html), it has a day longer, because it waits for the night;
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave the Mac open and plugged in overnight, or run the accurate pass by hand with `./transcribe_meetings.py --nightly --force [--limit N]`. When a cloud client does that pass, the message names it. If the overnight model is not on this Mac yet, the message says that instead.
 
 For a late draft, **Run now** on **Activity** starts the accurate pass at once, with no command.
@@ -49,7 +49,7 @@ When the accurate pass is **Off** or set to **Fast drafts only**, or the first l
 
 ## Drafts that stay drafts
 
-The accurate pass runs between 1:00 and 7:00 at night, while the Mac is awake and plugged in. On battery, asleep, at other hours, or with **Fast drafts only**, it just waits, and the log has no line about that. **Run now** on **Activity** starts it at any hour. If the pass had power and time and still did not start, the log says why on a line with `accurate pass skipped:`, and so does **Activity** after **Run now**:
+The accurate pass runs between 1:00 and 7:00 at night, while the Mac is awake and plugged in. On battery, asleep, at other hours, or with **Fast drafts only**, it just waits, and the log has no line about that. **Run now** on **Activity** starts it at any hour. A GPU machine or a cloud client that does the pass needs neither the night nor the power. If the pass had power and time and still did not start, the log says why on a line with `accurate pass skipped:`, and so does **Activity** after **Run now**:
 
 - `no model is chosen yet`: choose **Finish setting up Lectern…** in the menu bar, or pick a model in **Settings → Models**.
 - `its model waits for another network` or `its tools wait for another network`: this Mac is on a hotspot or in Low Data Mode. **Download now** on **Today** fetches the model anyway.
@@ -70,7 +70,7 @@ If **Today** says `meeting-transcriber is not loaded`, look in System Settings �
 
 If the log shows `cannot read …` or `cannot make …` with the name of a folder, Lectern could not open or make your recordings folder. The rest of the line says why: macOS keeps the folder closed, or the disk it is on is not connected. Until that is put right, new recordings wait, the accurate pass is skipped, and no lecture is taken off your list. While a disk is not connected, Lectern can't show the lectures on it. They are back once you connect it.
 
-The first **Record** asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. **Record system audio** asks for Screen & System Audio Recording (macOS uses that setting for system audio; Lectern saves only the audio, not the screen). If permission was denied, Lectern opens that Settings pane and does not start.
+The first **Record** asks for microphone permission. macOS asks once more after the update to 0.0.22, the first notarized version. Later updates should not ask again, but a copy you rebuild yourself can. **Record system audio** asks for Screen & System Audio Recording (macOS uses that setting for system audio; Lectern saves only the audio, not the screen). If permission was denied, Lectern opens that Settings pane and does not start. After the update to 0.0.22, turn Lectern on there again, then quit and reopen it. If it looks on already, turn it off and on.
 
 A message that needs seeing, such as unsaved recordings, no microphone access, no permission to record system audio, a failed save, a disk that is almost full, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item on the menu bar that opens the app.
 
@@ -84,7 +84,7 @@ A recording that could not be saved, for example because the disk with your reco
 
 A recording that an older version of Lectern left has no note of its class. It gets the class that was on the timetable at that time, or the name Meeting.
 
-If the disk is full when you stop a system-audio recording, or Lectern crashes during one, the `.m4a` is cut off and will not open. Lectern then saves the `.live.caf` beside it, which has the same sound. The `.m4a` stays on the list, because it can hold a little more. When you don't need that, click **Move to Trash**.
+If the disk is full when you stop a system-audio recording, or Lectern crashes during one, the `.m4a` is cut off and will not open. What gets saved then, by itself or after a crash with **Save**, is the `.live.caf` beside it, which has the same sound. The `.m4a` stays on the list, because it can hold a little more. When you don't need that, click **Move to Trash**.
 
 ### By hand
 
@@ -127,7 +127,7 @@ If only the draft and the recording are left, you may have deleted the lecture y
 ./transcribe_meetings.py --bring-back --dry-run
 ```
 
-`./transcribe_meetings.py --bring-back` puts all of them back, and with a name in quotes only that one: `./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. It needs the lecture's recording, and it leaves alone what was changed in the last hour. To delete a lecture for good, delete its `.fast` files too.
+`./transcribe_meetings.py --bring-back` puts all of them back, and with a name in quotes only that one: `./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. It needs the lecture's recording, unless the copy in the course folder is whole, and it leaves alone what was changed in the last hour. To delete a lecture for good, delete its `.fast` files too.
 
 A draft can have been cut off as well, and then there is nothing to put back. `--bring-back` names such a lecture. Move its recording from `Meetings/Processed/` or `Meetings/Failed/` into `Meetings/Inbox/`, and it is transcribed again.
 
@@ -143,7 +143,7 @@ A lecture is recorded from this Mac's microphone, or a USB desk mic, even when A
 
 If the lecturer is faint or cut off while people near the Mac are clear, look at **Settings → Recording → Microphone mode**. Voice Isolation keeps the voice nearest to the Mac and filters out the rest. Standard and Wide Spectrum keep the room.
 
-If a file lands in `Failed/`, **Activity** says why, and so does its class on **Today** and in the week on **Schedule**. **Try again** puts the recording back in the Inbox, with its marks, class, slides and another app's transcript. Moving the file back into `Inbox/` yourself does the same.
+If a file lands in `Failed/`, **Activity** says why, and so does its class in the week on **Schedule**. On **Today**, click the class to get to **Activity**. **Try again** puts the recording back in the Inbox, with its marks, class, slides and another app's transcript. Moving the file back into `Inbox/` yourself does the same, but a recording that was in a folder there, such as `One-off/`, has to go back into that folder.
 
 A recording does not go there for a fault that passes. While its speech model is missing, the cloud client can't be reached or refuses its key, or the disk is full, it waits in the Inbox. **Today** says what it waits for, and Lectern tries again every 10 minutes. What a cloud client has already transcribed of a long recording is kept meanwhile and not sent again. This Mac's own draft, which OpenAI's `gpt-transcribe` needs for the times, is kept too. A dropped or synced file waits `SETTLE_SECONDS` (60 by default) until it is unchanged; a recording Lectern itself saved skips that wait.
 

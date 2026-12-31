@@ -2083,7 +2083,7 @@ esac""")
     built = box.root / "repo/app/build"
     same({p.name: p.read_text() for p in sorted(built.iterdir()) if p.is_file()}, {"Lectern-1.0.dmg": inside, "Lectern.dmg": inside}, "the disk images and what they hold")
     same([c.split()[1] for c in stub_calls(box) if c.startswith("hdiutil ")], ["create", "attach", "detach", "convert"], "hdiutil calls")
-    linked = re.findall(r'releases/latest/download/([\w.-]+)', (DOCS / "index.html").read_text())
+    linked = re.findall(r'releases/(?:latest/download|download/v[\d.]+)/([\w.-]+)', (DOCS / "index.html").read_text())
     expect("Lectern.dmg" in linked and set(linked) <= {"Lectern.dmg", "Lectern-Intel.dmg"}, f"the website links to {linked}")
 
 
@@ -2188,6 +2188,26 @@ def release_pages(box: Box):
     got, want = snapshot(pages), snapshot(DOCS / "releases")
     same(sorted(got), sorted(want), "files in docs/releases")
     same([n for n in got if got[n] != want[n]], [], "pages that are not what their Markdown gives")
+
+
+@case("package", "download-links")
+def download_links(box: Box):
+    "A release lets every download link name its version, for each kind of Mac from its own feed. GitHub's latest release could be one for Windows."
+    repo, latest, old = box.root / "repo", f"{CODE}releases/latest/download/", f"{CODE}releases/download/v0.0.21/"
+    shutil.copytree(DOCS / "releases", repo / "docs/releases")
+    text = f"{latest}Lectern.dmg) {old}Lectern-Intel.dmg {old}Lectern-0.0.21.zip"
+    pages = ("README.md", "docs/index.html", "docs/GUIDE.md", "docs/guide/install.html", "docs/guide/sections/install.md")
+    for name in pages:
+        box.write(f"repo/{name}", text)
+    known = feed()[-1]["version"]
+    box.write("repo/docs/appcast.xml", (DOCS / "appcast.xml").read_text())
+    build = [RUN.python, copy_script(box, "tools/build_releases.py")]
+    box.run(build)   # no feed for Intel Macs, so that link stays
+    want = f"{CODE}releases/download/v{known}/Lectern.dmg) {old}Lectern-Intel.dmg {old}Lectern-0.0.21.zip"
+    same({name: (repo / name).read_text() for name in pages}, dict.fromkeys(pages, want), "links")
+    box.write("repo/docs/appcast-intel.xml", "<sparkle:shortVersionString>0.0.9</sparkle:shortVersionString><sparkle:shortVersionString>0.0.100</sparkle:shortVersionString>")
+    box.run(build)
+    same({name: (repo / name).read_text() for name in pages}, dict.fromkeys(pages, want.replace("v0.0.21/Lectern-Intel", "v0.0.100/Lectern-Intel")), "links with a feed for Intel Macs")
 
 
 @case("package", "release-without-its-page")

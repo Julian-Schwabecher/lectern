@@ -11,6 +11,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import osdep
@@ -22,7 +23,7 @@ def intel_mac() -> bool:
     told = os.environ.get("LECTERN_INTEL")
     if told in ("0", "1"):
         return told == "1"
-    return platform.system() == "Darwin" and platform.machine() == "x86_64"
+    return sys.platform == "darwin" and platform.machine() == "x86_64"   # platform.system() asks a service of Windows, which takes a while
 
 
 def onnx_engine() -> bool:

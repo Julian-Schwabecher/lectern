@@ -12,7 +12,7 @@ using Lectern.Core;
 
 namespace Lectern.App.Pages;
 
-public sealed class ActivityPage : ContentControl
+public sealed class ActivityPage : ContentControl, ITicks
 {
     private const string Issues = "https://github.com/Julian-Schwabecher/lectern/issues";
     private readonly IShell shell;
@@ -27,7 +27,8 @@ public sealed class ActivityPage : ContentControl
         Focusable = false;
         Content = new ScrollViewer { Content = column, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         var s = shell.S;
-        this.Live(a => s.Engine.Changed += a, a => s.Engine.Changed -= a, Fill);
+        this.Live(a => { s.Engine.Changed += a; if (s.Health is { } h) h.Changed += a; if (s.Cloud is { } c) c.Changed += a; },
+            a => { s.Engine.Changed -= a; if (s.Health is { } h) h.Changed -= a; if (s.Cloud is { } c) c.Changed -= a; }, Fill);
         void Soon() => Dispatcher.BeginInvoke(() => { if (IsLoaded) Fill(); });
         void Recorded(RecorderStatus _) => Soon();
         void Chosen(Settings _) => Soon();
@@ -35,14 +36,18 @@ public sealed class ActivityPage : ContentControl
         Unloaded += (_, _) => { s.Recorder.Changed -= Recorded; s.Settings.Changed -= Chosen; };
     }
 
+    /// <summary>"3 min ago" moves on by itself.</summary>
+    public void Tick() => Fill();
+
     private void Fill()
     {
         var s = shell.S;
         var jobs = s.Engine.Jobs;
         var download = s.Engine.Download;
         var set = s.Settings.Current;
-        var now = string.Join("\n", [.. jobs.Select(j => $"{j.Stage} {j.Progress is null} {j.Name}"),
-            $"{download.Running} {download.Error is null} {s.Recorder.Status.State == RecorderState.Recording} {set.AccurateModel} {set.NightStart} {set.NightEnd} {set.OnlyOnPower}"]);
+        var now = string.Join("\n", [.. jobs.Select(j => $"{j.Stage} {j.Progress is null} {j.Name} {j.StepNames} {j.Step}"),
+            $"{download.Running} {download.Error is null} {download.Trouble} {s.Recorder.Status.State == RecorderState.Recording} {set.AccurateModel} {set.NightStart} {set.NightEnd} {set.OnlyOnPower}",
+            $"{Passes.AccurateAway(s)}", .. s.Health?.Problems ?? []]);
         if (now != shown)
         {
             shown = now;
@@ -63,6 +68,8 @@ public sealed class ActivityPage : ContentControl
         var download = s.Engine.Download;
         column.Children.Clear();
         updates.Clear();
+
+        if (TodayPage.Attention(s.Health, Ui.Button("Open log", OpenLog)) is { } attention) column.Children.Add(attention);
 
         if (download.Running || download.Error is not null)
         {
@@ -88,7 +95,7 @@ public sealed class ActivityPage : ContentControl
             column.Children.Add(Ui.Card([.. waiting.Select(j =>
             {
                 var row = new Row(Icons.Deadline, j.Job.Name);
-                updates.Add(() => row.About = Current(j.At)?.Detail ?? "");
+                updates.Add(() => row.About = Current(j.At) is { } job ? Format.Join(job.Since is { } at ? "Arrived " + Ago(at) : null, job.Detail) : "");
                 return row;
             })]));
         }
@@ -101,7 +108,10 @@ public sealed class ActivityPage : ContentControl
         }
 
         Head("Accurate pass");
-        column.Children.Add(Ui.Card(Pass()));
+        var ran = Ui.Text("", "Quiet");
+        updates.Add(() => ran.Text = shell.S.Engine.AccurateRan is { } last ? Ago(last) : "Never");
+        var lastRun = new Row(Icons.Deadline, "Last run", null, ran);
+        column.Children.Add(Ui.Card(Pass(), lastRun));
         column.Children.Add(Ui.Text("A second look at each draft. It also writes the final names and the notes.", "Quiet").With(new(0, 8, 0, 0)));
 
         var links = new WrapPanel { Margin = new(0, 24, 0, 0) };
@@ -160,22 +170,66 @@ public sealed class ActivityPage : ContentControl
         var accurate = job.Stage == JobStage.Accurate;
         var grid = Progress(accurate ? Icons.Night : Icons.Document, out var name, out var detail, out var percent, out var bar);
         name.Text = job.Name;
+        var steps = job.Steps.Count > 0 ? Steps(at, job) : null;
         updates.Add(() =>
         {
             if (Current(at) is not { } j) return;
-            detail.Text = Format.Join(accurate ? "Accurate pass" : "Draft", j.Detail);
+            // With steps below it is at work, and they say what it does. A draft that waits says when it was written.
+            var when = j.Since is not { } since ? null : steps is not null ? "Started " + Ago(since)
+                : j.Detail == "Waits for the accurate pass" ? "Draft written " + Ago(since) : null;
+            detail.Text = Format.Join(accurate ? "Accurate pass" : "Draft", steps is null ? j.Detail : null, when);
             Set(bar, percent, j.Name, j.Progress);
         });
-        return grid;
+        if (steps is null) return grid;
+        return new StackPanel { Children = { grid, steps } };
+    }
+
+    private const string Now = "\uEA3B", ToCome = "\uEA3A";   // a full dot and a ring
+
+    /// <summary>What this pass does, one after the other: done, on now with its detail, and to come.</summary>
+    private FrameworkElement Steps(int at, Job job)
+    {
+        var steps = job.Steps;
+        var list = new StackPanel { Margin = new(54, 0, 16, 12) };
+        list.Children.Add(Ui.Text($"{job.Step + 1} of {steps.Count}", "Quiet").Named($"Step {job.Step + 1} of {steps.Count}"));
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var (title, on) = (steps[i], i == job.Step);
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 5, 0, 0) };
+            var icon = Ui.Icon(i < job.Step ? Icons.Done : on ? Now : ToCome, 10, on ? "AccentTextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
+            icon.Width = 14;
+            line.Children.Add(icon);
+            var words = Ui.Text(title, on ? "Strong" : "Body", i > job.Step ? "TextFillColorSecondaryBrush" : null).With(new(6, 0, 0, 0));
+            // The icon alone would not tell a screen reader.
+            words.Named($"{title}, {(i < job.Step ? "done" : on ? "current step" : "to come")}");
+            line.Children.Add(words);
+            if (on)
+            {
+                var about = Ui.Text("", "Quiet").With(new(8, 0, 0, 0));
+                about.VerticalAlignment = VerticalAlignment.Center;
+                line.Children.Add(about);
+                // The job's detail begins with the step's own name.
+                updates.Add(() => about.Text = Current(at)?.Detail is { } all && all.StartsWith(title + ", ") ? all[(title.Length + 2)..] : "");
+            }
+            list.Children.Add(line);
+        }
+        return list;
+    }
+
+    private static string Ago(DateTime at)
+    {
+        var passed = Clock.Now - at;
+        return passed.TotalMinutes < 1 ? "just now" : passed.TotalHours < 1 ? $"{(int)passed.TotalMinutes} min ago"
+            : passed.TotalDays < 1 ? $"{(int)passed.TotalHours} h ago" : Format.Count((int)passed.TotalDays, "day") + " ago";
     }
 
     private FrameworkElement Downloading()
     {
         var grid = Progress(Icons.Download, out var name, out var detail, out var percent, out var bar);
-        detail.Text = "You can record now. Transcripts are written when this is done.";
         updates.Add(() =>
         {
             var d = shell.S.Engine.Download;
+            detail.Text = Format.Join(d.Left, "You can record now. Transcripts are written when this is done.");
             name.Text = d.What ?? "Downloading what transcripts need";
             Set(bar, percent, name.Text, d.Progress);
         });
@@ -184,8 +238,9 @@ public sealed class ActivityPage : ContentControl
 
     private FrameworkElement Broken()
     {
-        var retry = Ui.Button("Try again", () => _ = Download()).Named("Try the download again");
-        var row = new Row(Icons.Warning, "The download did not finish", null, retry);
+        var metered = shell.S.Engine.Download.Trouble == DownloadTrouble.Metered;
+        var retry = metered ? Ui.Button("Download now", () => _ = Download()) : Ui.Button("Try again", () => _ = Download()).Named("Try the download again");
+        var row = new Row(Icons.Warning, metered ? "The download waits" : "The download did not finish", null, retry);
         row.SetResourceReference(Row.IconBrushProperty, "SystemFillColorCriticalBrush");
         updates.Add(() => row.About = shell.S.Engine.Download.Error ?? "");
         return row;
@@ -236,16 +291,20 @@ public sealed class ActivityPage : ContentControl
     private Row Pass()
     {
         var set = shell.S.Settings.Current;
-        if (set.AccurateModel is "off" or "")
-            return new Row(Icons.Model, "Off: the draft is the transcript", "A model for the second pass is chosen in Settings.",
-                Ui.Button("Settings", () => shell.Go(PageKey.Settings)));
-        var model = shell.S.Engine.AccurateModels().FirstOrDefault(m => m.Id == set.AccurateModel);
-        var when = set.NightStart == 0 && set.NightEnd == 0 ? "Only when you press Run now."
-            : $"On this PC, between {set.NightStart}:00 and {set.NightEnd}:00{(set.OnlyOnPower ? ", on power" : "")}.";
-        if (model is { Ready: false }) when += " Its model is not downloaded yet.";
-        var busy = shell.S.Engine.Jobs.Any(j => j.Stage == JobStage.Accurate);
+        // A cloud client goes first, then a GPU machine. Neither waits for the night or needs the model here.
+        var away = Passes.AccurateAway(shell.S);
+        if (away is null && set.AccurateModel is "off" or "")
+            return new Row(Icons.Model, "Off: the draft is the transcript", "A model for the second pass is chosen under Models.",
+                Ui.Button("Models", () => shell.Go(PageKey.Models)));
+        // A draft that only waits is not the pass at work.
+        var busy = shell.S.Engine.Jobs.Any(j => j.Stage == JobStage.Accurate && j.Detail != "Waits for the accurate pass");
         var run = Ui.Button(busy ? "Running…" : "Run now", RunNow);
         run.IsEnabled = !busy;
+        if (away is not null) return new Row(Icons.Cloud, $"On {away}, as soon as a draft is ready", null, run);
+        var model = shell.S.Engine.AccurateModels().FirstOrDefault(m => m.Id == set.AccurateModel);
+        var when = set.NightStart == set.NightEnd ? "Only when you press Run now."
+            : $"On this PC, between {set.NightStart}:00 and {set.NightEnd}:00{(set.OnlyOnPower ? ", on power" : "")}.";
+        if (model is { Ready: false }) when += " Its model is not downloaded yet.";
         return new Row(Icons.Model, model?.Name ?? set.AccurateModel, when, run);
     }
 

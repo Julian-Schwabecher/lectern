@@ -12,6 +12,7 @@ public static class Program
         bool Has(string name) => args.Contains(name);
         string? After(string name) => Array.IndexOf(args, name) is >= 0 and var at && at + 1 < args.Length && !args[at + 1].StartsWith("--") ? args[at + 1] : null;
 
+        if (args is ["--terminal", .. var typed]) return Terminal.Run(typed);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write($"Lectern ended: {e.ExceptionObject}");
         if (Has("--uitest")) return UiTest.Run(After("--uitest") ?? ".");
         if (Has("--selftest-record")) return SelfTest.RecordUntilKilled(After("--file-mic")!);
@@ -40,8 +41,13 @@ public static class Program
         for (var tries = 0; tries < 20 && (one = OneLectern.Take(support)) is null; tries++)
             if (record ? OneLectern.Ask(support, "record", 500) == "recording" : !show || OneLectern.Ask(support, "show", 500) == "shown") return 0;
         if (one is null) return 1;
+        Action? last = null;
+        int code;
         using (one)
         {
+            // Before anything has read the old settings.
+            Log.File = PathsOf.Resolve(SettingsStore.ChosenMeetings(support)).LogFile();
+            FactoryReset.Run(support);
             using var services = LecternServices.Create(new(fileMicrophone));
             var app = new App();
             app.InitializeComponent();
@@ -49,6 +55,7 @@ public static class Program
             app.DispatcherUnhandledException += (_, e) => { Log.Write($"window: {e.Exception}"); e.Handled = true; };
             using var shell = new Shell(services.Services);
             services.ShowWindow += () => app.Dispatcher.BeginInvoke(shell.Show);
+            var terminal = new TerminalHost(services.Recorder, name => services.Services.Library.Classes.Contains(name) || services.Services.Schedule.Times.Any(t => t.Class == name));
             app.Startup += (_, _) =>
             {
                 // At sign-in only the tray icon comes, not the window.
@@ -58,6 +65,7 @@ public static class Program
                 {
                     if (asked == "show") { app.Dispatcher.BeginInvoke(shell.Show); return "shown"; }
                     if (asked == "record") { _ = services.Recorder.StartAsync(new(null, null)); return "recording"; }
+                    if (asked.StartsWith("terminal ")) return terminal.Answer(asked["terminal ".Length..]);
                     if (asked == "quit" && services.Recorder.IsRecording) return "recording";
                     // Not for long: whoever asks waits a second, and a window that is stuck has nobody typing in it.
                     var typed = false;
@@ -68,7 +76,17 @@ public static class Program
                     return "quitting";
                 });
             };
-            return app.Run();
+            code = app.Run();
+            last = services.AtTheEnd;
         }
+        // Now nothing records any more, and another Lectern may run: an update's installer starts.
+        if (last is null) return code;
+        try { last(); }
+        catch (Exception)
+        {
+            // It is in the log. Without an installer nobody else would start Lectern again.
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false })?.Dispose();
+        }
+        return code;
     }
 }

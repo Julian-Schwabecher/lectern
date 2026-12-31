@@ -6,11 +6,11 @@ namespace Lectern.Windows;
 public sealed record LecternOptions(string? FileMicrophone = null, bool Test = false);
 
 /// <summary>Everything behind the window. One per process, made by Program.</summary>
-public sealed class LecternServices : IDisposable
+public sealed partial class LecternServices : IDisposable
 {
     const string AppId = "Schwabecher.Lectern";
 
-    public Services Services { get; }
+    public Services Services { get; private set; }
     /// <summary>The shortcut of Settings was pressed, or a notification without a button was clicked.</summary>
     public event Action? ShowWindow;
 
@@ -39,11 +39,14 @@ public sealed class LecternServices : IDisposable
         var paths = PathsOf.Resolve(SettingsStore.ChosenMeetings(PathsOf.Support()));
         Log.File = paths.LogFile();
         _settings = new SettingsStore(paths, options.Test ? new NoTasks() : new ScheduledTasks(), _exe);
-        _schedule = new Schedule(paths);
+        _schedule = new Schedule(paths, pages: new PageReader(paths, _children), bin: new RecycleBin());
         var devices = options.FileMicrophone is { } file ? (ISoundDevices)new FileDevices(file) : new WasapiDevices();
         // First of all: from here on a leftover of the last time is on its way to the Inbox.
-        Recorder = new Recorder(paths, devices, _window, new FfmpegEncoder(() => paths.Tool("ffmpeg"), _children), _schedule,
-            () => _settings.Current.MicrophoneId, where: () => PathsOf.Resolve(_settings.Current.MeetingsFolder));
+        Recorder = new Recorder(paths, devices, _window, Encoder(paths), _schedule,
+            () => _settings.Current.MicrophoneId, where: () => PathsOf.Resolve(_settings.Current.MeetingsFolder))
+        {
+            BitRate = () => SoundQuality.BitRate(_settings.Current.AudioQuality), Keys = Keys, Softened = Softened(paths),
+        };
         _library = new Library(paths, new RecycleBin(), _children);
         _engine = new Engine(paths, _settings, _children, _exe);
         _reminder = new RecordReminder(Path.Combine(paths.Support, "asked.json"));
@@ -63,6 +66,13 @@ public sealed class LecternServices : IDisposable
         Recorder.Changed += s => { if (s.State == RecorderState.Recording) { _notifications.Hide("reminder"); _notifications.Hide("rest"); } };
         _library.Imported += () => { if (!options.Test) _engine.RunNow(); };
         _library.Changed += _schedule.Refresh;   // a lecture that was moved or renamed can be the recording of another class
+        StartCalendars();
+        StartClasses();
+        StartStudy();
+        StartModels();
+        StartApp();
+        StartLibrary();
+        StartAccount();
         _settings.Changed += Apply;
         _window.ShortcutPressed += Shortcut;
         _minute = new Timer(_ => Remind(), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15));
@@ -76,6 +86,22 @@ public sealed class LecternServices : IDisposable
             _ = _engine.ResumeAsync();
         });
     }
+
+    // Parts with a file of their own, LecternServices.<name>.cs. Each may add to Services: `Services = Services with { … }`.
+    partial void StartCalendars();
+    partial void StopCalendars();
+    partial void StartClasses();
+    partial void StopClasses();
+    partial void StartStudy();
+    partial void StopStudy();
+    partial void StartModels();
+    partial void StopModels();
+    partial void StartApp();
+    partial void StopApp();
+    partial void StartLibrary();
+    partial void StopLibrary();
+    partial void StartAccount();
+    partial void StopAccount();
 
     sealed class NoTasks : IScheduledTasks
     {
@@ -127,7 +153,7 @@ public sealed class LecternServices : IDisposable
         {
             if (!_options.Test) ShowNotices();
             if (_options.Test || !_settings.Current.Reminders || !_settings.Current.SetUp) return;
-            if (_schedule.Due(_reminder, Recorder.IsRecording, PcInUse.Now()) is not { } slot) return;
+            if (_schedule.Due(_reminder, Recorder.IsRecording, PcInUse.Now(), RemindAfter) is not { } slot) return;
             Log.Write($"record-reminder: asks about {slot.Key}");
             _notifications.Show("reminder", slot.IsEvent ? $"Record {slot.ClassName}?" : $"Record the {slot.ClassName} {slot.Kind}?",
                 $"It started at {slot.Start:t}" + (slot.Room.Length > 0 ? $", {slot.Room}." : "."), RecordReminder.Stays,
@@ -153,6 +179,13 @@ public sealed class LecternServices : IDisposable
         _minute.Dispose();
         Recorder.Dispose();
         _live.Drop();
+        StopAccount();   // first: it still reads and writes lectures
+        StopCalendars();
+        StopClasses();
+        StopStudy();
+        StopModels();
+        StopApp();
+        StopLibrary();
         _notifications.Hide("reminder");
         _notifications.Hide("rest");
         _engine.Dispose();

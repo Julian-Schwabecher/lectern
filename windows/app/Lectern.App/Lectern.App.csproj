@@ -12,11 +12,21 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Lectern.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Published with machine code in it, so that a start does not wait for the compiler. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
     <!-- WPF's Fluent theme is still marked as an experiment. -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Lectern.Windows/Lectern.Windows.csproj" />
     <Resource Include="Lectern.ico" />
+    <Content Include="record-meeting.cmd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- 30 MB more for the little of it that is used. -->
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+  </ItemGroup>
+  <!-- The icon's colours, the same drawings as on the Mac. -->
+  <ItemGroup>
+    <Resource Include="../../../app/icon/palettes.tsv" Link="icon/palettes.tsv" />
+    <Resource Include="../../../app/icon/tiles/11/*.png" Link="icon/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

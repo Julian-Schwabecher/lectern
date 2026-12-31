@@ -21,7 +21,7 @@
 <link rel="icon" type="image/png" sizes="256x256" href="images/icon-256.png">
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Lectern","applicationCategory":"EducationalApplication","operatingSystem":"macOS 14 or later, Apple Silicon","description":"Records lectures from the menu bar and transcribes them on the same Mac.","url":"https://lecternrecord.app/","downloadUrl":"https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg","image":"https://lecternrecord.app/images/og-card.png","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Lectern","applicationCategory":"EducationalApplication","operatingSystem":"macOS 14 or later","description":"Records lectures from the menu bar and transcribes them on the same Mac.","url":"https://lecternrecord.app/","downloadUrl":"https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg","image":"https://lecternrecord.app/images/og-card.png","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 </script>
 <style>
   /* ---------- tokens: day by default, night for dark mode and for .night bands ---------- */
@@ -758,7 +758,7 @@
       <button class="btn" data-send type="button"><svg aria-hidden="true" class="i"><use href="#i-up"/></svg><span>Send this to my Mac</span></button>
       <a class="btn quiet" href="https://github.com/Julian-Schwabecher/lectern">Source on GitHub</a>
     </div>
-    <p class="fine">Free and open source. For lectures in English, on a Mac with an M1 chip or newer and macOS 14 or later.</p>
+    <p class="fine">Free and open source. For lectures in English, on a Mac with an M1 chip or newer and macOS 14 or later. <a href="#intel">Intel Mac?</a></p>
   </div>
 
   <div class="stage">
@@ -865,7 +865,7 @@
               <div class="fr"><span class="tile" style="--t: #7d7d83"><svg aria-hidden="true" class="i"><use href="#i-clock"/></svg></span><span class="t">Last run</span><span class="v">13 h ago</span></div>
             </div>
             <p class="note">A second look at each draft. It also writes the final names and the notes.</p>
-            <p class="btns"><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-folder"/></svg>Transcripts</span><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-tray"/></svg>Inbox</span><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-doc"/></svg>Log</span></p>
+            <p class="btns"><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-folder"/></svg>Transcripts</span><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-tray"/></svg>Inbox</span><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-doc"/></svg>Log</span><span class="wb dup"><svg aria-hidden="true" class="i"><use href="#i-ask"/></svg>Report a problem…</span></p>
           </div>
 
           <div class="pg p-lectures lec" role="tabpanel" id="p-lectures" aria-labelledby="t-lectures">
@@ -1020,7 +1020,7 @@
       <ol class="stops" role="list">
         <li><span class="tm">10:10 a.m.</span><h3>You press Record</h3><p>About every 90 seconds, Lectern transcribes the stretch that just finished.</p></li>
         <li><span class="tm">11:03 a.m.</span><h3>The draft is ready</h3><p>Most of the lecture is already transcribed when you press Stop. The last stretch and the speaker labels take a few minutes more.</p></li>
-        <li><span class="tm">1:38 a.m.</span><h3>The second pass runs</h3><p>Between 1 and 7 a.m., while the Mac is awake and plugged in, every draft is transcribed again. Lectern keeps a plugged-in Mac awake until that is done. A Mac with 16 GB of memory uses a larger model for it.</p></li>
+        <li><span class="tm">1:38 a.m.</span><h3>The second pass runs</h3><p>Between 1 and 7 a.m., while the Mac is awake and plugged in, every draft is transcribed again. Lectern keeps a plugged-in Mac awake until that is done. It uses a larger model than the draft.</p></li>
         <li><span class="tm">Morning</span><h3>The final version is there</h3><p>It has taken the draft's place. The draft is kept next to it, in case you want to compare.</p></li>
       </ol>
     </div>
@@ -1157,10 +1157,12 @@ civility</pre></div>
     <dl class="more">
       <div><dt>Slides</dt><dd>Attach a PDF or PowerPoint deck, and the transcript shows where the lecture moves to another slide.</dd></div>
       <div><dt>Marks</dt><dd>Didn't follow, This matters, Deadline. One click while you record leaves a timestamp in the transcript.</dd></div>
+      <div><dt>Corrections</dt><dd>Correct a paragraph or name a speaker in Lectern. The second pass keeps your changes, or tells you which it could not place.</dd></div>
+      <div><dt>Study tools</dt><dd><a href="guide/study-tools.html">Put a class's transcripts into one file</a> for Gemini Notebook, ChatGPT or Claude. Lectern itself sends nothing.</dd></div>
       <div><dt>Old recordings</dt><dd>Drop in audio or video, or <a href="guide/import.html">import exports</a> from Otter, Zoom, Descript, Rev and other apps.</dd></div>
       <div><dt>Canvas</dt><dd>Start a class's word list from the documents your school keeps in Canvas.</dd></div>
       <div><dt>Online classes</dt><dd>Record the sound of one app on the Mac, such as a browser or a call.</dd></div>
-      <div><dt>Plain files</dt><dd>Each transcript is a Markdown text file, with subtitles (<code>.srt</code>) and a data file (JSON) beside it, in a folder you choose. An hour of audio takes about 45 MB.</dd></div>
+      <div><dt>Plain files</dt><dd>Each transcript is a Markdown text file, with subtitles (<code>.srt</code>) and a data file (JSON) beside it, in a folder you choose. An hour of audio takes about 43 MB.</dd></div>
       <div><dt>Audio rating</dt><dd>The second pass rates each lecture good, fair or poor, so you know which ones to listen to again.</dd></div>
       <div><dt>Shortcut</dt><dd>Set a keyboard shortcut that starts and stops a recording from any app.</dd></div>
     </dl>
@@ -1173,7 +1175,7 @@ civility</pre></div>
     <div>
       <h2 id="privacy-h">Nothing goes to an AI service unless you turn it on</h2>
       <p class="sub">By default, recording, both passes, speaker labels and sorting all run on your Mac. Lectern has no server and no accounts.</p>
-      <p class="sub">The first time you open Lectern, it asks where your lectures go. If you leave it at iCloud Drive, Apple syncs them to your own account. To keep them off iCloud, choose This Mac only. They then go in Documents, so check that iCloud isn't syncing Documents too. The link to your iPhone and iPad, off until you turn it on, uses your private iCloud whichever folder you choose. If you change this later, the lectures you have stay where they are, and Lectern shows only what is in the new folder. To see the old ones in Lectern again, <a href="guide/privacy.html#default-everything-runs-on-this-mac">move their files over</a>.</p>
+      <p class="sub">The first time you open Lectern, it asks where your lectures go. If you leave it at iCloud Drive, Apple syncs them to your own account. To keep them off iCloud, choose This Mac only. They then go in Documents, so check that iCloud isn't syncing Documents too. If you change this later, the lectures you have stay where they are, and Lectern shows only what is in the new folder. To see the old ones in Lectern again, <a href="guide/privacy.html#default-everything-runs-on-this-mac">move their files over</a>. A link to your iPhone and iPad is planned. It can't be turned on in 0.0.22, and it will use your private iCloud whichever folder you choose.</p>
       <p class="rules"><b>Ask before you record.</b> Many schools require the instructor's permission to record a class, and some courses forbid giving course material to AI services. Check the rules first, and check again before you turn on Claude or an online transcription service.</p>
     </div>
     <div class="pv">
@@ -1200,7 +1202,7 @@ civility</pre></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-3" aria-describedby="pd-3" data-to="Claude" data-moves></button>
       </div>
       <div class="pv-row">
-        <div><b id="pv-4">Write study notes and flashcards with Claude</b><p id="pd-4">The transcript's text goes to Claude. The audio never does.</p></div>
+        <div><b id="pv-4">Write study notes and flashcards with Claude</b><p id="pd-4">The transcript goes to Claude, with the speakers' names and times, the slide markers, the class's name, the name of the folder its course folder is in, and the lecture's date and time (or its name, without a date). The audio never does.</p></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-4" aria-describedby="pd-4" data-to="Claude"></button>
       </div>
       <div class="pv-row">
@@ -1212,7 +1214,7 @@ civility</pre></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-6" aria-describedby="pd-6" data-to="Google"></button>
       </div>
       </div>
-      <p class="pv-note" id="pv-note">These switches only show what each choice sends. Lectern also checks for updates about once an hour and downloads its models once. Neither sends a recording. <a href="guide/privacy.html">Privacy in full</a></p>
+      <p class="pv-note" id="pv-note">These switches only show what each choice sends. Lectern also checks for updates about once an hour and downloads them, and it downloads its tools and models. None of that sends a recording. Report a problem, in the Help menu, opens a form on GitHub with your versions of Lectern and macOS, your chip and your memory filled in. Suggest something does the same with only the version of Lectern. <a href="guide/privacy.html">Privacy in full</a></p>
     </div>
   </div>
 </section>
@@ -1256,6 +1258,7 @@ civility</pre></div>
       </div>
       <dl class="needs">
         <div><dt>Mac</dt><dd>M1 chip or newer, macOS 14 or later. Apple menu → About This Mac shows your chip, macOS and memory.</dd></div>
+        <div id="intel"><dt>Intel Mac</dt><dd>If About This Mac shows an Intel processor, download <a href="https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern-Intel.dmg">Lectern-Intel.dmg</a> instead. It records by day and transcribes at night, while the Mac is awake, plugged in and open. You read the lecture the next morning. It needs macOS 14 or later and downloads about 0.8 GB. <a href="guide/intel.html">What is different</a></dd></div>
         <div><dt>First launch</dt><dd>Downloads the speech models once: about 5.4 GB with 16 GB of memory, about 3.7 GB with 8 GB. You can record meanwhile. The first transcript needs only about 0.6 GB of that.</dd></div>
         <div><dt>Language</dt><dd>Made for lectures in English. A class can have another language.</dd></div>
         <div><dt>In class</dt><dd>Keep the lid open. A closed MacBook switches its microphone off.</dd></div>
@@ -1268,7 +1271,7 @@ civility</pre></div>
 <pre tabindex="0"><code>git clone https://github.com/Julian-Schwabecher/lectern.git
 cd lectern
 ./install.sh</code></pre></div>
-        <p>This needs Apple's Xcode Command Line Tools: <code>xcode-select --install</code>.</p>
+        <p>This needs Apple's Xcode Command Line Tools, version 26.4 or later, on macOS 26.2 or later: <code>xcode-select --install</code>.</p>
       </details>
       <p class="vh" role="status" id="say"></p>
     </div>
@@ -1299,6 +1302,10 @@ cd lectern
         <p>Not unless you choose them in Settings. Lectern uses the Mac's own microphone, or a USB desk microphone if one is plugged in, so it hears the room. Your AirPods stay free for listening.</p>
       </details>
       <details>
+        <summary>Does it work on an Intel Mac?</summary>
+        <p>Yes, with a download of its own. An Intel Mac is slow at transcribing, so it only records during the day and makes one transcript of each lecture at night. There is no draft after class, no second pass and no chapters. <a href="guide/intel.html">What to do each night</a></p>
+      </details>
+      <details>
         <summary>Can it transcribe recordings I already have?</summary>
         <p>Yes. Drop an audio or video file anywhere on Lectern's window and it is transcribed like a new recording. Exports from Otter and other transcription apps go in through <a href="guide/import.html">Transfer / Import</a>, in Settings.</p>
       </details>
@@ -1308,7 +1315,7 @@ cd lectern
       </details>
       <details>
         <summary>Is there a version for iPhone, iPad or Windows?</summary>
-        <p>Lectern itself runs only on a Mac: one MacBook records and transcribes. A recording from your iPhone or iPad can <a href="guide/recording.html#recordings-from-your-iphone-or-ipad">come through your private iCloud</a>, once you turn that on, and you can copy one from any other device into Lectern's Inbox folder.</p>
+        <p>Lectern is made for the Mac: one MacBook records and transcribes. For Windows there is a <a href="https://github.com/Julian-Schwabecher/lectern/releases?q=windows-v">test version</a>, which isn't ready to rely on. A recording from your phone, tablet or any other device can be copied into Lectern's Inbox folder. A link that <a href="guide/recording.html#recordings-from-your-iphone-or-ipad">brings recordings from your iPhone or iPad through your private iCloud</a> is planned, but can't be turned on in 0.0.22.</p>
       </details>
       <details>
         <summary>What does it cost?</summary>

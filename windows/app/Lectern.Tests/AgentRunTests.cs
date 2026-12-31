@@ -10,6 +10,14 @@ public sealed class UnixFactAttribute : FactAttribute
     }
 }
 
+public sealed class UnixTheoryAttribute : TheoryAttribute
+{
+    public UnixTheoryAttribute()
+    {
+        if (OperatingSystem.IsWindows()) Skip = "a shell script stands in for Python";
+    }
+}
+
 public static class Script
 {
     /// <summary>Written by a shell of its own. A file that this process has open for writing is inherited by whatever
@@ -83,7 +91,7 @@ public sealed class AgentRunTests : IDisposable
 
         Assert.Equal(1, _children.Adopted);
         var lines = Log.Split('\n');
-        Assert.Contains($"args {_f.Paths.Script()} --nightly", lines);
+        Assert.Contains($"args -mtranscribe_meetings --nightly", lines);
         Assert.Contains($"cwd {_f.Paths.Engine}", lines);
         Assert.Contains("haiku 0 me@gpu-box nightly 1 1", lines);
         Assert.Contains($"{_f.Paths.Support}|{_f.Paths.Meetings}|{_f.Paths.Tool("ffmpeg")}", lines);

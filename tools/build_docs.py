@@ -48,7 +48,14 @@ PAGES = [
         "title": "Install",
         "group": "Start",
         "kind": "Tutorial",
-        "blurb": "Download Lectern on an Apple Silicon Mac, answer two questions, and record.",
+        "blurb": "Download Lectern on your Mac, answer two questions, and record.",
+    },
+    {
+        "slug": "intel",
+        "title": "Lectern on an Intel Mac",
+        "group": "Start",
+        "kind": "How-to",
+        "blurb": "Which download to take, what is different, and what to do each night.",
     },
     {
         "slug": "first-recording",
@@ -704,7 +711,7 @@ def home_body() -> tuple[str, list[tuple[int, str, str]]]:
         '<p class="kicker">Documentation</p>',
         "<h1>Lectern docs</h1>",
         '<p class="lede">Install Lectern, record a lecture, and find every setting. The pages follow the job you are doing: start, use, understand, then look something up.</p>',
-        '<p class="note">Mac only, for now. Many schools require the instructor\'s permission to record a class. Check the rules before you record.</p>',
+        '<p class="note">These pages are about the Mac. Many schools require the instructor\'s permission to record a class. Check the rules before you record.</p>',
         '<ol class="path">',
         '<li><a href="install.html">Install</a></li>',
         '<li><a href="first-recording.html">First recording</a></li>',
@@ -823,7 +830,7 @@ def search_payload(pages: list[list], sections: list[list]) -> str:
 
 
 def not_found_html() -> str:
-    """A self-contained page. It is served for any missing address under /lectern/, at any depth,
+    """A self-contained page. It is served for any missing address on the website, at any depth,
     so it has inline CSS and absolute links."""
     meta = head_meta(
         "Page not found · Lectern",
@@ -1000,7 +1007,7 @@ def main() -> None:
     search_rows: list[list] = []
     home_intro = plain_inline(
         "Install Lectern, record a lecture, and find every setting. The pages follow the job you are doing: "
-        "start, use, understand, then look something up. Mac only, for now. Many schools require the "
+        "start, use, understand, then look something up. These pages are about the Mac. Many schools require the "
         "instructor's permission to record a class. Check the rules before you record."
     )
     for heading, anchor, text, parent in home_sections(home_intro):

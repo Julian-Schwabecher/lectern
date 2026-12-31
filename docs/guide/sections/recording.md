@@ -4,7 +4,7 @@ Capture a lecture from the microphone, from one app's sound, or from a file you 
 
 > Many schools require the instructor's permission to record a class. Check the rules before you record.
 
-Lectern records on this Mac and saves the file in `Meetings/Inbox/`. The default folder is `iCloud Drive/Meetings` (`~/Documents/Lectern` without iCloud Drive). Set up… can point that folder somewhere else. After Stop, the transcriber picks the file up within minutes. How that draft becomes a finished transcript is on [How transcription works](pipeline.html).
+Lectern records on this Mac and saves the file in `Meetings/Inbox/`. The default folder is `iCloud Drive/Meetings` (`~/Documents/Lectern` without iCloud Drive). Set up… can point that folder somewhere else. After Stop, the transcriber picks the file up within minutes, or on an [Intel Mac](intel.html) the next night. How that draft becomes a finished transcript is on [How transcription works](pipeline.html).
 
 For the first short lecture, start with [First recording](first-recording.html). This page is the day-to-day path.
 
@@ -49,7 +49,7 @@ While it records, Lectern needs about 0.4 GB an hour on the startup disk. **Toda
 
 **Record** on the menu bar, **Record** in the window, and the global shortcut all start a microphone recording. Use this for a class in the room.
 
-The first **Record** asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. If access was denied, Lectern opens System Settings → Privacy & Security → Microphone and does not start.
+The first **Record** asks for microphone permission. macOS asks once more after the update to 0.0.22, the first notarized version. Later updates should not ask again, but a copy you rebuild yourself can. If access was denied, Lectern opens System Settings → Privacy & Security → Microphone and does not start.
 
 The menu under the class on **Today** names the microphone Lectern will use, and changes it. Input volume, quality and the [microphone mode](#microphone-mode) are in **Settings → Recording**. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.
 
@@ -148,7 +148,7 @@ Drop audio or video anywhere on the main window to put it in the Inbox, or choos
 
 You can also save a QuickTime or Voice Memos recording into the Inbox folder. Common audio and video formats work: `m4a`, `mp3`, `wav`, `mp4`, `mov`, and so on. A dropped or synced file must sit unchanged for 60 seconds before it is processed. A recording Lectern itself saved skips that wait.
 
-To transcribe a recording made on another device, copy the file into `Meetings/Inbox`. Lectern itself records on a Mac only; see [iPhone and iPad](platforms.html). A recording from your iPhone or iPad can also [come through iCloud](#recordings-from-your-iphone-or-ipad).
+To transcribe a recording made on another device, copy the file into `Meetings/Inbox`. Lectern itself has no app for your iPhone or iPad yet; see [iPhone and iPad](platforms.html). A link that brings recordings from your iPhone or iPad [through iCloud](#recordings-from-your-iphone-or-ipad) is planned.
 
 `5 people`, `5 speakers`, or `5p` in a recording's name tells the speaker labels how many voices to expect. The date and the start time in a name are not read as a number of people.
 

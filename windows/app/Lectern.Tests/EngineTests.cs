@@ -19,7 +19,7 @@ public sealed class EngineTests : IDisposable
 
     Engine Engine(string lecternExe = "no-such-program")
     {
-        var engine = new Engine(_f.Paths, _settings, _children, lecternExe);
+        var engine = new Engine(_f.Paths, _settings, _children, lecternExe) { FreeBytes = () => long.MaxValue };
         _open.Add(engine);
         return engine;
     }
@@ -63,7 +63,7 @@ public sealed class EngineTests : IDisposable
             [
                 new("2026-11-04 14.10 Limits", JobStage.Waiting, null, "The disk is full."),
                 new("Waves", JobStage.Waiting, null, "The disk is full."),
-                new("a", JobStage.Accurate, null, "Waits for the accurate pass"),
+                new("a", JobStage.Accurate, null, "Waits for the accurate pass") { Since = DateTimeOffset.FromUnixTimeSeconds(1).LocalDateTime },
                 new("broken.mp3", JobStage.Failed, null, "No sound in it."),
                 new("Talk", JobStage.Failed, null, null),
             ], engine.Jobs);
@@ -82,6 +82,28 @@ public sealed class EngineTests : IDisposable
         Cache("meeting-transcriber.status", "accurate off\ndraft 1 60 Physics/a.json\n");
         engine.Poll();
         Assert.DoesNotContain(engine.Jobs, j => j.Stage == JobStage.Accurate);
+    }
+
+    [Fact]
+    public void StepsAndSinceWhen()
+    {
+        Cache("meeting-transcriber.job", """{"kind": "draft", "name": "a.m4a", "started": 1800000000.5, "stage": "transcribing", "stages": ["preparing", "transcribing"]}""");
+        Cache("meeting-transcriber.status", "inbox 1800000100 Physics/Waves.m4a\ndraft 1800000200 3000 b.json\n");
+        Meeting("Inbox/Physics/Waves.m4a");
+        Meeting("Transcripts/b.json");
+        Hold("meeting-transcriber.lock");
+        var engine = Engine();
+        static DateTime At(long seconds) => DateTimeOffset.FromUnixTimeSeconds(seconds).LocalDateTime;
+        var running = engine.Jobs[0];
+        Assert.Equal(["Preparing audio", "Transcribing"], running.Steps);
+        Assert.Equal(1, running.Step);
+        Assert.Equal(At(1800000000).AddSeconds(0.5), running.Since);
+        Assert.Equal(At(1800000100), engine.Jobs[1].Since);
+        Assert.Equal(At(1800000200), engine.Jobs[2].Since);
+
+        Assert.Null(engine.AccurateRan);
+        Cache("meeting-transcriber-nightly.ran");
+        Assert.NotNull(engine.AccurateRan);
     }
 
     [Fact]
@@ -154,7 +176,7 @@ public sealed class EngineTests : IDisposable
         _settings.Save(new());   // a change of settings asks again
         await Until(() => engine.DraftModels()[0].Ready);
         Assert.Equal([new("v2", "Parakeet v2", "English.", 5, true, true)], engine.DraftModels());
-        Assert.Equal([new("cohere2", "Cohere", "No graphics card.", 7, false, false)], engine.AccurateModels());
+        Assert.Equal([new("cohere2", "Cohere", "", 7, false, false) { WhyNot = "No graphics card." }], engine.AccurateModels());
     }
 
     [UnixFact]
@@ -171,7 +193,8 @@ public sealed class EngineTests : IDisposable
         engine.Changed += () => seen.Add(engine.Download);
         await engine.DownloadAsync();
         Assert.Contains(seen, s => s is { Running: true, What: "Parakeet v2", Progress: 0.25 });
-        Assert.Equal(new(false, null, 0.25, "it broke"), engine.Download);
+        Assert.Equal(new(false, null, 0.25, "Lectern could not download what transcripts need, and tries again by itself. Details are in the log.")
+            { Trouble = DownloadTrouble.Other }, engine.Download);
     }
 
     [UnixFact]
@@ -180,9 +203,9 @@ public sealed class EngineTests : IDisposable
         Folders.Put(Path.Combine(_f.Paths.Engine, "install_accurate.py"));
         Script.Put(_f.Paths.Python(), $$"""
             case "$1 $2" in
-              *"models.py choices") echo '{"fast": [], "accurate": [{"id": "off", "fits": true, "ready": true}, {"id": "cohere2", "download_bytes": 0, "ready": true, "fits": true}]}' ;;
-              *"models.py download") echo '{"finished": true}' ;;
-              *install_accurate.py*) echo 'install-accurate: progress 50 100 torch'
+              *"-mmodels choices") echo '{"fast": [], "accurate": [{"id": "off", "fits": true, "ready": true}, {"id": "cohere2", "download_bytes": 0, "ready": true, "fits": true}]}' ;;
+              *"-mmodels download") echo '{"finished": true}' ;;
+              *-minstall_accurate*) echo 'install-accurate: progress 50 100 torch'
                 mkdir -p "{{Path.GetDirectoryName(_f.Paths.VenvPython())}}" && touch "{{_f.Paths.VenvPython()}}" ;;
             esac
             """);
@@ -208,9 +231,9 @@ public sealed class EngineTests : IDisposable
         var marker = Path.Combine(_f.Paths.Support, "tools");
         Script.Put(_f.Paths.Python(), $$"""
             case "$1 $2" in
-              *"models.py choices") echo '{"fast": [], "accurate": [{"id": "cohere2-cpu", "download_bytes": 0, "ready": true, "fits": true}]}' ;;
-              *"models.py download") echo '{"finished": true}' ;;
-              *install_accurate.py*) touch "{{marker}}" ;;
+              *"-mmodels choices") echo '{"fast": [], "accurate": [{"id": "cohere2-cpu", "download_bytes": 0, "ready": true, "fits": true}]}' ;;
+              *"-mmodels download") echo '{"finished": true}' ;;
+              *-minstall_accurate*) touch "{{marker}}" ;;
             esac
             """);
         _settings.Save(new() { AccurateModel = "cohere2-cpu", SetUp = true });
@@ -252,7 +275,7 @@ public sealed class EngineTests : IDisposable
     public async Task DisposeStopsADownloadAndStartsNothingMore()
     {
         var starts = Path.Combine(_f.Paths.Support, "starts");
-        Script.Put(_f.Paths.Python(), $"echo \"$2\" >> \"{starts}\"\n"
+        Script.Put(_f.Paths.Python(), $"[ \"$2\" = download ] || exit 1\necho \"$2\" >> \"{starts}\"\n"
             + """
             echo '{"what": "Parakeet v2", "done": 50, "total": 100}'
             sleep 30

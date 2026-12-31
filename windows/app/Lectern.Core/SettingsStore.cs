@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace Lectern.Core;
 
 /// <summary>settings.json in the support folder, and what follows from it: the agents' files and the scheduled tasks.</summary>
-public sealed class SettingsStore : ISettingsStore
+public sealed partial class SettingsStore : ISettingsStore
 {
     readonly LecternPaths _paths;
     readonly IScheduledTasks _tasks;
@@ -103,7 +103,7 @@ public sealed class SettingsStore : ISettingsStore
         try
         {
             // The agents' files first: a switch that was just turned off must not stay on where the engine reads it.
-            AgentFiles.Write(_paths, settings);
+            WriteAgents(settings);
             var file = _paths.SettingsFile();
             var root = AgentFiles.ReadOrSetAside(file) ?? [];
             foreach (var (name, value) in JsonSerializer.SerializeToNode(settings, Files.Json)!.AsObject())
@@ -133,7 +133,7 @@ public sealed class SettingsStore : ISettingsStore
         {
             late = _unread;
             if (!ReadAtLast()) return;
-            AgentFiles.Write(_paths, Current);
+            WriteAgents(Current);
             UpdateTasks(Current, force: true);
         }
         if (late) Changed?.Invoke(Current);
@@ -141,7 +141,7 @@ public sealed class SettingsStore : ISettingsStore
 
     void TryWriteAgents(Settings settings)
     {
-        try { AgentFiles.Write(_paths, settings); }
+        try { WriteAgents(settings); }
         catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"the agents' files could not be written: {e.Message}"); }
     }
 

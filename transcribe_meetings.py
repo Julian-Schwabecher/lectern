@@ -1499,6 +1499,35 @@ def transcribe_onnx(wav: Path, vocab: Path | None = None) -> list[Word]:
     return words
 
 
+SPEAKERS_KEPT = CACHES / "meeting-transcriber-speakers"  # who spoke when in a draft's sound, for its accurate pass: only times
+
+
+def speakers_kept(wav: Path, num_speakers: int | None) -> Path:
+    """Where the answer about this sound is kept, by these models with these settings."""
+    import intel_engine
+    import models
+    for old in SPEAKERS_KEPT.glob("*.json*"):
+        with contextlib.suppress(OSError):
+            if time.time() - old.stat().st_mtime > 30 * 86400:
+                old.unlink()
+    with open(wav, "rb") as f:
+        said = hashlib.file_digest(f, "sha256")
+    said.update(repr((num_speakers, intel_engine.WINDOW_SHIFT, intel_engine.SPEAKERS_APART,
+                      sorted(models.ONNX_FILES["speaker-diarization"].items()))).encode())
+    return SPEAKERS_KEPT / f"{said.hexdigest()}.json"
+
+
+def diarize_once(wav: Path, num_speakers: int | None) -> list[Segment]:
+    """diarize_onnx(), or what it said when the draft was made: the accurate pass asks the same about the same sound."""
+    kept = speakers_kept(wav, num_speakers)
+    with contextlib.suppress(OSError, ValueError, TypeError):
+        return [Segment(who, start, end) for who, start, end in json.loads(kept.read_text())]
+    segs = diarize_onnx(wav, num_speakers)
+    with contextlib.suppress(OSError):
+        atomic_write(kept, json.dumps([[s.speaker, s.start, s.end] for s in segs]))
+    return segs
+
+
 def diarize_onnx(wav: Path, num_speakers: int | None) -> list[Segment]:
     engine = OnnxEngine("diarize", wav, "--model", onnx_folder("speaker-diarization"),
                         *(["--speakers", str(num_speakers)] if num_speakers else []))
@@ -2117,6 +2146,12 @@ def _live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None,
         log("live draft: skipped until this Mac is allowed to transcribe")
         return 0
     if osdep.WINDOWS:   # the meeting program and the recorder need the processor too
+        import cloud_clients
+        import models
+        client = cloud_clients.active("draft")
+        if client and cloud_clients.has_times(client) and not models.fast_ready(ASR_MODEL):   # or it would download one now
+            log("live draft: not without a draft model on this PC; a cloud client makes the drafts")
+            return 1
         os.environ.setdefault("ONNX_THREADS", str(max(1, min(4, onnx_threads() // 2))))
     try:
         session = OnnxSession() if onnx_engine() else AsrSession()
@@ -3714,6 +3749,8 @@ def realign(words: list[Word], text: str, edges: tuple[float, float] | None = No
 
 
 def diarize(wav: Path, workdir: Path, num_speakers: int | None) -> list[Segment]:
+    if osdep.WINDOWS:   # a Mac with an Intel processor asks only once
+        return diarize_once(wav, num_speakers)
     if onnx_engine():
         return diarize_onnx(wav, num_speakers)
     if DIARIZER == "nemotron":
@@ -5407,7 +5444,7 @@ def longest_stem(folder: Path) -> int:
 
 def unique_dest(folder: Path, name: str, taken: list[Path] = ()) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
-    if osdep.WINDOWS:   # a path can be too long there although the name is not
+    if osdep.WINDOWS_NAMES:   # a path can be too long there although the name is not
         name = fit_name(Path(name).stem, longest_stem(folder)) + Path(name).suffix
     dest = folder / name
     n = 2
@@ -5643,8 +5680,9 @@ def overnight_tools_ready() -> bool:
 
 def local_topic(text: str) -> str | None:
     """A 2-6 word topic from Qwen3-0.6B, or None when the model is missing or fails.
-    First use may download the weights. Transcription never waits on a failed namer."""
-    if onnx_engine() or os.environ.get("NAMER", "1") == "0":   # it needs MLX: then the name comes from the text
+    First use may download the weights, never on Windows. Transcription never waits on a failed namer."""
+    # An Intel Mac has none: it needs MLX, and then the name comes from the text
+    if onnx_engine() and not osdep.WINDOWS or os.environ.get("NAMER", "1") == "0":
         return None
     import naming
     spoken = (text or "").strip()
@@ -5652,16 +5690,21 @@ def local_topic(text: str) -> str | None:
         return None
     script = HERE / "namer.py"
     py = VENV_PYTHON
+    if osdep.WINDOWS:   # Lectern's own Python: llama.cpp needs no venv, and there is a model only when the user asked for it
+        import namer
+        if not namer.ready():
+            return None
+        py = Path(sys.executable)
     if not script.is_file() or not py.exists():
         return None
     timeout = int(os.environ.get("NAMER_TIMEOUT", "600"))
     # While install-accurate.sh works in the venv, or after it was stopped there, what is there may do. Nothing is added.
-    fetches = venv_ready() and not on_limited_network()
+    fetches = not osdep.WINDOWS and venv_ready() and not on_limited_network()
     try:
         proc = subprocess.run(
             [str(py), str(script), "--topic"] + (["--download-if-missing"] if fetches else [])
             + ([] if languages.now == languages.ENGLISH else ["--language", languages.name(languages.now)]),
-            input=spoken, capture_output=True, text=True, timeout=timeout,
+            input=spoken, capture_output=True, text=True, errors="replace", timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         log(f"lecture naming skipped: {e}")
@@ -6076,11 +6119,12 @@ def language_problem(j: Path, d: dict) -> str:
 def wrong_language(j: Path, d: dict) -> bool:
     """Whether this draft was heard in another language than its class has now. A finished transcript stays as it is:
     --in-language does those. While the word list can't be read nobody knows, and the draft stays too."""
+    if d.get("status", "draft") != "draft" or not is_draft(d) or made_elsewhere(d):
+        return False
     cls = draft_class(j, d)
     if list_closed(cls):
         return False
-    return bool(cls and d.get("status", "draft") == "draft" and is_draft(d) and not made_elsewhere(d)
-                and (VOCAB / f"{cls}.txt").is_file() and class_language(cls) != language_of(d))
+    return bool(cls and (VOCAB / f"{cls}.txt").is_file() and class_language(cls) != language_of(d))
 
 
 def hear_again(j: Path, audio: Path) -> bool:
@@ -9800,7 +9844,8 @@ def index_lectures() -> list[dict]:
     for stem, j, d in dated + rest:
         cls = draft_class(j, d)
         quality = d.get("quality") if isinstance(d.get("quality"), dict) else {}
-        rel = lambda p: p.relative_to(TRANSCRIPTS).as_posix() if p.exists() else None
+        rel = j.relative_to(TRANSCRIPTS).as_posix()
+        written = lambda ending: rel[:-len(j.suffix)] + ending if j.with_suffix(ending).exists() else None
         try:
             updated = int(j.stat().st_mtime)
         except OSError:  # deleted or renamed meanwhile
@@ -9808,9 +9853,9 @@ def index_lectures() -> list[dict]:
         entry = {
             "stem": stem,
             "class": cls,
-            "json": j.relative_to(TRANSCRIPTS).as_posix(),
-            "md": rel(j.with_suffix(".md")),
-            "srt": rel(j.with_suffix(".srt")),
+            "json": rel,
+            "md": written(".md"),
+            "srt": written(".srt"),
             "pass": lecture_pass(d),
             "quality": quality.get("rating"),
             "unsorted": not cls,
@@ -9843,6 +9888,8 @@ def write_index() -> None:
         data = {k: v for k, v in previous.items() if k not in ("updated", "lectures")}
         data["updated"] = int(time.time())
         data["lectures"] = index_lectures()
+        if "updated" in previous and data == {**previous, "updated": data["updated"]}:
+            return   # most runs find nothing new, and iCloud or OneDrive would send the file each time
         tmp = path.with_name(f".{path.name}.{os.getpid()}")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         osdep.replace(tmp, path)
@@ -10901,6 +10948,9 @@ def main() -> int:
             log("transcription is running; try again when it has finished")
             return 1
         return 0  # another run is in progress
+    if osdep.WINDOWS:   # for the watchdog in the app: only the run that has the lock knows when it began
+        with contextlib.suppress(OSError):
+            lock_path.with_suffix(".began").write_text(str(int(time.time())))
     osdep.sweep_temp()
     own_job_file(NIGHT_JOB_PATH if lock_path == NIGHT_LOCK_PATH else JOB_PATH)
     with opening(lock_path.with_suffix(".opening")):   # a refusal is for the first one that needs the folder
