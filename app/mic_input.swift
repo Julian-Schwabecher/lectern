@@ -1,5 +1,5 @@
 // Microphone input for a lecture: pick a mic that hears the room, then record from that
-// device. AirPods and other headsets stay available for playback; they are not used as
+// device. AirPods, smart glasses and other headsets stay available for playback; they are not used as
 // the lecture mic while this Mac's own microphone, or a desk mic, is connected.
 import AVFoundation
 import CoreAudio
@@ -30,11 +30,18 @@ func micLooksLikeWearable(_ name: String) -> Bool {
     return needles.contains { n.contains($0) }
 }
 
+/// Display glasses connect over USB, so the transport alone would make them a desk mic. Their microphones are for the
+/// voice of whoever wears them. The maker counts too: the name can be as plain as "USB Audio".
+func micLooksLikeGlasses(_ device: MicInputDevice) -> Bool {
+    let n = (device.name + " " + device.manufacturer).lowercased()
+    return ["glasses", "nreal", "xreal", "viture", "rayneo", "tcl air", "rokid"].contains { n.contains($0) }
+}
+
 func micInputKind(_ device: MicInputDevice) -> MicInputKind {
     let transport = device.transport.trimmingCharacters(in: .whitespaces)
     let name = device.name.lowercased()
     if ["virt", "grup", "fgrp"].contains(transport) { return .virtual }
-    if micLooksLikeWearable(device.name) { return .wearable }
+    if micLooksLikeWearable(device.name) || micLooksLikeGlasses(device) { return .wearable }
     if transport == "blue" || transport == "blea" {
         if name.contains("speakerphone") || name.contains("conference") { return .desk }
         return .wearable
@@ -805,6 +812,9 @@ func micInputSelftestProblems() -> [String] {
     let builtIn = d("BuiltInMicrophoneDevice", "MacBook Pro Microphone", "bltn")
     let usb = d("usb-mic", "Yeti", "usb")
     let usbHeadset = d("usb-hs", "USB Headset", "usb")
+    let glasses = d("usb-gl", "Nreal Air", "usb")
+    let plainGlasses = MicInputDevice(uid: "usb-gl2", name: "USB Audio", transport: "usb", manufacturer: "XREAL")
+    let metaGlasses = d("meta", "Ray-Ban Meta", "blue")
     let blackhole = d("bh", "BlackHole 2ch", "virt")
     let phone = d("iphone", "iPhone Microphone", "ccwl")
     let speaker = d("jabra", "Jabra Speakerphone", "blue")
@@ -822,6 +832,11 @@ func micInputSelftestProblems() -> [String] {
     expect([builtIn], builtIn.name, "built-in only")
     expect([airpods, builtIn, usb], usb.name, "USB desk mic")
     expect([usbHeadset, builtIn, airpods], builtIn.name, "USB headset")
+    expect([glasses, builtIn], builtIn.name, "USB display glasses")
+    expect([plainGlasses, builtIn], builtIn.name, "USB glasses known by their maker")
+    expect([metaGlasses, builtIn], builtIn.name, "Bluetooth glasses")
+    expect([glasses, usb, builtIn], usb.name, "USB desk mic beside glasses")
+    expect([glasses], glasses.name, "glasses only")
     expect([blackhole, builtIn, airpods], builtIn.name, "virtual device")
     expect([phone, builtIn], builtIn.name, "iPhone microphone")
     expect([airpods, speaker], speaker.name, "Bluetooth speakerphone")
@@ -830,6 +845,10 @@ func micInputSelftestProblems() -> [String] {
     let chosenAirPods = chosenMicInput([airpods, builtIn], uid: airpods.uid)?.name ?? "none"
     if chosenAirPods != airpods.name {
         problems.append("Settings choice of AirPods: expected \(airpods.name), got \(chosenAirPods)")
+    }
+    let chosenGlasses = chosenMicInput([glasses, builtIn], uid: glasses.uid)?.name ?? "none"
+    if chosenGlasses != glasses.name {
+        problems.append("Settings choice of glasses: expected \(glasses.name), got \(chosenGlasses)")
     }
     let missing = chosenMicInput([airpods, builtIn], uid: "gone")?.name ?? "none"
     if missing != builtIn.name {

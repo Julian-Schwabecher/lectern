@@ -443,10 +443,11 @@ idle-sleep while recording. Lectern never starts either mode on its own. While
 a recording is running, the menu bar shows the red dot when that display is on.
 
 A microphone recording uses the input chosen on **Today** or in **Settings → Recording**;
-it is the same choice. **Automatic** picks the input: this Mac's built-in microphone when AirPods or another headset is
+it is the same choice. **Automatic** picks the input: this Mac's built-in microphone when AirPods, smart glasses or another headset is
 connected, so a class in the room is captured, or a USB or Thunderbolt desk
 mic when one is plugged in. A named input is used until it is unplugged.
-AirPods stay the system default for playback and for other apps. **Today**
+AirPods stay the system default for playback and for other apps. Display glasses on USB
+(XREAL, VITURE, RayNeo, Rokid) are known by name and count as a headset, not as a desk mic. **Today**
 names the microphone Lectern will use. Input volume and quality are in
 **Settings → Recording** too.
 
@@ -502,7 +503,7 @@ started without one of them.
 - `Lectern --selftest-slot <folder>` records a made-up MATH101 lecture and
   stops; `<name>.slot.json` beside the saved audio must hold that class slot.
 - `Lectern --selftest-mic-input <folder>` checks which microphone a lecture
-  would use: Automatic prefers the built-in mic over AirPods, a USB desk mic
+  would use: Automatic prefers the built-in mic over AirPods and smart glasses, a USB desk mic
   wins, and a Settings choice of AirPods is kept. It also checks how the microphone
   modes of macOS are read. Nothing is recorded.
 - `Lectern --selftest-menubar <folder>` writes what the menu bar shows idle
@@ -1489,7 +1490,7 @@ Every recording is transcribed twice:
    name is not as long as the transcript, or when its course folder is on a disk that is not
    connected. While the accurate pass is Off, the command changes nothing. With **Fast drafts
    only**, the lectures stay drafts until you press **Run now** on **Activity**.
-   A 50-minute lecture takes about two and a half minutes on an M3 Mac, and less on a GPU host.
+   Transcribing a 50-minute lecture takes about a minute and a half on an M3 Mac, and less on a GPU host.
 
    It stops at 07:00, or when you unplug, and picks up where it left off the
    next night.

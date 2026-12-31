@@ -34,6 +34,7 @@ SEARCH_FIRST = {
     "otter": "import.html",
     "canvas token": "classes.html",
     "airpods": "recording.html",
+    "smart glasses": "recording.html",
     "lid": "recording.html",
     "wrong class": "classes.html",
     "storage": "models.html",
