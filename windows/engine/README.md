@@ -158,6 +158,27 @@ PATH is a file, folder or zip. Both print one JSON object. The preview changes n
 The import copies into the Inbox and prints `{"landed": […], "skipped": […], "failed": [{"title", "why"}]}`; start a draft pass when something landed.
 Never copy into the Inbox by hand what the preview paired: the pairs would lose each other.
 
+`--pairings FILE` is what somebody arranged after the preview: `{"lectures": [{"id", "skip", "title", "transcript"?}]}`. `transcript` is there only
+when another one was picked, and `null` when none is wanted. With `--later` a text without a recording waits in the Inbox like a recording. The app imports into
+a folder of its own first (`MEETINGS_DIR`) and moves the result into `Inbox` or `Inbox\<class>`.
+
+A Word 97-2003 `.doc` is read by `word_doc.py`, a `.docx` and an `.rtf` by `osdep.py`. One with a password, or from Word 95, says so.
+
+## Changing a lecture
+
+    PY ENGINE\transcribe_meetings.py --edit LECTURE.json      the request on standard input
+    PY ENGINE\transcribe_meetings.py --slides LECTURE.json    new slide markers, after slides were added or removed
+
+The request is `{"do": "text"|"name"|"forget", "id", "turn", "seen": {"start", "end", "speaker", "text"}, …}` with `text`, `name` and `all`, or `kind`. The last line
+printed is `{"ok": true, "path"}` or `{"ok": false, "why": "changed"|"gone"|"busy"|"refused"|"failed", "say"?}`. Slides lie beside the recording as
+`<name>.slides\` with their list in `<name>.slides.json`, or beside the transcript when there is no recording.
+
+## Documents of a class
+
+`PY ENGINE\read_documents.py` takes a JSON list of paths on standard input and prints one line of JSON for each file, in their order:
+`{"path", "text"}`, or `{"path", "error"}` for one that can't be read. It reads PDF, PPTX, DOCX, RTF and plain text; HTML comes back with its tags.
+The app picks the words for the word lists out of it.
+
 ## Speech and speaker labels
 
 Both run in `intel_engine.py` on the processor, below normal priority, on as many threads as it has cores, 8 at most: Cohere and

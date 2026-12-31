@@ -165,11 +165,10 @@ namespace Lectern.App.Parts
             return line;
         }
 
-        public static Ellipse Dot(string? cls, double size = 10)
-        {
-            var dot = new Ellipse { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center, Fill = ClassColours.Of(cls) };
-            return dot;
-        }
+        /// <summary>What stands for a class: a dot in its colour, or the icon that was picked for it.</summary>
+        public static FrameworkElement Dot(string? cls, double size = 10) => ClassIcons.Mark(cls, size);
+
+        public static Ellipse ColourDot(Brush colour, double size = 10) => new() { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center, Fill = colour };
 
         public static T Named<T>(this T element, string name) where T : DependencyObject { AutomationProperties.SetName(element, name); return element; }
         public static T At<T>(this T element, int column = 0, int row = 0) where T : UIElement { Grid.SetColumn(element, column); Grid.SetRow(element, row); return element; }
@@ -218,6 +217,9 @@ namespace Lectern.App.Parts
             State.Save();
             Changed?.Invoke();
         }
+
+        /// <summary>An icon changed: whoever draws a class draws it again.</summary>
+        internal static void Repaint() => Changed?.Invoke();
 
         public static Color Color(string? cls)
         {

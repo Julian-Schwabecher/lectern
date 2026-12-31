@@ -222,7 +222,7 @@ internal sealed class ScheduleRecordings(LecternPaths paths)
 
     /// <summary>A class name or @match word in a file or folder name. Short codes need a word boundary, and MATH1 and 18.06
     /// are looked for as `names_class` in the engine does: not in "MATH101", nor in the time a name begins with.</summary>
-    static bool TextNamesClass(string text, IReadOnlyList<string> words)
+    internal static bool TextNamesClass(string text, IReadOnlyList<string> words)
     {
         var folded = WordLists.Fold(Regex.Replace(text, @"\s+", " "));
         foreach (var word in words)

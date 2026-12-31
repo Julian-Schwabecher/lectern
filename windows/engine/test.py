@@ -21,6 +21,7 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 import traceback
 import wave
 from concurrent.futures import ThreadPoolExecutor
@@ -257,6 +258,44 @@ def documents_and_power():
     rtf = TMP / "a.rtf"
     rtf.write_bytes(rb"{\rtf1\ansi\ansicpg1252{\fonttbl{\f0 Arial;}}\f0 Entropy \'e9 \u8211? up\par Next}")
     same(osdep.document_text(rtf), "Entropy é – up\nNext", "an .rtf")
+
+
+@case()
+def old_word_files():
+    "A Word 97-2003 .doc has its text, which no program of Windows reads for us, and one with a password says so."
+    import import_transfer
+    import word_doc
+    doc = TMP / "a.doc"
+    doc.write_bytes(word_doc._doc([("Entropy \u2013 up\r", True), ("\u0394S \u2265 0\r", False)]))
+    same(osdep.document_text(doc), "Entropy \u2013 up\n\u0394S \u2265 0\n", "a .doc")
+    same(import_transfer.read_words(doc).text, "Entropy \u2013 up\n\u0394S \u2265 0\n", "a .doc that is imported")
+    locked = TMP / "locked.doc"
+    locked.write_bytes(word_doc._doc([("x\r", True)], flags=0x0300))
+    true("password" in (import_transfer.read_words(locked).problem or ""), "a .doc with a password")
+    same(Box("worddoc").run("--selftest", script="word_doc.py").strip(), "OK", "word_doc.py's own tests")
+
+
+@case()
+def damaged_documents():
+    "A folder with .docx files that are damaged in different ways is previewed all the same: each is one file that can't be read."
+    import import_transfer
+    folder = TMP / "damaged"
+    folder.mkdir()
+    import_transfer.write_minimal_docx(folder / "plain.zip", "Monday notes about related rates and limits.")
+    with zipfile.ZipFile(folder / "plain.zip") as plain, zipfile.ZipFile(folder / "Good.docx", "w", zipfile.ZIP_DEFLATED) as good:
+        good.writestr("word/document.xml", plain.read("word/document.xml"))   # the only entry, so its places are easy to find
+    (folder / "plain.zip").unlink()
+    whole = (folder / "Good.docx").read_bytes()
+    at, name = 30 + len("word/document.xml"), whole.rindex(b"PK\x01\x02")   # its bytes, and its entry in the list at the end
+    for title, changes in {"Bad stream": {at: b"\xff" * 20}, "Encrypted": {name + 8: b"\x01"}, "Unknown method": {name + 10: b"\x63"}}.items():
+        broken = bytearray(whole)
+        for place, new in changes.items():
+            broken[place:place + len(new)] = new
+        (folder / f"{title}.docx").write_bytes(broken)
+        true(import_transfer.read_words(folder / f"{title}.docx").problem, f"{title}: it says that it can't be read")
+    plan = import_transfer.preview([folder])
+    same([x["title"] for x in plan["lectures"]], ["Good"], "the one that can be read")
+    same(sorted(x["name"] for x in plan["unmatched"]), ["Bad stream.docx", "Encrypted.docx", "Unknown method.docx"], "the others")
 
 
 @case()
@@ -781,6 +820,37 @@ def an_import():
     same((len(landed["landed"]), landed["failed"]), (1, []), f"the import: {landed}")
     said = box.run()
     same(len(box.lectures()), 1, said)
+
+
+@case()
+def documents_of_a_class():
+    "The text of a PDF, a deck, a Word file and an old text file, for the word lists. A damaged one does not stop the others."
+    box = Box("documents")
+    sys.path.insert(0, str(ROOT / "app/testdata/canvas"))
+    import zipfile
+    import import_transfer
+    import serve
+    files = [box.root / name for name in ("wéek.pdf", "damaged.pdf", "deck.pptx", "notes.docx", "old.txt", "formula.pdf")]
+    files[0].write_bytes(serve.SLIDES_PDF)
+    files[1].write_bytes(b"%PDF-1.4 nothing")
+    with zipfile.ZipFile(files[2], "w") as z:
+        z.writestr("ppt/slides/slide1.xml", "<p:sld xmlns:a='a' xmlns:p='p'><a:t>Fourier series</a:t></p:sld>")
+    import_transfer.write_minimal_docx(files[3], "Eigenvalue decomposition")
+    files[4].write_bytes("théorème".encode("cp1252"))
+    # A font that calls its letter half of a mathematical 𝐴, as some PDFs from TeX do. pypdf passes the half on.
+    names = b"begincmap\n1 begincodespacerange <00> <FF> endcodespacerange\n1 beginbfchar <41> <D835> endbfchar\nendcmap"
+    formula = serve.make_pdf([["Hamiltonian A"]]).replace(b"/BaseFont /Helvetica", b"/BaseFont /Helvetica /ToUnicode 9 0 R")
+    files[5].write_bytes(formula.replace(b"xref\n", b"9 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\nxref\n" % (len(names), names), 1))
+    # Git for Windows brings a pdftotext along, which slides.py would take. Most PCs have none, and pypdf reads there.
+    path = os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep) if not (Path(d or ".") / "pdftotext.exe").is_file())
+    done = subprocess.run([sys.executable, str(HERE / "read_documents.py")], env={**box.env, "PATH": path, "PYTHONPATH": os.pathsep.join([str(ROOT), box.env.get("PYTHONPATH", "")])},
+                          input=json.dumps([str(f) for f in files]), capture_output=True, text=True, encoding="utf-8", timeout=120, check=True)
+    said = [json.loads(line) for line in done.stdout.splitlines()]
+    same([Path(s["path"]).name for s in said], [f.name for f in files], "one line for each, in order")
+    true("moment of inertia" in said[0]["text"] and "Rolling without slipping" in said[0]["text"], f"both pages of the PDF: {said[0]}")
+    true("error" in said[1], "the damaged one says so")
+    true("\\ufffd" in done.stdout.splitlines()[5] and "\\ud835" not in done.stdout, f"half a letter is none: {said[5]}")
+    same([s["text"].strip() for s in said[2:5]], ["Fourier series", "Eigenvalue decomposition", "théorème"], "the others")
 
 
 @case(alone=True)

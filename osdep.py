@@ -615,8 +615,18 @@ def _caffeinate(*args: str, **kw) -> subprocess.Popen:
 
 
 def document_text(path: Path) -> str:
-    """The text of a .docx or .rtf, which textutil reads on a Mac. Raises for a .doc: its format is too much for here."""
+    """The text of a .docx, .doc or .rtf, which textutil reads on a Mac. Raises ValueError with a sentence to show."""
     suffix = path.suffix.lower()
+    if suffix == ".doc":
+        with open(path, "rb") as f:
+            head = f.read(5)
+        if head.startswith(b"PK"):          # other programs give these the name too
+            suffix = ".docx"
+        elif head == b"{\\rtf":
+            suffix = ".rtf"
+        else:
+            import word_doc
+            return word_doc.text(path)
     if suffix == ".docx":
         import zipfile
         from xml.etree import ElementTree

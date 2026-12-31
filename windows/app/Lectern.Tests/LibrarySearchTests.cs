@@ -38,6 +38,32 @@ public sealed class LibrarySearchTests(ITestOutputHelper output) : IDisposable
         Assert.Throws<OperationCanceledException>(() => library.Search("equation", null, new CancellationToken(true)));
     }
 
+    [Theory]
+    [InlineData("phys", "a b")]
+    [InlineData("dec 21", "a")]
+    [InlineData("december", "a b")]
+    [InlineData("Monday", "a")]
+    [InlineData("tue", "b")]
+    [InlineData("2026-12-21", "a")]
+    [InlineData("14:10", "a")]
+    [InlineData("\"second recording\"", "b")]
+    [InlineData("1", "")]
+    [InlineData("hysics", "")]
+    [InlineData("phys waves", "a")]
+    public async Task A_lecture_is_found_by_its_class_and_date(string query, string found)
+    {
+        box.Lecture("2026-12-21 14.10 Waves", "Physics", id: "a");
+        var path = box.Lecture("2026-12-22 10.00 Optics", "Physics", id: "b");
+        var data = LibraryBox.Read(path);
+        data["alternate_of"] = "something";
+        File.WriteAllText(path, data.ToJsonString());
+        var library = await box.Open();
+
+        var hits = library.Search(query);
+        Assert.Equal(found, string.Join(' ', hits.Select(h => h.Lecture.Id).Distinct().Order()));
+        Assert.All(hits, h => Assert.Null(h.Time));
+    }
+
     [Fact]
     public async Task A_changed_file_is_searched_as_it_is_now()
     {

@@ -20,7 +20,7 @@ public sealed partial class FakeServices
         if (Directory.Exists(root)) Directory.Delete(root, true);
         var paths = new LecternPaths(Path.Combine(root, "Support"), Path.Combine(root, "Lectern"), Path.Combine(root, "engine"));
         Schedule = new(Library);
-        Services = new(paths, Recorder, Library, Schedule, Engine, Settings);
+        Services = new(paths, Recorder, Library, Schedule, Engine, Settings) { Spelling = new FakeSpelling() };
         AddCalendars(empty);
         AddClasses(empty);
         AddStudy(empty);
@@ -98,7 +98,7 @@ public sealed partial class FakeLibrary : ILibrary
     public void Clear() { lectures = []; Classes = []; Changed?.Invoke(); }
     public void Add(Lecture lecture) { lectures.Insert(0, lecture); Changed?.Invoke(); }
 
-    public Transcript Open(Lecture lecture) => Sample.Transcript(lecture);
+    public Transcript Open(Lecture lecture) => Edited(lecture);
 
     public IReadOnlyList<SearchHit> Search(string query, string? inClass = null, CancellationToken stop = default)
     {

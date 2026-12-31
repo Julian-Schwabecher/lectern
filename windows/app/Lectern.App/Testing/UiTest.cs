@@ -131,7 +131,7 @@ public static partial class UiTest
         }
     }
 
-    private static IEnumerable<UiCase> Cases() => [.. ShellCases, .. LibraryCases, .. ScheduleCases, .. SetupCases, .. ClassesCases, .. PartsCases, .. CalendarCases, .. CanvasCases, .. StudyCases, .. ModelCases, .. AppCases];
+    private static IEnumerable<UiCase> Cases() => [.. ShellCases, .. LibraryCases, .. ReaderCases, .. HandOverCases, .. ImportCases, .. ScheduleCases, .. SetupCases, .. ClassesCases, .. PartsCases, .. CalendarCases, .. CanvasCases, .. StudyCases, .. ModelCases, .. AppCases];
 
     public static void Picture(FrameworkElement what, string file)
     {

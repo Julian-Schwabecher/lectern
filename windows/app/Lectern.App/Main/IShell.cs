@@ -9,7 +9,7 @@ public enum PageKey { Today, Schedule, Activity, Lectures, Classes, Models, Sett
 public interface IKeepsChanges { bool Unsaved { get; } Task<bool> MayLeave(); }
 
 /// <summary>What a page may ask of the window it is in. All of it on the window's own thread.</summary>
-public interface IShell
+public partial interface IShell
 {
     Services S { get; }
     Lectern.App.WindowState State { get; }
