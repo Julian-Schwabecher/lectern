@@ -590,6 +590,7 @@ def by_night_on_the_processor():
     same((data["engine"], data["accurate_model"]), ("cohere-asr", "cohere2-cpu"), "who wrote it")
     true(wrong(text_of(data), f"{SAYS} {REPLY}") < 0.08, f"the words: {text_of(data)}")
     same([t["words_from"] for t in data["turns"] if t.get("words_from") != "accurate"], [], "whose times the words have")
+    same(len(list((box.caches / "meeting-transcriber-speakers").glob("*.json"))), 1, "answers about who spoke when, for both passes")
     true(box.lectures()[0].with_name(f"{box.lectures()[0].stem}.fast.json").exists(), "the draft is kept")
 
 
