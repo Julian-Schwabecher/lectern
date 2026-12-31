@@ -78,7 +78,7 @@ The guide's text is in `docs/guide/sections`. [Its README](docs/guide/README.md)
 
 ### Tests on GitHub
 
-A pull request that is ready for review gets the **Mac tests** and the **Windows tests**, also from a fork, and so does every push to it. Only what the change can reach is run: a change in `windows/` starts no Mac, and one to only this page starts neither. A draft, or one that conflicts with `main`, gets none. **Mac tests result** and **Windows tests result** always answer, and both have to be green. For a pull request from a fork, the maintainer may have to allow the run first.
+A pull request that is ready for review gets the **Mac tests** and the **Windows tests**, also from a fork, and so does every push to it. Only what the change can reach is run: a change in `windows/` starts no Mac, and one to only this page starts neither. A draft, or one that conflicts with `main`, gets none. On a pull request to `main`, **Mac tests result** and **Windows tests result** always answer, and both have to be green. One that was pointed at `main` later gets them at its next push. For a pull request from a fork, the maintainer may have to allow the run first.
 
 To see the result before you open a pull request, run them in your fork:
 
