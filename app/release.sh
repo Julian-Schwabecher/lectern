@@ -10,14 +10,17 @@
 # LECTERN_RELEASE_ARCHS="arm64" makes only the one for Apple Silicon, "x86_64" only the one for Intel Macs. Then it has to be
 # set for --continue too.
 # Then, in this order, so that the feed never names a file that is not there:
-#   1. Commit app/Info.plist, docs/appcast.xml, docs/appcast-intel.xml and docs/releases. Push the commit to the branch
-#      mac-tests/<version>, not to main, and wait for the Mac tests: a push to another branch starts none.
+#   1. Commit app/Info.plist, docs/appcast.xml, docs/appcast-intel.xml, docs/releases, and README.md and the pages in docs/
+#      whose download links now name this version. Push the commit to the branch mac-tests/<version>, not to main, and wait
+#      for the Mac tests: a push to another branch starts none.
 #   2. Publish the files, with the tag on that commit (without --target it lands on the main of before):
-#        gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" "app/build/Lectern-$VERSION.dmg" "app/build/Lectern.dmg" "app/build/Lectern-Intel-$VERSION.zip" "app/build/Lectern-Intel-$VERSION.dmg" "app/build/Lectern-Intel.dmg" --target "$(git rev-parse HEAD)" --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
+#        gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" "app/build/Lectern-$VERSION.dmg" "app/build/Lectern.dmg" "app/build/Lectern-Intel-$VERSION.zip" "app/build/Lectern-Intel-$VERSION.dmg" "app/build/Lectern-Intel.dmg" --target "$(git rev-parse HEAD)" --latest --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
 #      Add --draft for the first notarized release, and test it as app/NOTARIZING.md says before step 3.
 #   3. Push the same commit to main and to the branch website. GitHub Pages serves docs/ of website, not of main, so that the
 #      site and the guide are about the released version. Only this second push gives the new feeds to people's Lecterns:
 #        git push origin HEAD:main HEAD:website
+#      It publishes all of docs/, so nothing in there may be about a Lectern for Windows that is not out yet (windows/RELEASING.md).
+#      If it is refused, a release for Windows came in between: merge main, and begin again at step 1 with the tests.
 # GitHub lists same-day releases by version, so each new short version must be
 # greater than the last published one.
 set -euo pipefail
@@ -272,7 +275,7 @@ print(f"release notes {notes_url}")
 PY
 done
 
-# docs/releases/<version>.html and the list of releases, from the notes and the dates in the feed. To build them
+# docs/releases/<version>.html and the list of releases, from the notes and the dates in the feed, and the download links. To build them
 # all again, run python3 tools/build_releases.py alone. The feed must not name a page that is not there.
 if ! python3 "$ROOT/tools/build_releases.py" || [[ ! -f "$ROOT/docs/releases/$VERSION.html" ]]; then
   echo "The page docs/releases/$VERSION.html could not be built, so the update feeds are as they were. Repair that and run this again." >&2
