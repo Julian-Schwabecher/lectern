@@ -160,6 +160,93 @@ def changes(box: Box):
     same([(load_json(j)["language"], load_json(j)["status"]) for j in (finished, waiting)], [("fr", "accurate")] * 2, "after the night")
 
 
+def old_and_new(box: Box, finish: bool = False) -> Path:
+    """A French lecture, as a draft or finished. From now on the model would write something else."""
+    cohere_ready(box)
+    box.plan("fluidaudiocli", {"text": "Bone jaw a two.", "in": {"fr": {"text": SAID}}})
+    drop(box, f"{REC}.m4a")
+    go(box, fast="cohere-nano", accurate="cohere2", classes={"Analyse": FRENCH, "Calculus": CALC})
+    if finish:
+        night(box)
+    j = box.transcripts / f"Analyse/{REC}.json"
+    same((load_json(j)["language"], load_json(j)["status"]), ("fr", "accurate" if finish else "draft"), "before")
+    return j
+
+
+@case("language", "closed-list-keeps-the-draft")
+def closed_draft(box: Box):
+    "While a word list is there but can't be read, nobody takes its class for English: a French draft stays, and the accurate pass finishes it in French."
+    j = old_and_new(box)
+    before, times = j.read_bytes(), len(asked(box))
+    words = box.meetings / "Vocab/Analyse.txt"
+    words.chmod(0)
+    try:
+        go(box, fast="cohere-nano", accurate="cohere2", classes={})
+        same((j.read_bytes() == before, len(asked(box)) - times, (box.meetings / "Replaced").exists()), (True, 0, False), "the draft is as it was, times heard, anything replaced")
+        night(box)
+        same((load_json(j)["language"], load_json(j)["status"]), ("fr", "accurate"), "after the night")
+    finally:
+        words.chmod(0o644)
+
+
+@case("language", "closed-list-holds-a-recording")
+def closed_recording(box: Box):
+    "A new recording of a class whose word list can't be read waits in the Inbox and the app says why. Other classes go on, also one without a language or without a list. It follows when the list can be read."
+    cohere_ready(box)
+    box.plan("fluidaudiocli", {"text": "Bone jaw a two.", "in": {"fr": {"text": SAID}}})
+    drop(box, f"{REC}.m4a")
+    drop(box, "2026-11-04 10.10 Calculus.m4a")
+    drop(box, "New class/2026-11-04 12.10 Talk.m4a")
+    classes = {"Analyse": FRENCH, "Calculus": CALC}
+    for name, text in classes.items():
+        box.write(f"meetings/Vocab/{name}.txt", text)
+    words = box.meetings / "Vocab/Analyse.txt"
+    words.chmod(0)
+    try:
+        go(box, fast="cohere-nano", classes={})
+        same(asked(box), ["en", "en"], "what the model was asked for")
+        same([f for f in tree(box) if f.endswith(".m4a")],
+             [f"Inbox/{REC}.m4a", "Processed/Calculus/2026-11-04 10.10 Calculus.m4a", "Processed/New class/2026-11-04 12.10 Talk.m4a"], "the recordings")
+        same(reason(box), "The word list Vocab/Analyse.txt can't be read just now, and it says which language Analyse is in. Until it can, recordings wait in the Inbox.", "what the app says")
+    finally:
+        words.chmod(0o644)
+    go(box, fast="cohere-nano", classes={})
+    same((lecture(box, f"Analyse/{REC}")["language"], reason(box)), ("fr", ""), "with the list back")
+
+
+@case("language", "closed-list-without-a-class")
+def closed_unsorted(box: Box):
+    "A recording without a class waits for a closed list only where that list can change its language: not when another class is in English."
+    cohere_ready(box)
+    box.plan("fluidaudiocli", {"text": "Bone jaw a two.", "in": {"fr": {"text": SAID}}})
+    drop(box, "2026-11-04 14.10 Meeting.m4a")
+    words = box.write("meetings/Vocab/Analyse.txt", FRENCH)
+    words.chmod(0)
+    try:
+        go(box, fast="cohere-nano", classes={})
+        same(asked(box), [], "with no other class")
+        go(box, fast="cohere-nano", classes={"Calculus": CALC})
+        same(asked(box), ["en"], "beside an English class")
+    finally:
+        words.chmod(0o644)
+
+
+@case("language", "closed-list-stops-in-language")
+def closed_asked(box: Box):
+    "--in-language stops with a message while the class's word list can't be read, and touches nothing. So does its dry run."
+    j = old_and_new(box, finish=True)
+    before, times = tree(box), len(asked(box))
+    text, words = j.read_bytes(), box.meetings / "Vocab/Analyse.txt"
+    words.chmod(0)
+    try:
+        for more in ([], ["--dry-run"]):
+            done = box.pipeline("--in-language", "analyse", *more, env=NIGHT, ok=None)
+            same((done.returncode, "nothing was heard again. The word list Vocab/Analyse.txt can't be read just now" in done.stdout + done.stderr), (1, True), f"--in-language {more}")
+        same((tree(box) == before, j.read_bytes() == text, len(asked(box)) - times), (True, True, 0), "nothing changed, and times heard")
+    finally:
+        words.chmod(0o644)
+
+
 @case("language", "accurate-in-french")
 def accurate(box: Box):
     "The accurate model is asked for the draft's language, and the finished lecture keeps it. For an English one it is told nothing new."

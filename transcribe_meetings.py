@@ -1998,7 +1998,11 @@ def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None =
                started_at: str | None = None) -> int:
     """_live_draft() in the language of the class the app was told. Without a class it can turn out to be another one, and
     then the recording is heard again."""
-    language = class_language(class_called(cls))
+    try:
+        language = class_language(class_called(cls))
+    except ListClosed as e:
+        log(f"live draft: not now. {e}")
+        return 0
     if not model_knows(language):
         log(f"live draft: {ASR_MODEL} does not know {languages.name(language)}")
         return 0
@@ -2624,11 +2628,18 @@ _NUMBER_CODE = re.compile(r"[1-9]\d?[A-Z]{0,3}\.(?:\d{2,4}|[A-Z]{1,2}\d{2,3})[A-
 
 def class_language(cls: str | None) -> str:
     """The language of a class: "@language: fr" in its word list, English without that line. Of a recording that has no
-    class, the one that all classes are in, or English."""
+    class, the one that all classes are in, or English. ListClosed if that is in a list that can't be read just now:
+    taken for English, a lecture would be heard in the wrong language, and nothing would hear it again."""
     if cls:
+        if list_closed(cls):
+            raise ListClosed(cls)
         vocab_file = VOCAB / f"{cls}.txt"
         return languages.of_list(read_list(vocab_file)) if vocab_file.is_file() else languages.ENGLISH
-    all_of_them = {languages.of_list(read_list(f)) for f in class_files()}
+    lists = class_files()
+    closed = [f for f in lists if list_closed(f.stem)]
+    all_of_them = {languages.of_list(read_list(f)) for f in lists if f not in closed}
+    if closed and languages.ENGLISH not in all_of_them and len(all_of_them) < 2:   # else it is English whatever they say
+        raise ListClosed(closed[0].stem)
     return all_of_them.pop() if len(all_of_them) == 1 else languages.ENGLISH
 
 
@@ -2665,6 +2676,13 @@ def model_knows(language: str) -> bool:
 
 class LanguageUnknown(Exception):
     """The draft model does not know the language of this recording's class. It waits in the Inbox, and the others go on."""
+
+
+class ListClosed(LanguageUnknown):
+    """Nobody can say now which language a class is in: its word list is there, but can't be read."""
+
+    def __init__(self, cls: str) -> None:
+        super().__init__(f"The word list Vocab/{cls}.txt can't be read just now, and it says which language {cls} is in.")
 
 
 def check_language(cls: str | None) -> None:
@@ -2704,11 +2722,13 @@ def language_waits() -> str:
         if src.suffix.lower() in AUDIO_EXTS and not src.name.startswith("."):
             with contextlib.suppress(OSError):
                 cls = detect_class(src) or heard_as(src)
-                with languages.spoken(class_language(cls)):
-                    try:
+                try:
+                    with languages.spoken(class_language(cls)):
                         check_language(cls)
-                    except LanguageUnknown as e:
-                        return str(e)
+                except ListClosed as e:
+                    return f"{e} Until it can, recordings wait in the Inbox."
+                except LanguageUnknown as e:
+                    return str(e)
     return ""
 
 
@@ -5893,8 +5913,13 @@ def _process_file(src: Path) -> Path:
             log(f"class: {cls or 'unsorted'} ({why})")
             if cls:
                 vocab = build_vocab(cls, tmp / "vocab.txt", otter.keywords or [])
-                if class_language(cls) != languages.now:
-                    languages.now = class_language(cls)
+                try:
+                    language = class_language(cls)
+                except ListClosed:
+                    heard_as(src, cls)   # the next run then waits for the list without hearing it once more
+                    raise
+                if language != languages.now:
+                    languages.now = language
                     log(f"{cls} is in {languages.name(languages.now)}, so {src.name} is heard again")
                     heard_as(src, cls)
                     check_language(cls)
@@ -5975,7 +6000,7 @@ def language_problem(j: Path, d: dict) -> str:
     """Why the accurate pass leaves this draft alone, as far as its language goes."""
     language, cls = language_of(d), draft_class(j, d)
     if wrong_language(j, d):
-        return f"it was heard in {languages.name(language)}, and {cls} is in {languages.name(class_language(cls))} now"
+        return f"it was heard in {languages.name(language)}, and {cls} is in {languages.name(text_language(cls))} now"
     return "" if accurate_knows(language) else f"the accurate model does not know {languages.name(language)}"
 
 
@@ -5984,8 +6009,10 @@ def language_problem(j: Path, d: dict) -> str:
 
 def wrong_language(j: Path, d: dict) -> bool:
     """Whether this draft was heard in another language than its class has now. A finished transcript stays as it is:
-    --in-language does those."""
+    --in-language does those. While the word list can't be read nobody knows, and the draft stays too."""
     cls = draft_class(j, d)
+    if list_closed(cls):
+        return False
     return bool(cls and d.get("status", "draft") == "draft" and is_draft(d) and not made_elsewhere(d)
                 and (VOCAB / f"{cls}.txt").is_file() and class_language(cls) != language_of(d))
 
@@ -6047,7 +6074,10 @@ def hear_drafts_again() -> int:
     for j, head in list(lecture_heads()):
         if not wrong_language(j, head):
             continue
-        language = class_language(draft_class(j, head))
+        try:
+            language = class_language(draft_class(j, head))
+        except ListClosed:   # since the line above
+            continue
         this = [language, transcriber_name()]
         before = tried.get(str(j))
         if isinstance(before, list) and before[:2] == this and time.time() - before[2] < RETRY_HOURS * 3600:
@@ -6059,6 +6089,8 @@ def hear_drafts_again() -> int:
                 done += hear_again(j, audio)
             else:
                 why = "its recording is not on this computer"
+        except ListClosed:   # the next run looks again
+            continue
         except Exception as e:  # keep going with the other lectures
             why = str(e)
         if why:
@@ -6074,7 +6106,12 @@ def in_language_cli(name: str, dry_run: bool) -> int:
     if not cls:
         log(f"no class is called {name}; looked in {VOCAB}")
         return 1
-    language, done, left = class_language(cls), 0, 0
+    done = left = 0
+    try:
+        language = class_language(cls)
+    except ListClosed as e:
+        log(f"nothing was heard again. {e}")
+        return 1
     if not dry_run:
         with languages.spoken(language):
             try:
@@ -6384,6 +6421,14 @@ def process_text_import(transcript: Path, summary: Path | None = None, title: st
         clear_job()
 
 
+def text_language(cls: str | None) -> str:
+    """class_language() for text that is there already. No model hears it, so it need not wait for a closed word list."""
+    try:
+        return class_language(cls)
+    except ListClosed:
+        return languages.ENGLISH
+
+
 def _process_text_import(transcript: Path, summary: Path | None = None, title: str | None = None,
                          source: str = "auto", extras: list[Path] | None = None, job: Path | None = None) -> Path:
     companions = [p for p in [transcript, summary, *(extras or [])] if p and p.exists()]
@@ -6402,7 +6447,7 @@ def _process_text_import(transcript: Path, summary: Path | None = None, title: s
         stages.append("sorting")
     stages += ["naming", "writing"]
     job_plan(stages, "reading")
-    languages.now = class_language(cls)
+    languages.now = text_language(cls)
     turns = turns_from_import(words.said)
     duration = max(t.end for t in turns)
     if cls is None:
@@ -6411,7 +6456,7 @@ def _process_text_import(transcript: Path, summary: Path | None = None, title: s
         cls, why = classify(text + " " + " ".join(info.keywords or []), when, duration / 60,
                             _STEM_TIME.sub("", title).strip())
         log(f"class: {cls or 'unsorted'} ({why})")
-        languages.now = class_language(cls)
+        languages.now = text_language(cls)
     out_dir = TRANSCRIPTS / cls if cls else TRANSCRIPTS
     dated = info.date and not re.match(r"\d{4}-\d{2}-\d{2}\b", title)
     stem = f"{info.date:%Y-%m-%d} {title}" if dated else title

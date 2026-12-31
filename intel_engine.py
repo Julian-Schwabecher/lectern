@@ -150,7 +150,7 @@ def hear(engine, path: str, language: str = "en") -> tuple[str, list[list], bool
     said = stream.result
     if len(said.timestamps) != len(said.tokens):
         raise RuntimeError("the model gave no times for its words")
-    return said.text, join_tokens(said.tokens, said.timestamps, said.durations, said.ys_log_probs), True
+    return "", join_tokens(said.tokens, said.timestamps, said.durations, said.ys_log_probs), True
 
 
 def serve(folder: Path, threads: int, language: str = "en") -> int:
