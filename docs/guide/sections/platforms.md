@@ -8,6 +8,8 @@ Lectern is built around one MacBook that records and transcribes. Recording, the
 
 You need the Mac awake to record and to write the fast draft. The overnight accurate pass also needs the Mac plugged in, unless another machine runs that pass. See [How transcription works](pipeline.html).
 
+For Windows there is a [test version](https://github.com/Julian-Schwabecher/lectern/releases?q=windows-v), which isn't ready to rely on. These pages are about the Mac.
+
 ## Recordings from your iPhone or iPad
 
 > **Not in Lectern 0.0.22 yet.** The switch for this is there but can't be turned on, and the iPhone and iPad app isn't out. It is planned for a later update.

@@ -41,7 +41,7 @@
   <a href="https://lecternrecord.app/images/lectern-tour.mp4">Watch the whole tour</a> (half a minute, no sound), or just <a href="https://lecternrecord.app/images/lectern-record.mp4">recording a class</a> or <a href="https://lecternrecord.app/images/lectern-search.mp4">searching</a>. On <a href="https://lecternrecord.app/#watch">the website</a> it plays as you scroll.
 </p>
 
-Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English, a class can have [another language](https://lecternrecord.app/guide/models.html#languages), and it is [Mac only](https://lecternrecord.app/guide/platforms.html) for now.
+Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English, a class can have [another language](https://lecternrecord.app/guide/models.html#languages), and it is made for the Mac. For Windows there is a [test version](https://github.com/Julian-Schwabecher/lectern/releases?q=windows-v), which isn't ready to rely on.
 
 ## What it does for you
 
@@ -102,6 +102,8 @@ You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models a
 3. Choose where recordings go (iCloud Drive or only this Mac) and which model to use. A short walkthrough then shows how Lectern works while it downloads what it needs. You can already record, and transcripts start once the first 0.6 GB is there. Lectern leaves Homebrew and the system Python alone. From then on it opens at login.
 4. Drop your timetable on the walkthrough's first picture, or later on the window: a screenshot, a PDF or an `.ics` file. Recordings are then named after your classes, and you get the reminders. Lectern can also read your [calendar](https://lecternrecord.app/guide/schedule.html#calendar), for classes that have a word list.
 
+The [test version for Windows](https://github.com/Julian-Schwabecher/lectern/releases?q=windows-v) says in its release notes how to install it.
+
 ### Before your first class
 
 > [!IMPORTANT]
@@ -159,7 +161,7 @@ Take these as a rough guide. Nobody has checked the five models' text by ear, an
 
 Lectern is an early project by one student, and so far it has been measured on one student's lectures. What helps most is hearing how it does in yours: names and terms it got wrong, a lecture filed under the wrong class, or a step of the setup where you got stuck.
 
-- [Report a problem](https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem.yml)
+- [Report a problem](https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem.yml), or [one with the test version for Windows](https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem-windows.yml)
 - [Lectern read your timetable wrong](https://github.com/Julian-Schwabecher/lectern/issues/new?template=timetable.yml): every school's looks different, and yours can become a test
 - [Suggest something](https://github.com/Julian-Schwabecher/lectern/issues/new?template=idea.yml)
 - [Help out](CONTRIBUTING.md), with or without code
@@ -190,7 +192,7 @@ cd lectern
 ./install.sh
 ```
 
-This puts Lectern in `~/Applications`. The tests run with `app/testbed.sh --build`; [their README](app/testbed/README.md) says what they cover and need.
+This puts Lectern in `~/Applications`. The tests run with `app/testbed.sh --build`; [their README](app/testbed/README.md) says what they cover and need. [windows/README.md](windows/README.md) says how to build Lectern for Windows.
 
 ## Credits
 

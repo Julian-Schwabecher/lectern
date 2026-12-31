@@ -704,7 +704,7 @@ def home_body() -> tuple[str, list[tuple[int, str, str]]]:
         '<p class="kicker">Documentation</p>',
         "<h1>Lectern docs</h1>",
         '<p class="lede">Install Lectern, record a lecture, and find every setting. The pages follow the job you are doing: start, use, understand, then look something up.</p>',
-        '<p class="note">Mac only, for now. Many schools require the instructor\'s permission to record a class. Check the rules before you record.</p>',
+        '<p class="note">These pages are about the Mac. Many schools require the instructor\'s permission to record a class. Check the rules before you record.</p>',
         '<ol class="path">',
         '<li><a href="install.html">Install</a></li>',
         '<li><a href="first-recording.html">First recording</a></li>',
@@ -1000,7 +1000,7 @@ def main() -> None:
     search_rows: list[list] = []
     home_intro = plain_inline(
         "Install Lectern, record a lecture, and find every setting. The pages follow the job you are doing: "
-        "start, use, understand, then look something up. Mac only, for now. Many schools require the "
+        "start, use, understand, then look something up. These pages are about the Mac. Many schools require the "
         "instructor's permission to record a class. Check the rules before you record."
     )
     for heading, anchor, text, parent in home_sections(home_intro):

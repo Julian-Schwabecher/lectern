@@ -4,7 +4,7 @@
 
 
 **How did you check it?**
-<!-- The commands you ran, or the link to "Mac tests" in your fork. A pull request that is ready for review starts them here; for one from a fork they may have to be allowed first. -->
+<!-- The commands you ran, or the link to "Mac tests" or "Windows tests" in your fork. Code that both apps use needs both. A pull request that is ready for review starts them here; for one from a fork they may have to be allowed first. -->
 
 
 **What couldn't you try?**

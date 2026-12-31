@@ -2266,7 +2266,9 @@ roughly 20 minutes.
 
 ## iPhone and iPad
 
-Lectern itself runs only on a Mac. [Recordings from your iPhone or iPad](#recordings-from-your-iphone-or-ipad)
+This guide is about Lectern on a Mac. For Windows there is a
+[test version](https://github.com/Julian-Schwabecher/lectern/releases?q=windows-v), which isn't ready
+to rely on. [Recordings from your iPhone or iPad](#recordings-from-your-iphone-or-ipad)
 can come through your private iCloud, once you turn that on. Earlier versions had two
 iPhone/iPad pieces, both removed in December 2026 and kept only in the git history:
 
