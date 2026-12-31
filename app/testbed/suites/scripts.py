@@ -802,7 +802,7 @@ def build_each(box: Box):
     same(sorted(set(files["arm64"]) ^ set(files["x86_64"])), ["MacOS/fluidaudiocli"], "files that only one of them has")
     expect("Resources/Pipeline/intel_engine.py" in files["x86_64"], "the speech engine is missing")
     plists = {arch: plistlib.loads((contents / "Info.plist").read_bytes()) for arch, contents in made.items()}
-    same({arch: p.pop("SUFeedURL") for arch, p in plists.items()}, {"arm64": SITE + "appcast.xml", "x86_64": SITE + "appcast-intel.xml"}, "update feeds")
+    same({arch: p.pop("SUFeedURL") for arch, p in plists.items()}, {"arm64": UPDATES + "appcast.xml", "x86_64": UPDATES + "appcast-intel.xml"}, "update feeds")
     same(plists["x86_64"], plists["arm64"], "the rest of Info.plist")
 
 
@@ -1418,7 +1418,8 @@ def from_repo() -> list[Path]:
 
 
 HAS_SPEECH = (REPO / "vendor/FluidAudio").exists()   # build.sh puts fluidaudiocli in the app only then; GitHub's Macs do without
-SITE = "https://julian-schwabecher.github.io/lectern/"
+SITE = "https://lecternrecord.app/"
+UPDATES = "https://julian-schwabecher.github.io/lectern/"   # the feeds keep their first address, GitHub sends it on to the site
 CODE = "https://github.com/Julian-Schwabecher/lectern/"
 SPARKLE = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 
@@ -1483,9 +1484,9 @@ def minimum_macos(box: Box):
 def info_plist(box: Box):
     "The app says what it is, why it asks for the microphone, the calendar and the screen, and where its updates come from."
     made, source = info(), plistlib.loads((APP / "Info.plist").read_bytes())
-    updates = SITE + {"arm64": "appcast.xml", "x86_64": "appcast-intel.xml"}[processor()]
+    updates = UPDATES + {"arm64": "appcast.xml", "x86_64": "appcast-intel.xml"}[processor()]
     same(made, {**source, "SUFeedURL": updates}, "Info.plist")
-    same(source["SUFeedURL"], SITE + "appcast.xml", "the update feed of the version for Apple Silicon")
+    same(source["SUFeedURL"], UPDATES + "appcast.xml", "the update feed of the version for Apple Silicon")
     # Settings, permissions and Apple's provisioning profile hang on it.
     same(made["CFBundleIdentifier"], "com.julian.lectern", "the bundle ID")
     expect(f'let lecternBundleID = "{made["CFBundleIdentifier"]}"' in (APP / "bundle_id.swift").read_text(), "bundle_id.swift has another ID")
@@ -1588,7 +1589,7 @@ def appcast(box: Box, name: str, package: str, least: int):
     "Every release in an update feed is newer than the one before, signed, for that kind of Mac, and says the same as its release notes."
     releases = feed(DOCS / name)
     expect(len(releases) >= least, f"{len(releases)} releases")
-    same(ET.parse(DOCS / name).getroot().findtext("channel/link"), SITE + name, "the address of the feed")
+    same(ET.parse(DOCS / name).getroot().findtext("channel/link"), UPDATES + name, "the address of the feed")
     for before, r in zip([None, *releases], releases):
         v = r["version"]
         same((r["title"], r["url"], r["page"], r["all"]),
@@ -1845,7 +1846,7 @@ def release_both_fails(box: Box, xcrun: str, env: dict, says: str):
 
 for name, spec in {
     "refused": (f'[[ "$2 $3" == "submit "*Intel*.dmg ]] && print Rejected > "$APPLE/{DMG_ID}"', {}, "Apple refused Lectern-Intel-0.0.100.dmg (Rejected)"),
-    "with-the-other-feed": ("", {"INTEL_FEED": SITE + "appcast.xml"}, "does not get its updates from appcast-intel.xml"),
+    "with-the-other-feed": ("", {"INTEL_FEED": UPDATES + "appcast.xml"}, "does not get its updates from appcast-intel.xml"),
     "without-the-page": ("", {}, "could not be built"),
 }.items():
     case("package", f"notarized-release-both-{name}", args=spec)(release_both_fails)

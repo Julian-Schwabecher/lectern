@@ -2,10 +2,10 @@
 blank_issues_enabled: false
 contact_links:
   - name: "Troubleshooting"
-    url: "https://julian-schwabecher.github.io/lectern/guide/troubleshooting.html"
+    url: "https://lecternrecord.app/guide/troubleshooting.html"
     about: "What to check when recording, transcription or sorting stops. Often the quickest answer."
   - name: "The guide"
-    url: "https://julian-schwabecher.github.io/lectern/guide/"
+    url: "https://lecternrecord.app/guide/"
     about: "How to install Lectern, record a class, and use the transcripts."
   - name: "Report a security problem in private"
     url: "https://github.com/Julian-Schwabecher/lectern/security/policy"

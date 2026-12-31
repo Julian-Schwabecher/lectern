@@ -90,7 +90,7 @@ let runsTranslated: Bool = {
     return sysctlbyname("sysctl.proc_translated", &on, &size, nil, 0) == 0 && on == 1
 }()
 
-let downloadPage = URL(string: "https://julian-schwabecher.github.io/lectern/")!
+let downloadPage = URL(string: "https://lecternrecord.app/")!
 
 /// The words, or nil when they were said before or this is the right version.
 func otherVersionNotice(translated: Bool = runsTranslated, said: Bool = UserDefaults.standard.bool(forKey: "otherVersionSaid")) -> (title: String, detail: String)? {

@@ -11,7 +11,7 @@ namespace Lectern.App.Pages;
 
 public sealed class SettingsPage : ContentControl
 {
-    private const string Website = "https://julian-schwabecher.github.io/lectern/";
+    private const string Website = "https://lecternrecord.app/";
     private const string Problems = "https://github.com/Julian-Schwabecher/lectern/issues";
 
     private readonly IShell shell;
@@ -315,7 +315,7 @@ public sealed class SettingsPage : ContentControl
                 Ui.Button("Open log folder", () => Try(() => Open.Folder(logs), "The log folder can't be opened"))),
             new Row(Icons.Document, "Speech models", "By Cohere, NVIDIA, Moondream, WeSpeaker and pyannote. Who made what, and under which licence.",
                 Ui.Button("Show credits", () => Open.Link(Path.Combine(AppContext.BaseDirectory, "licences", "README.txt")))),
-            new Row(Icons.Link, "Website", "julian-schwabecher.github.io/lectern", Ui.Button("Open website", () => Open.Link(Website))),
+            new Row(Icons.Link, "Website", "lecternrecord.app", Ui.Button("Open website", () => Open.Link(Website))),
             new Row("\uED15", "Something not working?", "Opens Lectern's page on GitHub in your browser.", Ui.Button("Report a problem", () => Open.Link(Problems))));
     }
 }

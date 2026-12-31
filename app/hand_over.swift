@@ -33,7 +33,7 @@ struct HandOverRow {
 enum HandOver {
     /// Gemini Notebook takes 500,000 words in one source. It may count otherwise than Lectern, so a file stays well below.
     static let mostWords = 400_000
-    static let guide = URL(string: "https://julian-schwabecher.github.io/lectern/guide/study-tools.html")!
+    static let guide = URL(string: "https://lecternrecord.app/guide/study-tools.html")!
 
     // MARK: what a lecture says
 

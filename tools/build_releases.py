@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RELEASES = ROOT / "docs" / "releases"
 APPCAST = ROOT / "docs" / "appcast.xml"
 
-SITE = "https://julian-schwabecher.github.io/lectern/"
+SITE = "https://lecternrecord.app/"
 RELEASES_URL = SITE + "releases/"
 GUIDE_URL = SITE + "guide/index.html"
 DOWNLOAD_URL = "../index.html#install"  # the download, next to the steps for opening it the first time

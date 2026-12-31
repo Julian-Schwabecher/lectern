@@ -42,7 +42,9 @@ typeset -A APPS NAMES FEEDS
 APPS=(arm64 "$HERE/build/Lectern.app" x86_64 "$HERE/build/intel/Lectern.app")
 NAMES=(arm64 Lectern x86_64 Lectern-Intel)
 FEEDS=(arm64 appcast.xml x86_64 appcast-intel.xml)
-SITE="https://julian-schwabecher.github.io/lectern"
+SITE="https://lecternrecord.app"
+# The feeds keep their first address, which GitHub sends on to the site: every Lectern out there asks it, and it outlives the domain.
+UPDATES="https://julian-schwabecher.github.io/lectern"
 ARCHS=(${=LECTERN_RELEASE_ARCHS:-arm64 x86_64})
 for arch in $ARCHS; do
   [[ -n "${APPS[$arch]:-}" ]] || { echo "LECTERN_RELEASE_ARCHS is arm64, x86_64 or both, not $arch." >&2; exit 1; }
@@ -181,7 +183,7 @@ typeset -A SIGNATURES
 for arch in $ARCHS; do
 APP="${APPS[$arch]}"
 NAME="${NAMES[$arch]}"
-if [[ "$(/usr/bin/plutil -extract SUFeedURL raw "$APP/Contents/Info.plist")" != "$SITE/${FEEDS[$arch]}" ]]; then
+if [[ "$(/usr/bin/plutil -extract SUFeedURL raw "$APP/Contents/Info.plist")" != "$UPDATES/${FEEDS[$arch]}" ]]; then
   echo "${APP#$ROOT/} does not get its updates from ${FEEDS[$arch]}, so it is not the version for $arch." >&2
   exit 1
 fi
