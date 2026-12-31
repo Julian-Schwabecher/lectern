@@ -301,6 +301,11 @@ class ModelUnavailable(Exception):
     stays in the Inbox for the next run instead of going to Failed."""
 
 
+class ModelGone(ModelUnavailable):
+    """Hugging Face doesn't have the commit of a model that this Lectern uses any more. Trying again does not help."""
+    gone = True
+
+
 class EngineUnavailable(Exception):
     """sherpa-onnx is not on this Mac, or does not start. That is about no recording, so they all wait. Its text is what
     the app and the watchdog show."""
@@ -329,11 +334,13 @@ def notify(title: str, body: str) -> None:
     osdep.notify(title, body)
 
 
-def run(cmd: list[str | Path], timeout: float | None = None) -> subprocess.CompletedProcess:
+def run(cmd: list[str | Path], timeout: float | None = None, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+    """`env`: what the program gets besides this one's own environment."""
     cmd = [str(c) for c in cmd]
     try:
         # ffmpeg prints a recording's title as it stands in the file, and not every program wrote UTF-8.
-        proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout)
+        proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout,
+                              env={**os.environ, **env} if env else None)
     except subprocess.TimeoutExpired as e:
         said = e.stderr.decode(errors="replace") if isinstance(e.stderr, bytes) else e.stderr or ""
         raise RuntimeError(f"{Path(cmd[0]).name} {cmd[1]} was stopped after {e.timeout / 60:.0f} minutes:\n"
@@ -944,10 +951,21 @@ def accurate_engine(model: str | None) -> str:
     return "cohere-asr" if model and "cohere-transcribe-2" in model.lower() else "qwen3-asr"
 
 
-def _hf_json(url: str):
+def _hf_open(url: str, **headers: str):
+    """An answer from Hugging Face. ModelGone when it doesn't have that model, commit or file any more: 401 is what it says for
+    a repository that was deleted or made private."""
+    import urllib.error
     import urllib.request
-    req = urllib.request.Request(url, headers={"User-Agent": "Lectern"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    try:
+        return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Lectern", **headers}), timeout=60)
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 404, 410):
+            raise ModelGone(f"Hugging Face no longer has the version that this Lectern uses (error {e.code} for {url})") from e
+        raise
+
+
+def _hf_json(url: str):
+    with _hf_open(url) as resp:
         return json.loads(resp.read().decode())
 
 
@@ -955,7 +973,6 @@ def _hf_download(url: str, dest: Path, size: int, sha256: str | None = None) -> 
     """One model file. A try that was cut off is continued, not started again, and the finished file
     is checked: a dropped connection can end a read early without an error. A lecture that is being
     recorded needs the disk too, so this never fills it."""
-    import urllib.request
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists() and dest.stat().st_size == size:
         return
@@ -967,9 +984,8 @@ def _hf_download(url: str, dest: Path, size: int, sha256: str | None = None) -> 
         # The app has looked before it starts a download, and it also counts what macOS can clear.
         if not os.environ.get("ROOM_CHECKED") and shutil.disk_usage(dest.parent).free < size - have + 500_000_000:
             raise OSError(errno.ENOSPC, f"no room for {dest.name}")
-        headers = {"User-Agent": "Lectern"} | ({"Range": f"bytes={have}-"} if have else {})
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as resp:
+            with _hf_open(url, **({"Range": f"bytes={have}-"} if have else {})) as resp:
                 with part.open("ab" if have and resp.status == 206 else "wb") as out:
                     shutil.copyfileobj(resp, out, 1 << 20)
         except OSError as e:
@@ -992,6 +1008,84 @@ def _hf_download(url: str, dest: Path, size: int, sha256: str | None = None) -> 
     osdep.replace(part, dest)
 
 
+def _same_file(path: Path, item: dict) -> bool:
+    """Whether a file that is here is the one in Hugging Face's list. Large files are listed with their SHA-256, the others with
+    the SHA-1 that Git gives them."""
+    try:
+        size = path.stat().st_size
+        if size != item["size"]:
+            return False
+        large = (item.get("lfs") or {}).get("oid")
+        digest = hashlib.sha256() if large else hashlib.sha1(b"blob %d\0" % size)
+        with path.open("rb") as f:
+            while block := f.read(1 << 20):
+                digest.update(block)
+        want = large or item.get("oid")
+        return not want or digest.hexdigest() == want
+    except FileNotFoundError:
+        return False
+
+
+def fetch_parts(repo: str, sub: str, dest: Path, needed: list[str] | tuple[str, ...]) -> None:
+    """The needed files and Core ML bundles of a repository, or of its folder `sub`, at the commit this Lectern uses. What a stopped
+    download left of another commit is replaced: half of one and half of another is no model."""
+    import http.client
+    import models
+    state = models.revision(repo) or "main"
+    try:
+        dest.mkdir(parents=True, exist_ok=True)
+        files = _hf_json(f"https://huggingface.co/api/models/{repo}/tree/{state}{sub and '/' + sub}?recursive=1")
+        (dest / models.DOWNLOADING).touch()   # not before there is an answer: what is here may be whole
+        for item in files:
+            if item.get("type") != "file":
+                continue
+            rel = item["path"].removeprefix(f"{sub}/") if sub else item["path"]
+            if not any(rel == name or rel.startswith(name + "/") for name in needed):
+                continue
+            if (dest / rel).exists() and not _same_file(dest / rel, item):
+                (dest / rel).unlink()
+            _hf_download(f"https://huggingface.co/{repo}/resolve/{state}/{item['path']}", dest / rel,
+                         item["size"], (item.get("lfs") or {}).get("oid"))
+        missing = [name for name in needed if not (dest / name).exists()]
+        if missing:
+            raise ModelUnavailable(f"missing {', '.join(missing)}")
+        for half in [p for name in needed for p in (dest / name).rglob("*.partial*")]:   # FluidAudio's own, from before
+            half.unlink(missing_ok=True)
+        (dest / models.DOWNLOADING).unlink(missing_ok=True)
+    except (OSError, ValueError, http.client.HTTPException, ModelUnavailable) as e:
+        raise ModelUnavailable(f"could not download {repo}: {e}") from e
+
+
+def fluid_model(folder: str, again: bool = False) -> Path:
+    """The folder with one of FluidAudio's models, downloaded on first use. FluidAudio would fetch it too, but its newest state.
+    `again`: FluidAudio can't use what is here, so every file is compared with the list."""
+    import models
+    root = models.fluidaudio_models_dir() / folder
+    if not again and models.fluid_ready(folder):
+        return root
+    with models.download_lock():
+        if again or not models.fluid_ready(folder):   # else Set up… finished it while this waited
+            repo, needed = models.FLUID_FILES[folder]
+            root.parent.mkdir(parents=True, exist_ok=True)
+            if not again and not os.environ.get("ROOM_CHECKED") and shutil.disk_usage(root.parent).free < (models.fluid_megabytes(folder) + 500) * 1_000_000:
+                raise ModelUnavailable("no room for a speech model") from OSError(errno.ENOSPC, "No space left on device")
+            log(f"downloading {folder}")
+            fetch_parts(repo, "", root, needed)
+    return root
+
+
+def nemotron_dir() -> Path:
+    """The folder `nemotron3-diarize --models` reads: the bundle, with a file beside it that the repository has elsewhere."""
+    import models
+    root = fluid_model(models.NEMOTRON_DIR)
+    beside = root / models.NEMOTRON_SUB / "learnable_sil_emb.bin"
+    if not beside.exists():
+        half = beside.with_suffix(".half")
+        shutil.copyfile(root / beside.name, half)
+        osdep.replace(half, beside)
+    return beside.parent
+
+
 def cohere_model_dir(kind: str) -> Path:
     """Core ML folder for a Cohere 2.0 checkpoint, downloaded on first use."""
     spec = {
@@ -1009,7 +1103,6 @@ def cohere_model_dir(kind: str) -> Path:
         "cohere_encoder_v3.mlmodelc", decoder, "cohere_cross_kv.mlmodelc",
         "vocab.json", "cohere_alignment_head.mlmodelc", "alignment_tokenizer.json",
     ]
-    import http.client
     import models
     if models.cohere_complete(dest, needed):
         return dest
@@ -1017,24 +1110,7 @@ def cohere_model_dir(kind: str) -> Path:
         if models.cohere_complete(dest, needed):  # Set up… finished it while this waited
             return dest
         log(f"downloading Cohere Transcribe {kind} Core ML weights")
-        try:
-            dest.mkdir(parents=True, exist_ok=True)
-            (dest / models.DOWNLOADING).touch()
-            tree = _hf_json(f"https://huggingface.co/api/models/{repo}/tree/main/{sub}?recursive=1")
-            for item in tree:
-                if item.get("type") != "file":
-                    continue
-                rel = item["path"][len(sub) + 1:] if item["path"].startswith(sub + "/") else item["path"]
-                if not any(rel == name or rel.startswith(name + "/") for name in needed):
-                    continue
-                _hf_download(f"https://huggingface.co/{repo}/resolve/main/{item['path']}", dest / rel,
-                             item["size"], (item.get("lfs") or {}).get("oid"))
-            missing = [name for name in needed if not (dest / name).exists()]
-            if missing:
-                raise ModelUnavailable(f"missing {', '.join(missing)}")
-            (dest / models.DOWNLOADING).unlink(missing_ok=True)
-        except (OSError, ValueError, http.client.HTTPException, ModelUnavailable) as e:
-            raise ModelUnavailable(f"could not download Cohere Transcribe {kind}: {e}") from e
+        fetch_parts(repo, sub, dest, needed)
     return dest
 
 
@@ -1606,11 +1682,7 @@ def transcribe(wav: Path, out_json: Path, vocab: Path | None = None, here: bool 
            "--word-timestamps", "--output-json", out_json]
     if vocab:
         cmd += ["--custom-vocab", vocab, "--vocab-min-similarity", VOCAB_MIN_SIM]
-    import models
-    with with_model(lambda m: m.fast_ready(ASR_MODEL), models.fast_megabytes(ASR_MODEL)):
-        proc = run(cmd)
-        if not out_json.exists():  # without its model this tool prints an error and still ends with 0
-            raise command_failed([str(c) for c in cmd], proc)
+    run_parakeet(cmd, out_json, bool(vocab))
     data = json.loads(out_json.read_text())
     words = [
         Word(w["word"].strip(), float(w["startTime"]), float(w["endTime"]),
@@ -1625,6 +1697,29 @@ def transcribe(wav: Path, out_json: Path, vocab: Path | None = None, here: bool 
         words = realign(words, data.get("text", ""))
         words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
     return words
+
+
+def run_parakeet(cmd: list[str | Path], out_json: Path, words: bool) -> None:
+    """FluidAudio's `transcribe`, with the models it needs here. When it can't read one it deletes it and would fetch the newest
+    state from Hugging Face. It gets no answer for that, and Lectern fetches the commit it uses, once."""
+    import models
+    folders = [models.FAST_DIRS[ASR_MODEL], *([models.CTC_DIR] if words else [])]
+    for again in (False, True):
+        broken = [f for f in folders if not models.fluid_ready(f)] or folders
+        for folder in folders:
+            fluid_model(folder, again and folder in broken)
+        try:
+            proc = run(cmd, env={"REGISTRY_URL": "https://127.0.0.1:9"})
+            if not out_json.exists():  # without its model this tool prints an error and still ends with 0
+                raise command_failed([str(c) for c in cmd], proc)
+            return
+        except (RuntimeError, ModelUnavailable) as e:
+            about_model = isinstance(e, ModelUnavailable) or not all(map(models.fluid_ready, folders))
+            if isinstance(e.__cause__, OSError) or not about_model:   # a full disk, or it is about the recording
+                raise
+            if again:   # whole, and still of no use: downloading it for every try would not help
+                raise RuntimeError(str(e)) from e
+            log(f"FluidAudio can't use its model, so it is checked and downloaded again: {e}")
 
 
 # Live draft: transcribe finished CAF chunks while a lecture is still recording.
@@ -2248,7 +2343,8 @@ while read -r clip; do
 done
 """)
     cli.chmod(0o755)
-    stand_ins = {"FLUIDAUDIO": cli, "cohere_model_dir": lambda kind: folder, "ASR_MODEL": next(iter(COHERE_FAST)),
+    stand_ins = {"FLUIDAUDIO": cli, "cohere_model_dir": lambda kind: folder, "fluid_model": lambda name, again=False: folder,
+                 "ASR_MODEL": next(iter(COHERE_FAST)),
                  "transcribe_cloud": lambda *_: [Word("elsewhere", 0.0, 1.0)]}
     real, active = {name: globals()[name] for name in stand_ins}, cloud_clients.active
     globals().update(stand_ins)
@@ -3462,19 +3558,17 @@ def realign(words: list[Word], text: str, edges: tuple[float, float] | None = No
 def diarize(wav: Path, workdir: Path, num_speakers: int | None) -> list[Segment]:
     if onnx_engine():
         return diarize_onnx(wav, num_speakers)
-    here = with_model(lambda m: m.diarizer_ready(DIARIZER), 40)
     if DIARIZER == "nemotron":
         rttm = workdir / "diar.rttm"
-        with here:
-            run([FLUIDAUDIO, "nemotron3-diarize", wav, "--variant", "offline",
-                 "--output", rttm])
+        run([FLUIDAUDIO, "nemotron3-diarize", wav, "--variant", "offline", "--models", nemotron_dir(),
+             "--output", rttm])
         return parse_rttm(rttm)
 
     out = workdir / "diar.json"
     cmd = [FLUIDAUDIO, "process", wav, "--mode", "offline", "--output", out]
     if num_speakers:
         cmd += ["--num-speakers", num_speakers]
-    with here:
+    with with_model(lambda m: m.diarizer_ready(DIARIZER), 40):
         run(cmd)
     segs = [
         Segment(s["speakerId"], float(s["startTimeSeconds"]), float(s["endTimeSeconds"]))
@@ -6774,6 +6868,7 @@ def upgrade(j: Path, audio: Path) -> Path:
         repo = models.accurate_repo(models.local_backend())
         if repo:
             os.environ["ACCURATE_MODEL"] = repo
+            os.environ["ACCURATE_REVISION"] = models.revision(repo) or ""
         # Everything of the model is here already, so the worker asks nobody. Not for faster kernels either, which would be
         # programs from the internet, and without which transformers does not start when it may not fetch them.
         python = VENV_PYTHON
@@ -7048,7 +7143,7 @@ def runner_script() -> str:
     """The host's job script. The model id is a catalogue repo, so it needs no shell quoting."""
     import models
     repo = models.accurate_repo("cuda") or "CohereLabs/cohere-transcribe-2.0"
-    return RUNNER.replace("ACCURATE_BACKEND=cuda", f"ACCURATE_BACKEND=cuda ACCURATE_MODEL={repo}", 1)
+    return RUNNER.replace("ACCURATE_BACKEND=cuda", f"ACCURATE_BACKEND=cuda ACCURATE_MODEL={repo} ACCURATE_REVISION={models.revision(repo) or ''}", 1)
 
 
 def submit(j: Path, audio: Path) -> None:
@@ -7608,7 +7703,8 @@ def fetch_accurate_model() -> bool:
     except Exception as e:
         log(f"accurate model not downloaded: {e}")
         why = {models.NO_SPACE: "this Mac's disk is too full for its model",
-               models.NO_ANSWER: "its model is not on this Mac yet, and nothing answers"}.get(
+               models.NO_ANSWER: "its model is not on this Mac yet, and nothing answers",
+               models.GONE: f"its model can't be downloaded. {models.GONE_SAID}"}.get(
                    models._failure_code(e), "its model could not be downloaded. Details are in the log")
     log(f"accurate pass skipped: {why}")
     return False
@@ -8251,11 +8347,19 @@ def downloads_selftest() -> int:
         full = "Error Domain=NSPOSIXErrorDomain Code=28 \"No space left on device\""
         no_list = "Error Domain=NSCocoaErrorDomain Code=3840 \"JSON text did not start with array or object\""
         labels = root / "none/speaker-diarization"
-        model = root / "none" / models.FAST_DIRS["v2"] / "Encoder.mlmodelc/coremldata.bin"
+        model = root / "none" / models.FAST_DIRS["v2"]
 
         def put(path: Path) -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
+
+        def put_model() -> None:
+            for folder in (model, model.with_name(models.CTC_DIR)):
+                for part in models.FLUID_FILES[folder.name][1]:
+                    for file in ("coremldata.bin", "model.mil", "weights/weight.bin") if part.endswith(".mlmodelc") else ("",):
+                        put(folder / part / file)
+                        (folder / part / file).write_text("x")
+                (folder / models.DOWNLOADING).unlink(missing_ok=True)   # an earlier run without a network left it
 
         def whole_run(*args: str) -> tuple[str, list[str]]:
             """What the run printed, and the lines of the status file."""
@@ -8266,17 +8370,16 @@ def downloads_selftest() -> int:
 
         for name, says, tool, left, failed, note in (
                 ("no speaker labels", offline, ["process"], ["a.m4a"], [], [f"blocked {waits}"]),
-                ("no speech model", offline, ["transcribe"], ["a.m4a"], [], [f"blocked {waits}"]),
-                ("an answer that is no file list", no_list, ["transcribe"], ["a.m4a"], [], [f"blocked {waits}"]),
-                ("no room for it", full, ["transcribe"], ["a.m4a"], [],
+                ("no room for them", full, ["process"], ["a.m4a"], [],
                  [f"blocked {waits.split('. ')[0]}. This Mac's disk is too full to download it."]),
+                ("no speech model", "", [], ["a.m4a"], [], [f"blocked {waits}"]),
                 ("a model with a damaged file", no_list, ["transcribe"], [], ["a.m4a"], []),
                 ("nobody spoke", "ERROR: noSpeechDetected", ["transcribe"], [], ["a.m4a"], [])):
-            if tool == ["transcribe"]:
+            if tool != ["process"]:
                 for part in models.PYANNOTE_NEEDED:
                     put(labels / part / "coremldata.bin" if part.endswith(".mlmodelc") else labels / part)
             if failed:
-                put(model)
+                put_model()
                 shutil.rmtree(inbox.parent / "Failed", ignore_errors=True)
             (inbox / "a.m4a").write_bytes(b"x")
             (root / "says").write_text(says)
@@ -8287,7 +8390,7 @@ def downloads_selftest() -> int:
             check(f"{name}: what the status says", [ln for ln in status if ln.startswith("blocked ")], note)
             check(f"{name}: no word about the night", "accurate off" in status, False)
         # A client that gives no times needs this Mac's own draft for them. Its address leads nowhere: it is not asked.
-        shutil.rmtree(model.parents[1])
+        shutil.rmtree(model)
         (root / "clients.json").write_text(json.dumps({"draft": "c", "clients": [
             {"id": "c", "name": "Client", "kind": "openai", "base_url": "http://127.0.0.1:9/v1", "model": "gpt-transcribe"}]}))
         (root / "cloud-keys.json").write_text('{"c": "k"}')
@@ -8295,13 +8398,11 @@ def downloads_selftest() -> int:
         (root / "says").write_text(offline)
         check("a client without times, and no speech model", ([ln for ln in whole_run()[1] if ln.startswith("blocked ")], [p.name for p in inbox.iterdir()]), ([f"blocked {waits}"], ["a.m4a"]))
         (root / "clients.json").unlink()
-        put(model)
         # The model arrives after a run that had to wait for it.
-        shutil.rmtree(model.parents[1])
         (inbox / "a.m4a").write_bytes(b"x")
         (root / "says").write_text(offline)
         whole_run()
-        put(model)
+        put_model()
         (root / "says").write_text("ERROR: noSpeechDetected")
         whole_run()
         check("the reason is gone before the first lecture is through", (root / "blocked").read_text().strip(), "0")
@@ -10561,7 +10662,8 @@ def main() -> int:
             if no_model:  # the next run tries again: every 10 minutes, and when the app has the model
                 code = models._failure_code(no_model[0])
                 why = {models.NO_SPACE: "This Mac's disk is too full to download it.",
-                       models.NO_ANSWER: "Lectern needs the internet once to download it."}
+                       models.NO_ANSWER: "Lectern needs the internet once to download it.",
+                       models.GONE: models.GONE_SAID}
                 if code == models.NO_SPACE and not models.download_status(draft_only=True)["missing"]:
                     write_status(DISK_FULL)
                 else:

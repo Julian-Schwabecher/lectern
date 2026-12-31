@@ -318,6 +318,7 @@ def ears(box: Box) -> Path:
 def recording(box: Box, seconds: int, ear: Path, when: str = ""):
     """The app while it records a beep a second, and the file its live draft is in."""
     import suites.flow as flow
+    box.put_draft_models()   # the app starts the live draft itself
     sound = box.root / "lecture.wav"
     ffmpeg("-f", "lavfi", "-i", f"aevalsrc='if(lt(mod(t,1),0.6){when},0.5*sin(2*PI*(300+100*floor(t))*t),0)':d={seconds}:s=48000", sound)
     env = {**FAST, "LIVE_CHUNK_S": 4, "LIVE_DRAFT": "1", "FLUIDAUDIO_BIN": ear, "LECTERN_FILE_MIC": sound}

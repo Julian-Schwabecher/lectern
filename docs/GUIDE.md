@@ -1549,7 +1549,7 @@ Linux distributions have them):
 curl -LsSf https://astral.sh/uv/install.sh | sh
 uv venv --python 3.12 ~/meeting-asr/venv
 uv pip install --python ~/meeting-asr/venv/bin/python 'transformers[torch,audio]>=5.27.0' soundfile numpy
-~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('CohereLabs/cohere-transcribe-2.0')"
+~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('CohereLabs/cohere-transcribe-2.0', revision='e7a14c47621a0b2f905fe22e42f601ac0e218201')"
 ```
 Then authorize the Mac's key on it (`ssh-copy-id me@gpu-box`) and name it in Settings → General →
 **Accurate pass** → Another machine (`me@gpu-box`). That writes `ACCURATE_HOST` into
@@ -1658,6 +1658,11 @@ every download the current choice does not need. Models in use stay, except lect
 which can be removed. A removed model downloads again the next time it is needed. Draft and speaker-label files live in
 `~/Library/Application Support/FluidAudio/Models/`. Accurate-pass and lecture-naming weights live in the
 Hugging Face cache (`~/.cache/huggingface/hub/`).
+`models.json` names one exact version (a commit on Hugging Face) for every model, under `revisions`, so two Macs with the same
+Lectern download the same files and a newer version comes only with an update. The pyannote speaker labels are the exception: the
+version of FluidAudio inside the app names theirs. A model that is already here stays in use, whichever version it is,
+and is not downloaded again. If Hugging Face no longer has a version, Lectern says so and the recording waits in the Inbox, or its
+draft stays. A model of your own in `ACCURATE_MODEL` or `NAMER_MODEL` comes in its newest version.
 `MODEL_FAST` and `MODEL_ACCURATE` override the file for one run (`110m`, `qwen06`, `off`, …).
 With no file, `ASR_MODEL` / `ACCURATE_MODEL` still apply, which is how an existing install
 behaves until the window is used.

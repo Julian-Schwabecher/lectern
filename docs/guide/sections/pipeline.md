@@ -116,7 +116,7 @@ The GPU machine needs `ffmpeg`, `flock`, and `setsid`. One-time setup:
 curl -LsSf https://astral.sh/uv/install.sh | sh
 uv venv --python 3.12 ~/meeting-asr/venv
 uv pip install --python ~/meeting-asr/venv/bin/python 'transformers[torch,audio]>=5.27.0' soundfile numpy
-~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('CohereLabs/cohere-transcribe-2.0')"
+~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('CohereLabs/cohere-transcribe-2.0', revision='e7a14c47621a0b2f905fe22e42f601ac0e218201')"
 ```
 
 Then authorize the Mac's key on it (`ssh-copy-id me@gpu-box`) and name it in Settings → General, for example `me@gpu-box`. Jobs in progress are listed in `~/Library/Caches/meeting-transcriber-remote/`, and on the host in `~/meeting-asr/jobs/`.

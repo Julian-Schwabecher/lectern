@@ -43,6 +43,7 @@ BACKEND = os.environ.get("ACCURATE_BACKEND", "mlx")
 # The menu's model choice (models.py) sets ACCURATE_MODEL before this process starts.
 # Unset, the default is Cohere Transcribe 2.0.
 MODEL = os.environ.get("ACCURATE_MODEL") or "CohereLabs/cohere-transcribe-2.0"
+REVISION = os.environ.get("ACCURATE_REVISION")   # its commit on Hugging Face. None for a model of someone's own
 COHERE = "cohere-transcribe-2" in MODEL.lower()
 SR = 16000
 FRAME = SR // 20    # how loud the recording is, is measured every 50 ms
@@ -172,6 +173,52 @@ def cuda_words(aligned):
     return words or None
 
 
+def whole_snapshot(folder, revision=None):
+    """A model in huggingface_hub's cache with all of its weights, or None: this commit of it, else the one in use so far, else
+    the newest. A file still arriving is *.incomplete in blobs/ and has no name in snapshots/."""
+    try:
+        used = (folder / "refs/main").read_text().strip()
+    except OSError:
+        used = ""
+
+    def whole(snap):
+        if not (snap / "config.json").exists():
+            return False
+        index = snap / "model.safetensors.index.json"
+        if not index.exists():
+            return any(p.exists() for p in snap.glob("model*.safetensors"))   # not a small side file
+        try:
+            names = set(json.loads(index.read_text())["weight_map"].values())
+        except (OSError, ValueError, KeyError, AttributeError):
+            return False
+        return bool(names) and all((snap / name).exists() for name in names)
+    found = [snap for snap in (folder / "snapshots").glob("*") if whole(snap)]
+    return max(found, key=lambda snap: (snap.name == revision, snap.name == used, snap.stat().st_mtime), default=None)
+
+
+def model_files(repo, revision):
+    """What to load a model from. The model libraries ask Hugging Face for its newest state each time they are given its name, so
+    they get a folder: the commit this Lectern uses, fetched if it isn't here. A copy of another commit that is here
+    already stays in use, so that nobody downloads gigabytes again. A model without a commit goes by its name."""
+    if not revision:
+        return repo
+    from pathlib import Path
+    from huggingface_hub import snapshot_download
+    from huggingface_hub.constants import HF_HUB_CACHE
+    found = whole_snapshot(Path(HF_HUB_CACHE) / ("models--" + repo.replace("/", "--")), revision)
+    if found and found.name != revision:
+        return found
+    try:
+        return Path(snapshot_download(repo, revision=revision))   # also adds a small file that a stopped download left out
+    except Exception as e:
+        if found:   # no network
+            return found
+        if type(e).__name__ in ("RevisionNotFoundError", "RepositoryNotFoundError"):
+            raise RuntimeError(f"Hugging Face no longer has the version of {repo} that this Lectern uses ({revision}). "
+                               "An update of Lectern can bring another one.") from e
+        raise
+
+
 def load_mlx():
     """The model, with a limit on the memory MLX keeps for reuse. Its own limit is nearly all a
     16 GB Mac has, and pieces of ever new lengths fill it: a 40-minute lecture took 12.6 GB,
@@ -179,7 +226,7 @@ def load_mlx():
     import mlx.core as mx
     from mlx_audio.stt.utils import load_model
     mx.set_cache_limit(256 << 20)
-    return load_model(MODEL)
+    return load_model(model_files(MODEL, REVISION))
 
 
 class MLXModel:
@@ -196,7 +243,7 @@ class CUDAModel:
     def __init__(self):
         import torch
         from qwen_asr import Qwen3ASRModel
-        self.asr = Qwen3ASRModel.from_pretrained(MODEL, dtype=torch.bfloat16, device_map="cuda:0",
+        self.asr = Qwen3ASRModel.from_pretrained(str(model_files(MODEL, REVISION)), dtype=torch.bfloat16, device_map="cuda:0",
                                                  max_inference_batch_size=BATCH, max_new_tokens=512)
 
     def transcribe(self, clips, hotwords, penalty=None):
@@ -233,7 +280,7 @@ class CohereCUDAModel:
         import torch
         from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
         self.torch = torch
-        where = os.environ.get("ACCURATE_FOLDER") or MODEL   # its files, where they were not fetched by huggingface_hub
+        where = os.environ.get("ACCURATE_FOLDER") or str(model_files(MODEL, REVISION))   # its files, where they were not fetched by huggingface_hub
         self.processor = AutoProcessor.from_pretrained(where)
         self.model = AutoModelForSpeechSeq2Seq.from_pretrained(
             where, dtype=torch.bfloat16, device_map="cuda:0")

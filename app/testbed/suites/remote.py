@@ -687,7 +687,8 @@ for choice, env in json.loads(sys.argv[1]):
     answers.append([parsed, re.findall(r'ACCURATE_BACKEND=cuda ACCURATE_MODEL=(.*) "\\$HOME', script)])
 out(answers)
 """, json.dumps([row[:2] for row in rows]))
-    same(got, [[0, [repo]] for _, _, repo in rows], "sh -n and the model, by choice")
+    commits = load_json(REPO / "models.json")["revisions"]
+    same(got, [[0, [f"{repo} ACCURATE_REVISION={commits[repo]}"]] for _, _, repo in rows], "sh -n, the model and its commit, by choice")
 
 
 @case("remote", "chosen-model",

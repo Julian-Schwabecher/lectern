@@ -1,6 +1,28 @@
 {
   "default_fast": "cohere-nano",
   "default_accurate": "cohere2",
+  "revisions": {
+    "CohereLabs/cohere-transcribe-2.0": "e7a14c47621a0b2f905fe22e42f601ac0e218201",
+    "CohereLabs/cohere-transcribe-2.0-nano": "d99838e261282b5198596c33d7a106ca66230ff0",
+    "FluidInference/cohere-transcribe-2.0-coreml": "3f6bb6d6f043ce1b3f642a1e879f3aea01ece01c",
+    "FluidInference/cohere-transcribe-2.0-nano-coreml": "e7abe35295a4d6e7cea3d8c81655f7223f10b31f",
+    "FluidInference/nemotron-3-diarization-coreml": "25a90f97f254428d4b30374b76af9c74fdee8327",
+    "FluidInference/parakeet-ctc-110m-coreml": "accdafd8cf8a2ff1cabe3c11e54416b405d409aa",
+    "FluidInference/parakeet-redux-coreml": "8c5ef97a29cd120dc76b354b3f22b7fec3b486f9",
+    "FluidInference/parakeet-tdt-0.6b-v2-coreml": "ee09c569f73759e6d44c9bd16766f477b2b36d39",
+    "FluidInference/parakeet-tdt-0.6b-v3-coreml": "7dd20fe6b1797d35f5e3307e8b1732d9a178edfe",
+    "FluidInference/parakeet-tdt-ctc-110m-coreml": "9bc92ead6e8f17eca92a869fd578ae76842b82ba",
+    "FluidInference/parakeet-ultra-coreml": "95eaa59a39d4394f047a4dc5cce480388a60d1b6",
+    "Qwen/Qwen3-ASR-0.6B": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+    "Qwen/Qwen3-ASR-1.7B": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+    "handy-computer/cohere-transcribe-2.0-gguf": "c5ee570b152bafdede71a08da15a10526d889209",
+    "mlx-community/Qwen3-0.6B-4bit": "73e3e38d981303bc594367cd910ea6eb48349da8",
+    "mlx-community/Qwen3-ASR-0.6B-4bit": "313d850181767edf09f00a9c289becca70e58cd0",
+    "mlx-community/Qwen3-ASR-0.6B-8bit": "89e96d92ba34aca20b3e29fb10cc284097d1219f",
+    "mlx-community/Qwen3-ASR-1.7B-4bit": "78a389c776a5483b2d0d4ea5494e11012e0d6159",
+    "mlx-community/Qwen3-ASR-1.7B-8bit": "a8379a2e2f9e313c9292cdf1af4055ab56d50d55",
+    "mlx-community/Qwen3-ASR-1.7B-bf16": "e1f6c266914abc5a46e8756e02580f834a6cf8a7"
+  },
   "fast": [
     {
       "id": "cohere-nano",
