@@ -158,7 +158,7 @@ public sealed class PageReader(LecternPaths paths, IChildProcesses children) : I
             Log.Write($"could not decode a picture: {e.Message}");
             // HEIC and WebP come with extensions from the Store that not every PC has.
             const int noCodec = unchecked((int)0x88982F50);
-            throw new NotSupportedException(kind is "HEIC" or "HEIF" or "WEBP" || e.HResult == noCodec && kind.Length > 0
+            throw new NotSupportedException(kind is "HEIC" or "HEIF" or "WEBP" || e.HResult == noCodec && kind is not ("" or "PNG" or "JPG" or "JPEG" or "BMP" or "GIF")
                 ? $"Windows can't open this {kind} picture here. Save it as PNG or JPEG, and add that." : NotOpened, e);
         }
     }

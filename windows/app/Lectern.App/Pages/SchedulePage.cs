@@ -58,6 +58,9 @@ public sealed class SchedulePage : ContentControl, ITicks, IKeepsChanges
     public async Task<bool> MayLeave() => !Unsaved || await shell.Ask("Discard your changes?", "The class times you changed are not saved.", "Discard", true);
     public void Tick() { if (state.Draft is null) week.Fill(); }
 
+    /// <summary>Scrolls to the classes without a recording, once the week is drawn.</summary>
+    public void ShowMissed() => Dispatcher.BeginInvoke(week.ShowMissed, System.Windows.Threading.DispatcherPriority.Loaded);
+
     /// <summary>Reads a timetable and shows it for a check before anything is saved.</summary>
     public Task Add(string file) => Add(Path.GetFileName(file), () => shell.S.Schedule.ReadAsync(file));
 

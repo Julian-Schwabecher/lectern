@@ -347,6 +347,7 @@ public sealed class DialogHost : Grid
         not.IsDefault = danger;
         not.HorizontalAlignment = HorizontalAlignment.Stretch;
         buttons.Children.Add(not.With(new(4, 0, 0, 0)));
+        if (no == "") not.Visibility = Visibility.Collapsed;   // nothing to take back: Esc closes it too
 
         var top = new StackPanel { Margin = new(24, 24, 24, 24) };
         top.Children.Add(Ui.Text(title, "LargeTitle").With(new(0, 0, 0, 12)));

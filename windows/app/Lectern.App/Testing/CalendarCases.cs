@@ -98,7 +98,7 @@ public static partial class UiTest
             await Stage.Settle();
             s.Check(s.Says("earlier this month have no recording"), "Today counts what was missed");
             await s.Press("Show the classes without a recording");
-            s.Check(s.Window.Current == PageKey.Schedule, "and leads to them");
+            s.Check(s.Window.Current == PageKey.Schedule && s.All<ScrollViewer>().Any(v => v.IsVisible && v.VerticalOffset > 100), "and leads to them");
             s.Window.Go(PageKey.Today);
         }),
         new("schedule-pasted", async s =>

@@ -81,7 +81,7 @@ public sealed class TodayPage : ContentControl, ITicks
         {
             var words = Ui.Text(missed == 1 ? "1 class earlier this month has no recording." : $"{missed} classes earlier this month have no recording.", "Quiet");
             words.VerticalAlignment = VerticalAlignment.Center;
-            below.Children.Add(new WrapPanel { Margin = new(0, 4, 0, 0), Children = { words, Ui.Button("Show", () => shell.Go(PageKey.Schedule), "LinkButton").Named("Show the classes without a recording") } });
+            below.Children.Add(new WrapPanel { Margin = new(0, 4, 0, 0), Children = { words, Ui.Button("Show", shell.ShowMissed, "LinkButton").Named("Show the classes without a recording") } });
         }
 
         if (s.Library.Lectures.Count > 0)

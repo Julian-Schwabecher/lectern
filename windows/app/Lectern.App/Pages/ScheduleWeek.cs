@@ -52,6 +52,7 @@ internal sealed class ScheduleWeek : Grid
     private readonly ScrollViewer scroll;
     private readonly List<(Button Button, DateTime Day, Slot Slot)> blocks = [];
     private Grid? now;
+    private FrameworkElement? week, missedPart;
     private int first = 9, last = 17;
     private string shown = "";
 
@@ -79,7 +80,8 @@ internal sealed class ScheduleWeek : Grid
         banner.MaxWidth = heads.MaxWidth = bar.MaxWidth = 860;
         scroll = new() { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         // What stands above the scrolling part lines up with it, with or without a scroll bar.
-        scroll.ScrollChanged += (_, _) => Margins();
+        // The weekdays go when the week they belong to is scrolled away.
+        scroll.ScrollChanged += (_, _) => { Margins(); heads.Opacity = week is { ActualHeight: > 0 } && scroll.VerticalOffset > week.ActualHeight ? 0 : 1; };
         Margins();
         Children.Add(banner.At(0, 0));
         Children.Add(bar.At(0, 1));
@@ -105,6 +107,13 @@ internal sealed class ScheduleWeek : Grid
         Grid.SetRow(actions, narrow ? 1 : 0);
         Grid.SetColumn(actions, narrow ? 0 : 1);
         actions.Margin = new(0, narrow ? 8 : 0, 0, 0);
+    }
+
+    public void ShowMissed()
+    {
+        if (missedPart is not { IsLoaded: true }) return;
+        UpdateLayout();
+        scroll.ScrollToVerticalOffset(missedPart.TranslatePoint(new(), body).Y);
     }
 
     private void Move(int days)
@@ -153,8 +162,9 @@ internal sealed class ScheduleWeek : Grid
             var grid = list ? (FrameworkElement)List(days, slots) : Week(days, slots, widths);
             var all = new StackPanel();
             if (slots.Count == 0) all.Children.Add(Ui.Text("No classes this week.", "Quiet").With(new(0, 4, 0, 4)));
-            all.Children.Add(grid);
-            if (MissedClasses.Month(shell, state, Fill) is { } missed) all.Children.Add(missed);
+            all.Children.Add(week = grid);
+            missedPart = MissedClasses.Month(shell, state, Fill);
+            if (missedPart is not null) all.Children.Add(missedPart);
             if (MissedClasses.List(shell) is { } classes) all.Children.Add(classes);
             all.Children.Add(MissedClasses.Origin(shell));
             body.Content = all;
@@ -486,7 +496,7 @@ internal sealed class ScheduleWeek : Grid
         var buttons = new WrapPanel { Margin = new(52, 0, 16, 10) };
         buttons.Children.Add(main.With(new(0, 0, 8, 6)));
         buttons.Children.Add(Ui.Button("Paste timetable", () => _ = shell.PasteTimetable()).With(new(0, 0, 8, 6)));
-        if (shell.S.Google is not null) buttons.Children.Add(Ui.Button("Google Calendar…", () => _ = shell.ShowGoogle()).With(new(0, 0, 8, 6)));
+        if (shell.S.Google?.Status is { HasClient: true } or { Connected: true }) buttons.Children.Add(Ui.Button("Google Calendar…", () => _ = shell.ShowGoogle()).With(new(0, 0, 8, 6)));
         buttons.Children.Add(Ui.Button("Enter times by hand…", edit).With(new(0, 0, 0, 6)));
         var card = Ui.Card(new StackPanel
         {

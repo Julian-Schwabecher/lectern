@@ -20,6 +20,8 @@ public partial interface IShell
     Task PasteTimetable();
     /// <summary>The repeating events of Google Calendar, and which are lectures.</summary>
     Task ShowGoogle();
+    /// <summary>The classes without a recording, on Schedule.</summary>
+    void ShowMissed();
     /// <summary>A recording for a class that has none. Without a file it asks for one.</summary>
     Task AddRecording(Session session, string? file = null);
 }
@@ -106,7 +108,13 @@ public sealed partial class MainWindow
     public async Task ShowGoogle()
     {
         if (S.Google is not { } google) return;
-        await Show("Google Calendar", new GoogleCalendarForm(this, google), "Done", no: "Close");
+        await Show("Google Calendar", new GoogleCalendarForm(this, google), "Done", no: "");
+    }
+
+    public void ShowMissed()
+    {
+        Go(PageKey.Schedule);
+        ((SchedulePage)pages[PageKey.Schedule]).ShowMissed();
     }
 
     public async Task AddRecording(Session session, string? file = null)

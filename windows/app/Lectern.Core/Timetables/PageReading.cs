@@ -3,6 +3,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Lectern.Core;
 
@@ -21,7 +22,7 @@ public interface IPageReader
 /// <summary>A word as Windows reads it: its rectangle in pixels, from the top left.</summary>
 public sealed record PageWord(string Text, double X, double Y, double W, double H);
 
-public static class PageReading
+public static partial class PageReading
 {
     /// <summary>A gap between two words that is wider than this many letter heights parts two columns: a space is well under one.</summary>
     const double ColumnGap = 1.2;
@@ -48,13 +49,56 @@ public static class PageReading
                 }
                 var part = words.GetRange(from, i - from);
                 double left = part.Min(w => w.X), top = part.Min(w => w.Y), bottom = part.Max(w => w.Y + w.H);
-                boxes.Add(new OcrBox(string.Join(" ", part.Select(w => w.Text)), left / width, 1 - bottom / height, (right - left) / width, (bottom - top) / height));
+                boxes.Add(new OcrBox(Repaired(string.Join(" ", part.Select(w => w.Text))), left / width, 1 - bottom / height, (right - left) / width, (bottom - top) / height));
                 if (i == words.Count) break;
                 from = i;
                 right = words[i].X + words[i].W;
             }
         }
         return boxes;
+    }
+
+    /// <summary>Windows takes the 1 and the 0 of "MATH101" for letters, "MATHIOI", more often than not, and a time can read "1O:00".
+    /// Only where a course code or a time stands, so that no word changes.</summary>
+    public static string Repaired(string text)
+    {
+        text = Code().Replace(text, m => AsCode(m.Value) ?? m.Value);
+        text = Clock().Replace(text, m => m.Value.Any(char.IsAsciiDigit) ? Digits(m.Groups[1].Value) + m.Groups[2].Value + Digits(m.Groups[3].Value) : m.Value);
+        return Hour().Replace(text, m => Digits(m.Groups[1].Value) + m.Groups[2].Value);
+    }
+
+    // Also "PHYSI 10", where a gap was seen inside the number.
+    [GeneratedRegex(@"(?<![\w-])[A-Za-z][A-Z]{1,8}[0-9IlO|]*(?: ?[0-9IlO|]{2,4})?[A-Z]?(?![\w-])")]
+    private static partial Regex Code();
+    [GeneratedRegex(@"(?<![\w:.])([0-9IlO|]{1,2})([:.])([0-9IlOo|]{2})(?!\w)")]
+    private static partial Regex Clock();
+    // Not "I am".
+    [GeneratedRegex(@"(?<![\w:.])([Il|](?= ?[Pp])|[Il|1][0-2IlO|])( ?[AaPp]\.?[Mm]\b)")]
+    private static partial Regex Hour();
+
+    static string Digits(string s) => s.Replace('I', '1').Replace('l', '1').Replace('|', '1').Replace('O', '0').Replace('o', '0');
+
+    /// <summary>"MATHIOI" as MATH101, or null when it is no code that was misread. Without one real digit the letters have to be a
+    /// known subject.</summary>
+    static string? AsCode(string word)
+    {
+        if (word.LastIndexOf(' ') is var blank and > 0 && word.Length - blank > 3 && word[(blank + 1)..].All(char.IsAsciiDigit)) return null;   // "STUDIO 150"
+        var tight = word.Replace(" ", "");
+        var tail = tight.Length > 4 && char.IsAsciiLetterUpper(tight[^1]) && tight[^1] is not ('I' or 'O') ? tight[^1..] : "";
+        var stem = tight[..^tail.Length];
+        foreach (var known in (bool[])[true, false])
+            foreach (var length in (int[])[3, 4])
+            {
+                if (stem.Length < length + 2) continue;
+                var letters = stem[..^length].ToUpperInvariant();
+                var number = stem[^length..];
+                if (letters.Length > (known ? 8 : 5) || !letters.All(char.IsAsciiLetterUpper) || !number.All(c => char.IsAsciiDigit(c) || c is 'I' or 'l' or 'O' or '|')) continue;
+                if (known ? !TimetableText.IsKnownSubject(letters) : !number.Any(char.IsAsciiDigit)) continue;
+                // "PHYS 110" is right as it is, and so is its blank.
+                var read = Digits(number);
+                return read == number && letters == stem[..^length] ? null : letters + read + tail;
+            }
+        return null;
     }
 
     /// <summary>The text of the boxes, row by row from the top.</summary>

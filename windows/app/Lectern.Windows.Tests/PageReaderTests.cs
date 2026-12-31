@@ -69,7 +69,7 @@ public class PageReaderTests
     public async Task APdfWithoutPythonIsDrawnAndRead()
     {
         var pages = await Reader().PdfAsync(Source("mock.pdf"));
-        Says(string.Join("\n", pages.Select(p => p.Text)), "MATH101", "PHYS110", "CIV102");
+        Says(string.Join("\n", pages.Select(p => p.Text)), "MATH101", "PHYS110", "CIV102", "HALL1130");
     }
 
     [Fact]

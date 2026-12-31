@@ -38,7 +38,7 @@ internal static class MissedClasses
         head.Children.Add(title);
         head.Children.Add(Ui.Across(8, count, back, on).At(1));
 
-        var grid = new Grid { Margin = new(10, 0, 10, 10), MaxWidth = 460, HorizontalAlignment = HorizontalAlignment.Left };
+        var grid = new Grid { Margin = new(10, 0, 10, 10), Width = 420, HorizontalAlignment = HorizontalAlignment.Left };
         for (var i = 0; i < 7; i++)
         {
             grid.ColumnDefinitions.Add(new());
@@ -145,7 +145,7 @@ internal static class MissedClasses
         var buttons = new WrapPanel { Margin = new(52, 0, 16, 8) };
         void Add(Button button) => buttons.Children.Add(button.With(new(0, 0, 8, 6)));
         Add(Ui.Button("Paste timetable", () => _ = shell.PasteTimetable()));
-        if (google is not null) Add(Ui.Button("Google Calendar…", () => _ = shell.ShowGoogle()));
+        if (status is { HasClient: true } or { Connected: true }) Add(Ui.Button("Google Calendar…", () => _ = shell.ShowGoogle()));
         if (!follows && status is { Connected: true }) Add(Ui.Button("Use Google Calendar…", () => _ = Use(shell)));
         Add(Ui.Button("Clear schedule…", () => _ = Clear(shell)));
         return new StackPanel { Children = { Ui.Text("Where these times are from", "SectionTitle"), Ui.Card(new StackPanel { Children = { row, buttons } }) } };

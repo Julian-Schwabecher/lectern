@@ -28,6 +28,28 @@ public class PagesTests
         return new Picture(400, 400, rgba);
     }
 
+    [Theory]
+    [InlineData("MATHIOI Lec", "MATH101 Lec")]
+    [InlineData("MATHIOI", "MATH101")]
+    [InlineData("PHYSI 10 lecture Sci 102", "PHYS110 lecture Sci 102")]
+    [InlineData("pHYS110", "PHYS110")]
+    [InlineData("CHEM I300", "CHEM1300")]
+    [InlineData("CIVE3I8", "CIVE318")]
+    [InlineData("CSIIOA", "CS110A")]
+    [InlineData("BIOIOI", "BIO101")]
+    [InlineData("1O:3O - ll:OO", "10:30 - ll:OO")]
+    [InlineData("I pm", "1 pm")]
+    [InlineData("IO am", "10 am")]
+    // Nothing here was misread.
+    [InlineData("PHYS 110 Hall 1130", "PHYS 110 Hall 1130")]
+    [InlineData("STUDIO 150", "STUDIO 150")]
+    [InlineData("MATH101H1 LEC0101", "MATH101H1 LEC0101")]
+    [InlineData("AUDITORIO Hall I", "AUDITORIO Hall I")]
+    [InlineData("SCI 205", "SCI 205")]
+    [InlineData("I am at SOLO", "I am at SOLO")]
+    [InlineData("World History II", "World History II")]
+    public void MisreadDigitsOfCodesAndTimesAreRepaired(string read, string want) => Assert.Equal(want, PageReading.Repaired(read));
+
     [Fact]
     public void AColouredBlockIsOneClass()
     {
