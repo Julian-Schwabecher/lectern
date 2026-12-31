@@ -53,6 +53,19 @@ def text(path: Path) -> str:
     raise ValueError(f"{path.name} {why}. Open it in Word and save it as .docx")
 
 
+def _is_page(top: str) -> bool:
+    """Whether it begins as a web page, after any comments. By hand: a pattern for that tries every way to divide them."""
+    at = 0
+    while True:
+        at += len(top[at:]) - len(top[at:].lstrip())
+        if not top.startswith("<!--", at):
+            return bool(re.compile(r"<(?:!doctype html|html|head|body)\b", re.I).match(top, at))
+        end = top.find("-->", at + 4)
+        if end < 0:
+            return False
+        at = end + 3
+
+
 def _not_word(data: bytes) -> str:
     """Other programs give a web page or plain text the name .doc. (RTF and .docx are seen to before this.)"""
     wide = data[:2] in (b"\xff\xfe", b"\xfe\xff")
@@ -61,7 +74,7 @@ def _not_word(data: bytes) -> str:
         raw = data.decode("utf-16" if wide else "utf-8-sig")
     except UnicodeDecodeError:
         raw = data.decode("cp1252", "replace")
-    if re.match(r"\s*(?:<!--.*?-->\s*)*<(?:!doctype html|html|head|body)\b", raw[:4000], re.I | re.S):
+    if _is_page(raw[:4000]):
         # Not one pattern for a whole <style> block: without its end, that looks to the end again from every start.
         parts = re.split(r"(?i)(</?(?:script|style)\b)", raw)
         hidden, kept = False, []
@@ -311,6 +324,7 @@ def _doc(pieces: list[tuple[str, bool]], in_file: list[int] | None = None, flags
 def _selftest() -> None:
     import random
     import tempfile
+    import time
     import zipfile
 
     import osdep
@@ -385,6 +399,11 @@ def _selftest() -> None:
         same(osdep.document_text(path), "Zipped\n", ".docx named .doc")
         page = b"<html><head><style>p {a: b}</style></head><body><p>Web &amp; page</p></body></html>"
         same(read(page, osdep.document_text).strip(), "Web & page", "HTML named .doc")
+        same(read(b"<!-- a -->\n<!-- b --> " + page, osdep.document_text).strip(), "Web & page", "HTML after comments")
+        began = time.monotonic()
+        read(b"<!---->" * 500 + b"x")
+        read(b"<!-- -->" * 500 + b"<")
+        same(time.monotonic() - began < 2, True, "many comments take no time")
         same(read("Just text, \u00e9".encode(), osdep.document_text), "Just text, \u00e9", "text named .doc")
         same(read(good, osdep.document_text), "secret\n", "a .doc")
     print("OK")
