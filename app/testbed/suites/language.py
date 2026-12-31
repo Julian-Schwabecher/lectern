@@ -29,6 +29,11 @@ def reason(box: Box) -> str:
     return next((line[8:] for line in said if line.startswith("blocked ")), "")
 
 
+def ultra_here(box: Box) -> None:
+    """Files with the names of Parakeet Ultra. Without them the pipeline would download them."""
+    box.put_fluid_model("parakeet-ultra", ("Preprocessor", "Encoder", "Decoder", "JointDecisionv3"), ("parakeet_vocab.json",))
+
+
 @case("language", "draft-in-french")
 def in_french(box: Box):
     "A class with a language gets its draft in it. The JSON and the page say so, every speaker stays, and no formula is made of the words. An English class is as it always was."
@@ -66,6 +71,7 @@ def in_japanese(box: Box):
 def parakeet(box: Box):
     "Parakeet is told the language too, and gets no list of words to listen for, because the model that does that is English. The list's own corrections still apply."
     models_here(box)
+    ultra_here(box)
     box.plan("fluidaudiocli", {"text": "Сегодня пределы и интеграл."})
     drop(box, f"{REC}.m4a", 4)
     go(box, fast="ultra", accurate="qwen17-8bit", classes={"Analyse": "@language: ru\nпредел: пределы\n"})
@@ -268,6 +274,7 @@ def accurate(box: Box):
 def accurate_unknown(box: Box):
     "When only the draft model knows the language the draft is the transcript, and nothing waits. With another accurate model it is done after all."
     models_here(box)
+    ultra_here(box)
     cohere_ready(box)
     box.plan("fluidaudiocli", {"text": "Сегодня пределы."})
     drop(box, f"{REC}.m4a")
@@ -287,6 +294,7 @@ def accurate_unknown(box: Box):
 @case("language", "on-the-gpu-host")
 def on_the_host(box: Box):
     "The host gets the language with the job. A job from before the class changed its language is thrown away."
+    ultra_here(box)
     remote.draft(box)
     box.write("meetings/Vocab/Calculus.txt", "@match: Calc\n@language: fr\n")
     box.pipeline(env={**remote.ENV})   # the draft again, in French: v2 does not know it
