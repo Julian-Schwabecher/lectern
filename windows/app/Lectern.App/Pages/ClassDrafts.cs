@@ -108,10 +108,16 @@ public sealed class ClassDrafts : StackPanel
         try
         {
             var notes = await courses.StartListsAsync([.. typed.Select(d => new NewClass(d.Name.Text.Trim(), d.Others.Text.ReplaceLineEndings(" ").Trim(), d.Folder))], meetings?.Invoke());
-            said.Text = string.Join("\n", notes);
-            drafts.Clear();
-            rows.Children.Clear();
-            good = true;
+            said.Text = string.Join("\n", notes.Where(n => n.Saved).Select(n => n.Note));
+            wrong.Text = string.Join("\n", notes.Where(n => !n.Saved).Select(n => n.Note));
+            // What is not on the disk stays here, to try again or to change.
+            var left = typed.Zip(notes).Where(t => !t.Second.Saved).Select(t => t.First).ToList();
+            foreach (var done in drafts.Except(left).ToList())
+            {
+                drafts.Remove(done);
+                rows.Children.Remove(done.Row);
+            }
+            good = left.Count == 0;
         }
         catch (Exception e)
         {

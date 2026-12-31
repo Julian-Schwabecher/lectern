@@ -48,14 +48,19 @@ def text_of(path: Path) -> str:
     return import_transfer.decode(path.read_bytes())
 
 
+def whole(text: str) -> str:
+    """Half of a surrogate pair is no character, and the app's JSON reader refuses it. pypdf gives one for some formulas."""
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+
+
 def main() -> int:
     logging.getLogger("pypdf").setLevel(logging.CRITICAL)   # it says a lot about PDFs that are read well all the same
     for name in json.loads(sys.stdin.read()):
         said = {"path": name}
         try:
-            said["text"] = text_of(Path(name))[:LETTERS]
+            said["text"] = whole(text_of(Path(name))[:LETTERS])
         except Exception as e:   # damaged, locked with a password, gone: the others still count
-            said["error"] = str(e) or type(e).__name__
+            said["error"] = whole(str(e) or type(e).__name__)
             print(f"read_documents: {Path(name).name}: {said['error']}", file=sys.stderr)
         print(json.dumps(said), flush=True)
     return 0

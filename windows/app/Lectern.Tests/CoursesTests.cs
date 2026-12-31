@@ -167,14 +167,64 @@ public sealed class CoursesTests : IDisposable
         var files = Path.GetDirectoryName(_folder.File("Course/syllabus.txt", "Lagrange multipliers\nWeek 1\n"))!;
         _folder.List("Taken", "word\n");
         _folder.List("Bare", "@match: Bare\n");
-        var notes = await _courses.StartListsAsync([new("Calculus", "Calc, MATH101", files), new("Taken", "", ""), new("Bare", "BIO1", ""), new("a/b", "", "")]);
-        Assert.Equal(["Calculus: 1 word.", "Taken: already has a word list, left as it is.", "Bare: added.", "a/b: no file can have this name."], notes);
+        var notes = await _courses.StartListsAsync([new("Calculus", "Calc, MATH101", files), new("Taken", "", ""), new("taken", "Other", ""), new("Bare", "BIO1", ""), new("a/b", "", "")]);
+        Assert.Equal(["Calculus: 1 word.", "Taken: already has a word list, left as it is.", "Bare: added.", "a/b: no file can have this name."], notes.Where((_, i) => i != 2).Select(n => n.Note));
+        Assert.Equal([true, true, false, true, false], notes.Select(n => n.Saved));
+        Assert.Contains("other names and course files were not added", notes[2].Note);
         Assert.EndsWith($"\n@match: Calc, MATH101\n@sources: {files}\n\n# from: syllabus\nLagrange multipliers\n", List("Calculus"));
         Assert.Contains("@match: Bare, BIO1\n", List("Bare"));
         Assert.Equal("word\n", List("Taken"));
         var other = Path.Combine(_folder.Paths.Support, "elsewhere");
         await _courses.StartListsAsync([new("Physics", "", "")], other);
         Assert.True(File.Exists(Path.Combine(other, "Vocab", "Physics.txt")));
+    }
+
+    [Fact]
+    public async Task AClassWhoseListCannotBeWrittenIsNotSaved()
+    {
+        Directory.CreateDirectory(_folder.Paths.Meetings);
+        File.WriteAllText(_folder.Paths.Vocab, "a file where the folder should be");
+        var notes = await _courses.StartListsAsync([new("Calculus", "Calc", ""), new("Physics", "", "")]);
+        Assert.All(notes, n => Assert.False(n.Saved));
+        Assert.StartsWith("Calculus: the word list could not be written", notes[0].Note);
+        Assert.StartsWith("Physics: ", notes[1].Note);
+    }
+
+    void School(string text) => _canvas.Store!.Answer("/kept/1", text);
+
+    [Fact]
+    public async Task AFileTheStudentChangedSurvives()
+    {
+        await _courses.ConnectAsync(_canvas.Address, "test-token");
+        await _courses.MakeListsAsync();
+        var (mine, syllabus, other) = (Saved("PHYS110/Resources/week-1.txt"), Saved("PHYS110/syllabus.html"), Saved("PHYS110/Resources/week-1-2.txt"));
+        File.WriteAllText(mine, "Coriolis acceleration\n");
+        File.WriteAllText(syllabus, "<li>my own remarks</li>");
+        School("Lagrangian mechanics\n");
+        for (var again = 0; again < 2; again++) Assert.True(await _courses.MakeListsAsync(), _courses.Status.Note);
+        await _courses.RefreshAsync("PHYS110");
+        Assert.Equal("Coriolis acceleration\n", File.ReadAllText(mine));
+        Assert.Equal("<li>my own remarks</li>", File.ReadAllText(syllabus));
+        Assert.Contains("\nCoriolis acceleration\n", List("PHYS110"));   // read as it is
+        // One that nobody changed follows the school, and needs no bin.
+        Assert.Equal("Lagrangian mechanics\n", File.ReadAllText(other));
+        Assert.Empty(_bin.Gone);
+        Assert.Equal(5, _courses.SavedFiles());   // Lectern's own record is no document
+    }
+
+    [Fact]
+    public async Task AFileLecternDidNotSaveGoesToTheRecycleBinFirst()
+    {
+        await _courses.ConnectAsync(_canvas.Address, "test-token");
+        var file = _folder.File("Canvas/PHYS110/Resources/week-1.txt", "from a Mac, or mine");
+        _bin.Full = true;
+        Assert.True(await _courses.MakeListsAsync(), _courses.Status.Note);
+        Assert.Equal("from a Mac, or mine", File.ReadAllText(file));
+        _bin.Full = false;
+        School("Lagrangian mechanics\n");
+        Assert.True(await _courses.MakeListsAsync(), _courses.Status.Note);
+        Assert.Equal(["week-1.txt"], _bin.Gone);
+        Assert.Equal("Lagrangian mechanics\n", File.ReadAllText(file));
     }
 
     [Fact]
