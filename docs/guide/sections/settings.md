@@ -49,7 +49,7 @@ These three parts of **Settings → General** hold what **Set up…** doesn't as
 - **Only when plugged in** — the draft waits until this Mac is on power (`plugged`)
 - **Overnight** — between 1:00 and 7:00, and only on power (`overnight`)
 
-**Accurate pass** is **This Mac**, or **Another machine** with an SSH login such as `me@gpu-box`. Press Return after the login. That writes `ACCURATE_HOST`. The accurate pass then runs on that machine whenever a draft is waiting. Setup for the GPU host is in [How transcription works](pipeline.html). Audio leaves the Mac for that host; see [Privacy](privacy.html).
+**Accurate pass** is **This Mac**, or **Another machine** with an SSH login such as `me@gpu-box`. Press Return after the login. That writes `ACCURATE_HOST`. The accurate pass then runs on that machine whenever a draft is waiting. On an [Intel Mac](intel.html) the first choice is **None**, and **Draft** is replaced by **Transcripts**, which says **At night**. Setup for the GPU host is in [How transcription works](pipeline.html). Audio leaves the Mac for that host; see [Privacy](privacy.html).
 
 **When this Mac is asleep** offers **Don't wake it**, **Wake it at 1:30**, which asks for your password, and, when the accurate pass is on and this Mac runs it, **Fast drafts only** (`NIGHT_START` / `NIGHT_END` of `0` / `0`). That leaves every lecture a draft until you press **Run now** on **Activity**. A GPU host or a cloud client doesn't need this Mac at night, so there is a choice here only when the draft waits for the night, or while the wake is still set.
 
@@ -106,7 +106,7 @@ These choices are kept with the app's own preferences, not in the agents or `set
 | `DRAFT_DAYS` | `3` | (Watchdog) Days a lecture may stay a fast draft |
 | `REPEAT_HOURS` | `6` | (Watchdog) Hours between repeat notifications for the same problem (drafts: 24) |
 
-The window groups these as Transcription, Sorting into classes, Claude, GPU machine, and Watchdog. `VOCAB_MIN_SIM` only changes drafts written by Parakeet. What each watchdog threshold is for is on [Troubleshooting](troubleshooting.html).
+The window groups these as Transcription, Sorting into classes, Claude, GPU machine, and Watchdog. `VOCAB_MIN_SIM` only changes drafts written by Parakeet on a Mac with Apple Silicon. What each watchdog threshold is for is on [Troubleshooting](troubleshooting.html).
 
 `LIVE_DRAFT`, `LIVE_CHUNK_S`, and `CANVAS_MCP_URL` (see [Schedule and reminders](schedule.html)) are not in the window. Lectern reads them when it starts. Quit Lectern, then open it from Terminal with the one you want:
 
