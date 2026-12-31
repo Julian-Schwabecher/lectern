@@ -1097,7 +1097,7 @@ def no_model(box: Box):
     on_battery = lambda: go(box, fast="cohere-nano", TRANSCRIBE_WHEN="plugged", **OFFLINE) and [line for line in status(box) if line.startswith("blocked ")]
     why = [line for line in status(box) if line.startswith("blocked ")]
     same((on_battery(), on_battery()), (why, why), "the reason after two runs on battery")
-    (cohere_ready(box) / ".downloading").unlink()   # the last thing a download does
+    expect(not (cohere_ready(box) / ".downloading").exists(), "a download that got no answer says that it has begun")
     models_here(box)
     same(on_battery(), [], "the reason once the model is here")
     full = "blocked This Mac's disk is too full to transcribe, so recordings wait in the Inbox."
