@@ -230,6 +230,7 @@ def missing(box: Box):
     chosen = {"DIARIZER": "nemotron", "ACCURATE_HOST": "me@gpu"}   # how the app passes them
     same(tool(box, "models.py", "download", "--dry-run", env=chosen).stdout, "missing draft:cohere-nano, diarizer:nemotron\n", f"missing with {chosen}")
     downloads(box)
+    box.put_draft_models()
     same(tool(box, "models.py", "download", "--dry-run", "--fast", "v2").stdout, "models ready\n", "with all of it there")
     same((box.calls("fluidaudiocli"), box.calls("venv-python")), ([], []), "programs started")
 
@@ -818,7 +819,10 @@ def ask_topic(box: Box, reply: str, said: str = TALK, weights: int = 1_100_000) 
     """The naming model's answer for a talk: what is printed, what it complains about, and what the model was given."""
     box.write("mlx/mlx_lm/__init__.py", MLX)
     box.write("mlx/mlx_lm/sample_utils.py", "def make_sampler(temp):\n    return None\n")
+    box.write("mlx/huggingface_hub/__init__.py", "def snapshot_download(*_, **__):\n    raise SystemExit('a model that is here was asked for again')\n")
+    box.write("mlx/huggingface_hub/constants.py", f"HF_HUB_CACHE = {str(box.root / 'hf-hub')!r}\n")
     put(box.root / NAMER_WEIGHTS, weights)
+    put((box.root / NAMER_WEIGHTS).with_name("config.json"), 20)
     prompt = box.write("prompt.txt", "")
     done = tool(box, "namer.py", "--topic", stdin=said, env={"PYTHONPATH": box.root / "mlx", "PROMPT": prompt, "REPLY": reply})
     return done.stdout.strip(), done.stderr.strip(), prompt.read_text()
@@ -1616,6 +1620,7 @@ def import_choices(box: Box):
 @case("tools", "import-hostile-zip")
 def import_zip(box: Box):
     "A zip cannot write outside its own folder; what macOS adds to it is left out, a broken one is refused, and nothing stays in the temporary folder."
+    box.draft_model = False   # nothing is transcribed here
     (box.root / "tmp/deep").mkdir(parents=True)
     sound = tone(box.root / "a.m4a", 3).read_bytes()
     with zipfile.ZipFile(box.root / "export.zip", "w") as z:
