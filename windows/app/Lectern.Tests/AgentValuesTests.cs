@@ -67,6 +67,16 @@ public sealed class AgentValuesTests : IDisposable
         Assert.Equal("", store.AgentValue("ACCURATE_HOST"));
     }
 
+    [Theory]
+    [InlineData("off", true, false, "cohere2")]      // or the machine would have nothing to do
+    [InlineData("", true, false, "cohere2")]
+    [InlineData("cohere2-cpu", true, false, "cohere2-cpu")]
+    [InlineData("cohere2", false, false, "off")]     // no card here to run it on
+    [InlineData("cohere2", false, true, "cohere2")]
+    [InlineData("off", false, false, "off")]
+    public void AMachineGetsAModel(string before, bool named, bool card, string after) =>
+        Assert.Equal(after, GpuMachine.Follow(new() { AccurateModel = before }, named, card).AccurateModel);
+
     [Fact]
     public void WhenTheDraftIsWritten()
     {

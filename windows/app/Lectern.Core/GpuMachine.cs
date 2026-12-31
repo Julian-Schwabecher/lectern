@@ -20,6 +20,16 @@ public static partial class GpuMachine
     public static string? FolderProblem(string text) =>
         Folder().IsMatch(text) && !text.Split('/').Any(part => part.Trim() is "." or "..") ? null : "That is no folder under its home. One looks like meeting-asr or work/meeting-asr.";
 
+    /// <summary>Settings after a machine was named or taken away. A pass that was off gets that machine's model, or nothing would be
+    /// sent; and a model for a graphics card goes with the machine when this PC has no such card.</summary>
+    public static Settings Follow(Settings now, bool named, bool cardHere) =>
+        named && now.AccurateModel is "off" or "" ? now with { AccurateModel = Model }
+        : !named && !cardHere && now.AccurateModel == Model ? now with { AccurateModel = "off", WakeAtNight = now.WakeAtNight && now.DraftAtNight }
+        : now;
+
+    /// <summary>What the Mac recommends for a machine with an NVIDIA card (models.json, level gpu8).</summary>
+    const string Model = "cohere2";
+
     /// <summary>Null when the machine answers and has all the accurate pass needs, or what is missing.</summary>
     public static async Task<string?> TestAsync(string login, string folder, string ssh = "ssh", TimeSpan? patience = null)
     {

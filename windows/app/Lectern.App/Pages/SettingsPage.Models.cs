@@ -17,7 +17,8 @@ public sealed partial class SettingsPage
 
         const string about = "Another computer that you leave on can make the accurate version, if it has an NVIDIA card. The recording is copied to it over SSH. "
             + "Its account, key and tools are set up once, by hand.";
-        var host = Typed("SSH login", "ACCURATE_HOST", "", 200, text => text == "" || GpuMachine.IsLogin(text) ? null : "That is no SSH login yet. One looks like me@192.168.1.20 or me@gpu.", out var hostRow, () => about);
+        var host = Typed("SSH login", "ACCURATE_HOST", "", 200, text => text == "" || GpuMachine.IsLogin(text) ? null : "That is no SSH login yet. One looks like me@192.168.1.20 or me@gpu.", out var hostRow, () =>
+            Passes.Host(shell.S) is { } named && Now.AccurateModel is "off" or "" ? $"The accurate version is off, so nothing is sent to {named}. Choose a model for it under Transcription." : about);
         var folder = Typed(AdvancedSettings.Folder.Label, AdvancedSettings.Folder.Key, AdvancedSettings.Folder.Default, 160, GpuMachine.FolderProblem, out var folderRow, () => AdvancedSettings.Folder.Help);
         var wait = Typed(AdvancedSettings.Wait.Label, AdvancedSettings.Wait.Key, AdvancedSettings.Wait.Default, 80, AdvancedSettings.Wait.Problem, out var waitRow, () => AdvancedSettings.Wait.Help);
 
@@ -61,6 +62,7 @@ public sealed partial class SettingsPage
             if (wrong) return;
             try { shell.S.Settings.SaveAgentValues(new Dictionary<string, string> { [key] = text == usual ? "" : text }); }
             catch (Exception e) { shell.Say($"Lectern can't save this: {e.Message}", Tone.Bad); }
+            if (key == "ACCURATE_HOST" && shell.S.Settings.AgentValue(key) == text && GpuMachine.Follow(Now, text != "", shell.S.Engine.Pc.NvidiaGb is not null) is var after && after != Now) Save(_ => after);
             if (key == "ACCURATE_HOST" && text == "") _ = shell.S.Engine.DownloadSoonAsync();   // this PC does it again, and may lack the model
             _ = Dispatcher.BeginInvoke(Fill);
         }

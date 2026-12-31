@@ -16,8 +16,9 @@ public static class Passes
     /// <summary>A client without a key does nothing: then the engine works here.</summary>
     public static CloudClient? Client(Services s, CloudRole role) => s.Cloud is { } cloud && cloud.Of(role) is { } client && cloud.HasKey(client.Id) ? client : null;
     public static string? Host(Services s) => s.Settings.AgentValue("ACCURATE_HOST") is { Length: > 0 } host ? host : null;
-    /// <summary>A cloud client goes first, then the other machine. Neither waits for the night.</summary>
-    public static string? AccurateAway(Services s) => Client(s, CloudRole.Accurate)?.Name ?? Host(s);
+    /// <summary>A cloud client goes first, then the other machine. Neither waits for the night. With the accurate model off the
+    /// engine sends a machine nothing; a client needs no model.</summary>
+    public static string? AccurateAway(Services s) => Client(s, CloudRole.Accurate)?.Name ?? (s.Settings.Current.AccurateModel is "off" or "" ? null : Host(s));
 
     /// <summary>Settings with another accurate model. Without anything to do at night the PC need not wake.</summary>
     public static Settings WithAccurate(Settings x, string id) => x with { AccurateModel = id, WakeAtNight = x.WakeAtNight && (id != "off" || x.DraftAtNight) };

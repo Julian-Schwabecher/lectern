@@ -86,6 +86,24 @@ public static partial class UiTest
             await s.Press("Test the connection");
             s.Check(s.Says("has no ffmpeg"), "the test says what is missing");
         }),
+        new("settings-machine-off", async s =>
+        {
+            s.Fakes.Settings.Set(x => x with { AccurateModel = "off" });
+            await ToSettings(s);
+            await Type(s, "SSH login", "me@gpu-box");
+            s.Check(s.Fakes.Settings.Current.AccurateModel == "cohere2", "a machine gets a model to work with");
+            s.Window.Go(PageKey.Activity);
+            await Stage.Settle();
+            s.Check(s.Says("On me@gpu-box, as soon as"), "then it does the work");
+            s.Fakes.Settings.Set(x => x with { AccurateModel = "off" });
+            await Stage.Settle();
+            s.Check(!s.Says("me@gpu-box") && s.Says("Off: the draft is the transcript"), "with the pass off, Activity names no machine");
+            await ToModels(s);
+            s.Check(!s.Says("me@gpu-box"), "nor does Models");
+            await ToSettings(s);
+            s.Check(s.Says("so nothing is sent to me@gpu-box"), "and Settings says why");
+            Scroll(s, "Another machine for the accurate version");
+        }),
         new("settings-advanced", async s =>
         {
             s.Fakes.Settings.SaveAgentValues(new Dictionary<string, string> { ["SETTLE_SECONDS"] = "99999", ["NOTES_PER_RUN"] = "8" });
