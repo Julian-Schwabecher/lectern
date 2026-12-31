@@ -13,7 +13,9 @@ BIN="${LECTERN_BIN:-}"
 ID=""
 tidy() {
   rm -rf "$OUT"
-  [[ -n "$ID" ]] || return
+  [[ -z "$ID" ]] || forget
+}
+forget() {   # what macOS keeps for the copy
   /usr/bin/defaults delete "$ID" 2>/dev/null
   rm -rf ~/Library/{Preferences/"$ID".plist,Caches/"$ID",HTTPStorages/"$ID",WebKit/"$ID",Saved\ Application\ State/"$ID".savedState} \
     "$(getconf DARWIN_USER_CACHE_DIR)$ID"
@@ -24,7 +26,13 @@ trap 'exit 143' TERM
 if [[ -z "$BIN" ]]; then
   # A copy of the build that is an app of its own. The build shares its settings with the installed Lectern, and the
   # factory reset check empties them for a moment: stopped right then, it would leave that Lectern without any.
-  ID="com.lectern.selftest.$$"
+  # The first name that no other copy has now. macOS never forgets an app that used the network, and looks up every one
+  # it knows again and again: a new name for each run left thousands behind. The lock goes when this shell ends.
+  zmodload zsh/system
+  n=1
+  while LOCK="$(getconf DARWIN_USER_TEMP_DIR)com.lectern.selftest.$n.lock"; : >> "$LOCK"; ! zsystem flock -t 0 "$LOCK" 2>/dev/null; do ((n++)); done
+  ID="com.lectern.selftest.$n"
+  forget   # what a run that was killed left under this name
   cp -c -R "$HERE/build/Lectern.app" "$OUT/Lectern.app" || { print "Build first: app/build.sh --build-only"; exit 1 }
   /usr/bin/plutil -replace CFBundleIdentifier -string "$ID" "$OUT/Lectern.app/Contents/Info.plist"
   /usr/bin/plutil -replace LSUIElement -bool YES "$OUT/Lectern.app/Contents/Info.plist"
