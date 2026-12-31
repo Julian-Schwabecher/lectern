@@ -341,6 +341,12 @@ def run_checks(t, root: Path, choice: Path) -> list[str]:
     check("draft-only has no class or start", (only["class"], only["started_at"], only["kind"]),
           (None, None, "unsorted"))
 
+    # A class in another language says so. An English one, like all of the above, does not.
+    check("English says nothing of its language", "language" in only, False)
+    with t.languages.spoken("fr"):
+        quiet(t.write_outputs, "analyse", Path("analyse.m4a"), [turn("Speaker 1", 0.0, "La limite existe.")], 4.0, t.TRANSCRIPTS, engine="cohere")
+    check("the language", take("a French lecture", t.TRANSCRIPTS / "analyse.json").get("language"), "fr")
+
     # A speaker who got a name in the app, and one whose name finds two people in one voice in the next version.
     two = [t.Turn("Speaker 1", 0.0, 8.0, "We take the limit."), t.Turn("Speaker 2", 8.0, 16.0, "Of which one?")]
     quiet(t.write_outputs, "named", Path("named.m4a"), two, 16.0, t.TRANSCRIPTS, engine="parakeet")

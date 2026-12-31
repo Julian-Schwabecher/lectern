@@ -55,7 +55,7 @@ if [[ "$IDENTITY" != "-" ]]; then
   # Autoupdate comes with an application identifier that is Sparkle's, not ours.
   DOWNLOADER=(--preserve-metadata=entitlements)
   # The microphone, and the class times in Calendar: without these two, macOS refuses a hardened app without asking
-  # the person. System audio (ScreenCaptureKit) has no entitlement. fluidaudiocli and embed need none.
+  # the person. System audio (ScreenCaptureKit) has no entitlement. fluidaudiocli, embed and pdftext need none.
   LECTERN=(--entitlements "${CLOUD_ENTITLEMENTS:-$HERE/entitlements/Lectern.entitlements}")
 fi
 # Where macOS looks for the profile. It has to be there before the app is signed, which seals it. cat, because cp would also copy the mark of
@@ -70,7 +70,7 @@ sign() { codesign --force --sign "$IDENTITY" "${HOW[@]}" "$@" >/dev/null }
 
 # No --deep: it would give every program inside the same entitlements. The profile is only for the app itself, so macOS would
 # end any other program that asks for iCloud.
-for program in fluidaudiocli embed; do
+for program in fluidaudiocli embed pdftext; do
   # An app built without vendor/FluidAudio has no fluidaudiocli.
   if [[ -e "$APP/Contents/MacOS/$program" ]]; then sign "$APP/Contents/MacOS/$program"; fi
 done

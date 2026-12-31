@@ -37,6 +37,7 @@ A pull request that changes nothing the tests read starts no Mac. `.github/mac-t
 | `feedback` | What Report a problem… hands to the browser: the version, macOS and the Mac, and nothing about a lecture or a person. |
 | `live` | The draft during a recording: every word once, a crash, the lid, a full stop. |
 | `fastpass` | The first draft: turns, subtitles, word lists, import, power settings, and what happens when something breaks. |
+| `language` | A class in another language: what the models are asked for, what is left out, a model that does not know the language, and a class whose language is changed. |
 | `edits` | What somebody changes in a transcript in the app: that it is in every file and in the course folder, and that the accurate pass keeps it. |
 | `corrections` | A corrected paragraph: every file has it, a click on a word still finds it, the accurate pass keeps it, and only a changed term is offered to the word list. |
 | `intel` | A Mac with an Intel processor: recordings are worked through at night and on power only, by an engine of its own (`fakes/intel` stands in for it), and nothing of that on Apple Silicon. |

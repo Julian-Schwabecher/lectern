@@ -178,10 +178,10 @@ func canvasStripHTML(_ html: String) -> String {
     return s
 }
 
-func canvasPDFText(_ url: URL) -> String {
+func canvasPDFText(_ url: URL, pages: Int = 40) -> String {
     guard let doc = PDFDocument(url: url) else { return "" }
     var chunks: [String] = []
-    for i in 0..<min(doc.pageCount, 40) {
+    for i in 0..<min(doc.pageCount, pages) {
         if let text = doc.page(at: i)?.string, !text.isEmpty { chunks.append(text) }
     }
     return chunks.joined(separator: "\n")

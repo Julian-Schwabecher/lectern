@@ -30,6 +30,7 @@ struct ClassDictionary: Equatable {
     var file: URL
     var terms: [DictionaryTerm]
     var about: String
+    var language: String
     var hasFile: Bool
     var documentNote: String
 }
@@ -207,7 +208,7 @@ func loadClassDictionary(_ className: String, documents: [DocumentChunk]? = nil)
         let source = row.marked ?? inferTermSource(row.term, documents: lowered)
         return DictionaryTerm(term: row.term, aliases: row.aliases, source: source, line: row.line)
     }
-    return ClassDictionary(name: className, file: file, terms: terms, about: vocabAbout(text),
+    return ClassDictionary(name: className, file: file, terms: terms, about: vocabAbout(text), language: vocabLanguage(text),
                            hasFile: FileManager.default.fileExists(atPath: file.path),
                            documentNote: classDocumentNote(className, documents: docs))
 }
