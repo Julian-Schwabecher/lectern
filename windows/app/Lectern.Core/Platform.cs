@@ -17,4 +17,6 @@ public interface IScheduledTasks
     /// <summary>Creates or replaces a task of the current user, from Task Scheduler's own XML.</summary>
     void Register(string name, string xml);
     void Remove(string name);
+    /// <summary>Null: can't tell. False: the task is missing or turned off.</summary>
+    bool? Works(string name) => null;
 }

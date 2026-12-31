@@ -10,6 +10,14 @@ public sealed class UnixFactAttribute : FactAttribute
     }
 }
 
+public sealed class UnixTheoryAttribute : TheoryAttribute
+{
+    public UnixTheoryAttribute()
+    {
+        if (OperatingSystem.IsWindows()) Skip = "a shell script stands in for Python";
+    }
+}
+
 public static class Script
 {
     /// <summary>Written by a shell of its own. A file that this process has open for writing is inherited by whatever
