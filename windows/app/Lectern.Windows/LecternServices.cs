@@ -6,11 +6,11 @@ namespace Lectern.Windows;
 public sealed record LecternOptions(string? FileMicrophone = null, bool Test = false);
 
 /// <summary>Everything behind the window. One per process, made by Program.</summary>
-public sealed class LecternServices : IDisposable
+public sealed partial class LecternServices : IDisposable
 {
     const string AppId = "Schwabecher.Lectern";
 
-    public Services Services { get; }
+    public Services Services { get; private set; }
     /// <summary>The shortcut of Settings was pressed, or a notification without a button was clicked.</summary>
     public event Action? ShowWindow;
 
@@ -63,6 +63,11 @@ public sealed class LecternServices : IDisposable
         Recorder.Changed += s => { if (s.State == RecorderState.Recording) { _notifications.Hide("reminder"); _notifications.Hide("rest"); } };
         _library.Imported += () => { if (!options.Test) _engine.RunNow(); };
         _library.Changed += _schedule.Refresh;   // a lecture that was moved or renamed can be the recording of another class
+        StartCalendars();
+        StartClasses();
+        StartStudy();
+        StartModels();
+        StartApp();
         _settings.Changed += Apply;
         _window.ShortcutPressed += Shortcut;
         _minute = new Timer(_ => Remind(), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15));
@@ -76,6 +81,18 @@ public sealed class LecternServices : IDisposable
             _ = _engine.ResumeAsync();
         });
     }
+
+    // Parts with a file of their own, LecternServices.<name>.cs. Each may add to Services: `Services = Services with { … }`.
+    partial void StartCalendars();
+    partial void StopCalendars();
+    partial void StartClasses();
+    partial void StopClasses();
+    partial void StartStudy();
+    partial void StopStudy();
+    partial void StartModels();
+    partial void StopModels();
+    partial void StartApp();
+    partial void StopApp();
 
     sealed class NoTasks : IScheduledTasks
     {
@@ -153,6 +170,11 @@ public sealed class LecternServices : IDisposable
         _minute.Dispose();
         Recorder.Dispose();
         _live.Drop();
+        StopCalendars();
+        StopClasses();
+        StopStudy();
+        StopModels();
+        StopApp();
         _notifications.Hide("reminder");
         _notifications.Hide("rest");
         _engine.Dispose();

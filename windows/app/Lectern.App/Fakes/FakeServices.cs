@@ -4,9 +4,9 @@ using Lectern.Core;
 
 namespace Lectern.App.Fakes;
 
-public sealed class FakeServices  
+public sealed partial class FakeServices  
 {
-    public Services Services { get; }
+    public Services Services { get; private set; }
     public FakeRecorder Recorder { get; } = new();
     public FakeLibrary Library { get; } = new();
     public FakeSchedule Schedule { get; }
@@ -21,6 +21,11 @@ public sealed class FakeServices
         var paths = new LecternPaths(Path.Combine(root, "Support"), Path.Combine(root, "Lectern"), Path.Combine(root, "engine"));
         Schedule = new(Library);
         Services = new(paths, Recorder, Library, Schedule, Engine, Settings);
+        AddCalendars(empty);
+        AddClasses(empty);
+        AddStudy(empty);
+        AddModels(empty);
+        AddApp(empty);
         Settings.Set(s => s with { MeetingsFolder = paths.Meetings, DraftModel = "cohere-nano", AccurateModel = "cohere2", SetUp = !empty });
         if (empty) { Library.Clear(); Schedule.Clear(); return; }
         Directory.CreateDirectory(paths.Vocab);
@@ -28,9 +33,15 @@ public sealed class FakeServices
         Engine.Jobs = Sample.Jobs;
     }
 
+    // Parts with a file of their own, Fakes/Fake<name>.cs.
+    partial void AddCalendars(bool empty);
+    partial void AddClasses(bool empty);
+    partial void AddStudy(bool empty);
+    partial void AddModels(bool empty);
+    partial void AddApp(bool empty);
 }
 
-public sealed class FakeRecorder : IRecorder
+public sealed partial class FakeRecorder : IRecorder
 {
     private DateTime began;
     private double before;
@@ -76,7 +87,7 @@ public sealed class FakeRecorder : IRecorder
     }
 }
 
-public sealed class FakeLibrary : ILibrary
+public sealed partial class FakeLibrary : ILibrary
 {
     private List<Lecture> lectures = [.. Sample.Lectures()];
     public IReadOnlyList<Lecture> Lectures => lectures;
@@ -120,7 +131,7 @@ public sealed class FakeLibrary : ILibrary
     public Task ImportAsync(IReadOnlyList<string> files, string? toClass) { Done.Add($"import {files.Count} {toClass}"); return Task.CompletedTask; }
 }
 
-public sealed class FakeSchedule(FakeLibrary library) : ISchedule
+public sealed partial class FakeSchedule(FakeLibrary library) : ISchedule
 {
     public IReadOnlyList<ClassTime> Times { get; private set; } = Sample.Times;
     public event Action? Changed;
@@ -152,7 +163,7 @@ public sealed class FakeSchedule(FakeLibrary library) : ISchedule
     public Session? Now => Between(Clock.Today, Clock.Today.AddDays(1)).FirstOrDefault(s => s.Start <= Clock.Now && s.End > Clock.Now);
 }
 
-public sealed class FakeEngine : IEngine
+public sealed partial class FakeEngine : IEngine
 {
     private IReadOnlyList<Job> jobs = [];
     public IReadOnlyList<Job> Jobs { get => jobs; set { jobs = value; Changed?.Invoke(); } }
@@ -189,7 +200,7 @@ public sealed class FakeEngine : IEngine
     public void Retry(Job job) { Done.Add($"retry {job.Name}"); Jobs = [.. jobs.Select(j => j == job ? j with { Stage = JobStage.Waiting, Detail = null } : j)]; }
 }
 
-public sealed class FakeSettings : ISettingsStore
+public sealed partial class FakeSettings : ISettingsStore
 {
     public Settings Current { get; private set; } = new();
     public event Action<Settings>? Changed;

@@ -9,7 +9,7 @@ using Lectern.Core;
 
 namespace Lectern.App.Pages;
 
-public sealed class SettingsPage : ContentControl
+public sealed partial class SettingsPage : ContentControl
 {
     private const string Website = "https://lecternrecord.app/";
     private const string Problems = "https://github.com/Julian-Schwabecher/lectern/issues";
@@ -26,11 +26,20 @@ public sealed class SettingsPage : ContentControl
         this.shell = shell;
         Focusable = false;
         Recording();
+        Sound();
         Folder();
         Transcription();
+        Models();
+        Calendars();
+        Canvas();
+        Naming();
         Starting();
+        Look();
         Privacy();
+        Advanced();
+        Updates();
         About();
+        Reset();
         Content = new ScrollViewer { Content = column, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
 
         var s = shell.S;
@@ -42,6 +51,17 @@ public sealed class SettingsPage : ContentControl
         Loaded += (_, _) => { window = Window.GetWindow(this); if (window is not null) window.Activated += back; };
         Unloaded += (_, _) => { if (window is not null) window.Activated -= back; };
     }
+
+    // Sections with a file of their own, SettingsPage.<name>.cs. One without a file is not there.
+    partial void Sound();
+    partial void Models();
+    partial void Calendars();
+    partial void Canvas();
+    partial void Naming();
+    partial void Look();
+    partial void Advanced();
+    partial void Updates();
+    partial void Reset();
 
     private Settings Now => shell.S.Settings.Current;
 

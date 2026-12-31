@@ -25,7 +25,7 @@ public sealed record RecordingRequest(string? Class, AudioSource? Source);
 
 public sealed record RecorderStatus(RecorderState State, string? Title, TimeSpan Elapsed, double Level, string? Warning);
 
-public interface IRecorder
+public partial interface IRecorder
 {
     RecorderStatus Status { get; }
     event Action<RecorderStatus>? Changed;
@@ -61,7 +61,7 @@ public sealed record Transcript(Lecture Lecture, IReadOnlyList<Turn> Turns, IRea
 
 public sealed record SearchHit(Lecture Lecture, double? Time, string Snippet);
 
-public interface ILibrary
+public partial interface ILibrary
 {
     IReadOnlyList<Lecture> Lectures { get; }
     IReadOnlyList<string> Classes { get; }
@@ -81,7 +81,7 @@ public sealed record ClassTime(string Class, DayOfWeek Day, TimeOnly Start, Time
 
 public sealed record Session(string Class, DateTime Start, DateTime End, string? Room, bool Recorded);
 
-public interface ISchedule
+public partial interface ISchedule
 {
     IReadOnlyList<ClassTime> Times { get; }
     event Action? Changed;
@@ -100,7 +100,7 @@ public sealed record ModelChoice(string Id, string Name, string Description, lon
 
 public sealed record DownloadStatus(bool Running, string? What, double Progress, string? Error);
 
-public interface IEngine
+public partial interface IEngine
 {
     IReadOnlyList<Job> Jobs { get; }
     /// <summary>The words so far of the recording that is running, or null.</summary>
@@ -119,7 +119,7 @@ public interface IEngine
 
 /// <summary>What Settings shows. The engine gets it through the agents' files. Everything that sends a lecture off this
 /// PC is off until it is turned on.</summary>
-public sealed record Settings
+public sealed partial record Settings
 {
     public string MeetingsFolder { get; init; } = "";
     public string DraftModel { get; init; } = "";
@@ -137,7 +137,7 @@ public sealed record Settings
     public bool SetUp { get; init; }
 }
 
-public interface ISettingsStore
+public partial interface ISettingsStore
 {
     Settings Current { get; }
     event Action<Settings>? Changed;
@@ -147,5 +147,8 @@ public interface ISettingsStore
     void Save(Settings settings);
 }
 
-public sealed record Services(LecternPaths Paths, IRecorder Recorder, ILibrary Library, ISchedule Schedule,
-    IEngine Engine, ISettingsStore Settings);
+/// <summary>A part that came later is a property with `init` in a file of its own, null in a test that has none.</summary>
+public sealed partial record Services(LecternPaths Paths, IRecorder Recorder, ILibrary Library, ISchedule Schedule,
+    IEngine Engine, ISettingsStore Settings)
+{
+}

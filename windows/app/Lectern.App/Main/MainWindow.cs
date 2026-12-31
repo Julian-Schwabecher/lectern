@@ -16,7 +16,7 @@ using Microsoft.Win32;
 
 namespace Lectern.App.Main;
 
-public sealed class MainWindow : Window, IShell
+public sealed partial class MainWindow : Window, IShell
 {
     public Services S { get; }
     public Lectern.App.WindowState State { get; }
@@ -366,8 +366,6 @@ public sealed class MainWindow : Window, IShell
 
     // MARK: files
 
-    private static readonly string[] pictures = [".pdf", ".png", ".jpg", ".jpeg", ".heic", ".webp", ".bmp"];
-
     private static IReadOnlyList<string> Dropped(DragEventArgs e) => e.Data.GetData(DataFormats.FileDrop) as string[] ?? [];
 
     public IReadOnlyList<string> PickFiles(string title, bool timetable, bool several = true)
@@ -375,7 +373,7 @@ public sealed class MainWindow : Window, IShell
         var dialog = new OpenFileDialog
         {
             Title = title, Multiselect = several,
-            Filter = timetable ? "Calendar files|*.ics"
+            Filter = timetable ? TimetableFilter
                 : "Recordings and exports|*.m4a;*.mp3;*.wav;*.flac;*.ogg;*.opus;*.aac;*.wma;*.caf;*.aiff;*.mp4;*.mov;*.mkv;*.webm;*.srt;*.vtt;*.txt;*.docx;*.json|All files|*.*",
         };
         return dialog.ShowDialog(this) == true ? dialog.FileNames : [];
@@ -391,19 +389,9 @@ public sealed class MainWindow : Window, IShell
     public async Task Import(IReadOnlyList<string> files, string? cls = null)
     {
         if (FolderWaits()) return;
-        string Kind(string file) => Path.GetExtension(file).ToLowerInvariant();
-        var plans = files.Where(f => Kind(f) == ".ics").ToList();
-        var recordings = files.Where(f => Kind(f) != ".ics" && !pictures.Contains(Kind(f))).ToList();
-        if (plans.Count + recordings.Count == 0)
-        {
-            Say("Lectern can't read a timetable from a picture or a PDF yet. Use your school's .ics file, or enter the times by hand.", Tone.Warning, "Schedule", () => Go(PageKey.Schedule));
-            return;
-        }
-        if (plans.Count > 0)
-        {
-            Go(PageKey.Schedule);
-            await ((SchedulePage)pages[PageKey.Schedule]).Add(plans[0]);
-        }
+        var plans = files.Where(IsTimetable).ToList();
+        var recordings = files.Where(f => !IsTimetable(f)).ToList();
+        if (plans.Count > 0) await AddTimetable(plans);
         if (recordings.Count == 0) return;
         if (cls is null)
         {
