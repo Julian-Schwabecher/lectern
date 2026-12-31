@@ -1,4 +1,4 @@
-// The four questions of the setup and what comes after them.
+// The first four questions of the setup and what comes after them.
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -221,14 +221,9 @@ public sealed partial class SetupPage
         Read();
         var flip = Ui.Switch(atSignIn, on => atSignIn = on);
         start = flip;
-        failure.Visibility = Visibility.Collapsed;
-        failure.Margin = new(0, 12, 0, 0);
-        // The same box is used each time this step opens.
-        if (failure.Parent is Panel old) old.Children.Remove(failure);
         return Column(Heading("Microphone and starting"), Lead("Then Lectern is ready when a class is."),
             Ui.Card(mic, new Row(Icons.Power, "Start Lectern when you sign in", "So it can remind you to record, without its window opening.", flip),
-                new Row(Icons.Up, "In the notification area", "Click Lectern's icon to record, also when the window is closed. Right-click it for marks, Settings and Quit.")),
-            failure);
+                new Row(Icons.Up, "In the notification area", "Click Lectern's icon to record, also when the window is closed. Right-click it for marks, Settings and Quit.")));
     }
 
     // MARK: after the questions

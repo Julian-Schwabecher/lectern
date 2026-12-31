@@ -152,7 +152,7 @@ public sealed partial class SettingsPage : ContentControl
         });
 
         Section("Recording", micRow, keys, new Row(Icons.Bell, "Remind me to record",
-            "Ten minutes into a class on your timetable that isn't being recorded, Lectern asks.", Switch(x => x.Reminders, on => Save(x => x with { Reminders = on }))));
+            "A while into a class on your timetable that isn't being recorded, Lectern asks.", Switch(x => x.Reminders, on => Save(x => x with { Reminders = on }))));
         column.Children.Add(denied);
     }
 

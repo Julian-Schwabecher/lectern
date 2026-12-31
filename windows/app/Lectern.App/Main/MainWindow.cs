@@ -100,6 +100,7 @@ public sealed partial class MainWindow : Window, IShell
             // The program the files come from waits until this returns.
             if (Dropped(e) is { Count: > 0 } files && !dialogs.IsOpen) Dispatcher.BeginInvoke(() => _ = Import(files));
         };
+        WatchDrops();
         search.Typed += Search;
         SizeChanged += (_, _) => Fit();
         PreviewKeyDown += OnKey;
@@ -433,6 +434,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             case Key.R when ctrl: _ = S.Recorder.Status.State == RecorderState.Recording ? Stop() : Record(); break;
             case Key.O when ctrl: if (PickFiles("Add recordings", false) is { Count: > 0 } files) _ = Import(files); break;
+            case Key.V when ctrl && MayPaste: _ = PasteTimetable(); break;
             case Key.E when ctrl: search.Take(); break;
             case Key.F when ctrl: if (Current == PageKey.Lectures && Library.Find()) break; search.Take(); break;
             case Key.OemComma when ctrl: Go(PageKey.Settings); break;

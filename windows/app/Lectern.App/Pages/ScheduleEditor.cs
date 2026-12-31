@@ -62,7 +62,9 @@ internal sealed class ScheduleEditor : ContentControl
         column.Children.Add(Ui.Text(draft.Review ? "Check what was read and correct what is wrong. Nothing is saved until you press Save."
             : "Changes are kept when you press Save.", "Quiet").With(new(0, 4, 0, 0)));
 
-        if (draft.Review && shell.S.Schedule.Times.Count > 0)
+        if (draft.Review && shell.S.Schedule.FollowsCalendar)
+            column.Children.Add(Ui.Text("These take the place of the class times from Google Calendar.", "Quiet").With(new(0, 4, 0, 0)));
+        else if (draft.Review && shell.S.Schedule.Times.Count > 0)
         {
             var replace = new RadioButton { Content = "Replace the times I have", IsChecked = draft.Replace, GroupName = "had" };
             var more = new RadioButton { Content = "Add to them", IsChecked = !draft.Replace, GroupName = "had" };

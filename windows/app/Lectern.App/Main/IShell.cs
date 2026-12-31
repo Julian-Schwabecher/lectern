@@ -9,7 +9,7 @@ public enum PageKey { Today, Schedule, Activity, Lectures, Classes, Settings }
 public interface IKeepsChanges { bool Unsaved { get; } Task<bool> MayLeave(); }
 
 /// <summary>What a page may ask of the window it is in. All of it on the window's own thread.</summary>
-public interface IShell
+public partial interface IShell
 {
     Services S { get; }
     Lectern.App.WindowState State { get; }
@@ -40,7 +40,7 @@ public interface IShell
     Task Record(string? cls = null, AudioSource? source = null);
     Task Stop();
     void Mark(MarkKind kind);
-    /// <summary>Recordings, exports and .ics timetables, dropped or picked. Asks for the class of a recording.</summary>
+    /// <summary>Recordings, exports and timetables, dropped or picked. Asks for the class of a recording.</summary>
     Task Import(IReadOnlyList<string> files, string? cls = null);
     /// <summary>Windows' file dialog. Empty after Cancel.</summary>
     IReadOnlyList<string> PickFiles(string title, bool timetable, bool several = true);

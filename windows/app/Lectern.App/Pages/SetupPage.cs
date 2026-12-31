@@ -1,4 +1,4 @@
-// First-run setup, over the whole window, and the same again from Settings. Nothing is saved until the last of the four
+// First-run setup, over the whole window, and the same again from Settings. Nothing is saved until the last of the five
 // questions is answered; then the models download while the window says it can record already.
 using System.Windows;
 using System.Windows.Controls;
@@ -12,7 +12,7 @@ namespace Lectern.App.Pages;
 
 public sealed partial class SetupPage : ContentControl
 {
-    private const int Questions = 4, Closing = Questions;
+    private const int Questions = 5, Closing = Questions;
     private readonly IShell shell;
     private readonly bool first;
     private readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
@@ -112,7 +112,7 @@ public sealed partial class SetupPage : ContentControl
         step = to;
         again = null;
         start = next;
-        scroll.Content = to switch { 0 => Welcome(), 1 => Folder(), 2 => Models(), 3 => Starting(), _ => Ready() };
+        scroll.Content = to switch { 0 => Welcome(), 1 => Folder(), 2 => Models(), 3 => Starting(), 4 => ClassTimes(), _ => Ready() };
         scroll.ScrollToTop();
         count.Text = to == Closing ? "" : $"Step {to + 1} of {Questions}";
         notNow.Visibility = to == Closing ? Visibility.Collapsed : Visibility.Visible;
@@ -139,6 +139,7 @@ public sealed partial class SetupPage : ContentControl
             {
                 MeetingsFolder = folder, DraftModel = draft, AccurateModel = accurate,
                 WakeAtNight = accurate != "off" && wake, RunAtSignIn = atSignIn, SetUp = true,
+                ClassTimes = classTimes, Reminders = Asks(now),
             });
         }
         catch (Exception e)
