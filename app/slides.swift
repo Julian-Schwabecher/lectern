@@ -173,7 +173,7 @@ func refreshLectureSlides(_ json: URL) -> (ok: Bool, error: String) {
     }
     let p = Process(), err = Pipe()
     p.executableURL = URL(fileURLWithPath: py)
-    p.arguments = [script.path, "--slides", json.path]
+    p.arguments = quickStart(script) + ["--slides", json.path]
     var e = env
     e["MEETINGS_DIR"] = meetingsDir.path
     e["PATH"] = pipelinePATH()
