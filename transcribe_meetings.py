@@ -1499,6 +1499,35 @@ def transcribe_onnx(wav: Path, vocab: Path | None = None) -> list[Word]:
     return words
 
 
+SPEAKERS_KEPT = CACHES / "meeting-transcriber-speakers"  # who spoke when in a draft's sound, for its accurate pass: only times
+
+
+def speakers_kept(wav: Path, num_speakers: int | None) -> Path:
+    """Where the answer about this sound is kept, by these models with these settings."""
+    import intel_engine
+    import models
+    for old in SPEAKERS_KEPT.glob("*.json*"):
+        with contextlib.suppress(OSError):
+            if time.time() - old.stat().st_mtime > 30 * 86400:
+                old.unlink()
+    with open(wav, "rb") as f:
+        said = hashlib.file_digest(f, "sha256")
+    said.update(repr((num_speakers, intel_engine.WINDOW_SHIFT, intel_engine.SPEAKERS_APART,
+                      sorted(models.ONNX_FILES["speaker-diarization"].items()))).encode())
+    return SPEAKERS_KEPT / f"{said.hexdigest()}.json"
+
+
+def diarize_once(wav: Path, num_speakers: int | None) -> list[Segment]:
+    """diarize_onnx(), or what it said when the draft was made: the accurate pass asks the same about the same sound."""
+    kept = speakers_kept(wav, num_speakers)
+    with contextlib.suppress(OSError, ValueError, TypeError):
+        return [Segment(who, start, end) for who, start, end in json.loads(kept.read_text())]
+    segs = diarize_onnx(wav, num_speakers)
+    with contextlib.suppress(OSError):
+        atomic_write(kept, json.dumps([[s.speaker, s.start, s.end] for s in segs]))
+    return segs
+
+
 def diarize_onnx(wav: Path, num_speakers: int | None) -> list[Segment]:
     engine = OnnxEngine("diarize", wav, "--model", onnx_folder("speaker-diarization"),
                         *(["--speakers", str(num_speakers)] if num_speakers else []))
@@ -3714,6 +3743,8 @@ def realign(words: list[Word], text: str, edges: tuple[float, float] | None = No
 
 
 def diarize(wav: Path, workdir: Path, num_speakers: int | None) -> list[Segment]:
+    if osdep.WINDOWS:   # a Mac with an Intel processor asks only once
+        return diarize_once(wav, num_speakers)
     if onnx_engine():
         return diarize_onnx(wav, num_speakers)
     if DIARIZER == "nemotron":
