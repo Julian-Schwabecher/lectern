@@ -6076,11 +6076,12 @@ def language_problem(j: Path, d: dict) -> str:
 def wrong_language(j: Path, d: dict) -> bool:
     """Whether this draft was heard in another language than its class has now. A finished transcript stays as it is:
     --in-language does those. While the word list can't be read nobody knows, and the draft stays too."""
+    if d.get("status", "draft") != "draft" or not is_draft(d) or made_elsewhere(d):
+        return False
     cls = draft_class(j, d)
     if list_closed(cls):
         return False
-    return bool(cls and d.get("status", "draft") == "draft" and is_draft(d) and not made_elsewhere(d)
-                and (VOCAB / f"{cls}.txt").is_file() and class_language(cls) != language_of(d))
+    return bool(cls and (VOCAB / f"{cls}.txt").is_file() and class_language(cls) != language_of(d))
 
 
 def hear_again(j: Path, audio: Path) -> bool:
@@ -9800,7 +9801,8 @@ def index_lectures() -> list[dict]:
     for stem, j, d in dated + rest:
         cls = draft_class(j, d)
         quality = d.get("quality") if isinstance(d.get("quality"), dict) else {}
-        rel = lambda p: p.relative_to(TRANSCRIPTS).as_posix() if p.exists() else None
+        rel = j.relative_to(TRANSCRIPTS).as_posix()
+        written = lambda ending: rel[:-len(j.suffix)] + ending if j.with_suffix(ending).exists() else None
         try:
             updated = int(j.stat().st_mtime)
         except OSError:  # deleted or renamed meanwhile
@@ -9808,9 +9810,9 @@ def index_lectures() -> list[dict]:
         entry = {
             "stem": stem,
             "class": cls,
-            "json": j.relative_to(TRANSCRIPTS).as_posix(),
-            "md": rel(j.with_suffix(".md")),
-            "srt": rel(j.with_suffix(".srt")),
+            "json": rel,
+            "md": written(".md"),
+            "srt": written(".srt"),
             "pass": lecture_pass(d),
             "quality": quality.get("rating"),
             "unsorted": not cls,
@@ -9843,6 +9845,8 @@ def write_index() -> None:
         data = {k: v for k, v in previous.items() if k not in ("updated", "lectures")}
         data["updated"] = int(time.time())
         data["lectures"] = index_lectures()
+        if "updated" in previous and data == {**previous, "updated": data["updated"]}:
+            return   # most runs find nothing new, and iCloud or OneDrive would send the file each time
         tmp = path.with_name(f".{path.name}.{os.getpid()}")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         osdep.replace(tmp, path)
