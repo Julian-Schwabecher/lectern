@@ -8,6 +8,7 @@
 #   app/testbed.sh --coverage      and list the code no case reaches
 #   app/testbed.sh --part 1/3      a third of the work, so that several Macs share a run
 #   app/testbed.sh --without-linux leave out what a Linux machine runs in the same run on GitHub
+#   app/testbed.sh --learn-linux <folder>  which cases those are, from reports of runs on Linux
 #   app/testbed.sh --times <folder> learn how long each case takes from GitHub's reports
 #   app/testbed.sh --known         the bugs that are not fixed yet
 #   app/testbed.sh --list

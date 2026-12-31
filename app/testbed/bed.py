@@ -79,7 +79,7 @@ class Case:
     known: str = ""               # a known bug: the case must keep failing until the mark is removed
     batch: Callable | None = None  # several cases answered by one process: batch(cases) -> rows
     file: str = ""                # the suite file it was registered in, such as suites.windows
-    linux: bool = False           # on GitHub a Linux machine runs it, and the Macs leave it out (--without-linux)
+    mac: bool = False             # GitHub's Macs keep it, even if it would pass on Linux (see linux.json)
 
     def __post_init__(self) -> None:
         frame = sys._getframe(1)
@@ -92,11 +92,11 @@ CASES: list[Case] = []
 
 
 def case(suite: str, name: str, *, timeout: int = 60, serial: bool = False, known: str = "", args: tuple = (),
-         linux: bool = False):
+         mac: bool = False):
     """Register a case. `args` are passed after the box, for cases made in a loop."""
     def add(fn: Callable) -> Callable:
         CASES.append(Case(suite, f"{suite}-{name}" if not name.startswith(f"{suite}-") else name,
-                          (lambda box: fn(box, *args)), (fn.__doc__ or "").strip(), timeout, serial, known, linux=linux))
+                          (lambda box: fn(box, *args)), (fn.__doc__ or "").strip(), timeout, serial, known, mac=mac))
         return fn
     return add
 
@@ -226,6 +226,14 @@ def guard_profile() -> str:
 (deny network-outbound (remote ip))
 (allow network-outbound (remote ip "localhost:*"))
 """
+
+
+def online() -> bool:
+    """Whether a Linux machine has a way out. The guard refuses one on a Mac; here there must be none, or a case about a
+    download that fails downloads a model."""
+    routes = [Path(f"/proc/self/net/{name}") for name in ("route", "ipv6_route")]
+    ways = [line.split() for f in routes if f.exists() for line in f.read_text().splitlines()]
+    return any("lo" not in (way[0], way[-1]) for way in ways if way[0] != "Iface")
 
 
 def guarded(cmd: list[str]) -> list[str]:

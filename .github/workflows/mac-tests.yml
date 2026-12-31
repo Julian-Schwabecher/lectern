@@ -1,14 +1,15 @@
 # Builds Lectern and runs its tests on GitHub's Macs (free for a public repository), so they don't have to run
 # on the Mac being worked on. At most 5 Macs work at a time, for all branches together, so not every push gets them:
 #   a pull request that is ready     when it is opened or marked ready, and at every push to it; not one with a merge conflict
-#   main                             every push, but of those that wait for a running one only the newest
+#   main                             every push, but of those that wait for a running one only the newest, and none whose very
+#                                    files have passed before, as those of a pull request that was up to date have
 #   by hand, any branch              gh workflow run mac-tests.yml --ref <branch>
 #   by hand, without gh              git push -f origin HEAD:refs/heads/mac-tests/<name>
 #                                    and once it has its answer: git push origin :refs/heads/mac-tests/<name>
 # A pull request that changes nothing the tests read needs no Mac (.github/mac-tests-needed.sh).
 #   gh run watch                         follow the run
 #   gh run download <run-id>             the logs, reports and window pictures
-# The cases that need neither the app nor macOS (`linux=True` in app/testbed/suites) run on Linux, of which there are more.
+# The cases in app/testbed/linux.json, which need neither the app nor macOS, run on Linux, of which there are more.
 # Not here: anything that needs the speech models, a microphone, or the lecture clips.
 name: Mac tests
 
@@ -21,6 +22,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # to see what has passed before
 
 # A newer push to a pull request ends the run of the older one. On main a run that has begun is finished: merges come
 # faster than answers, and ending it each time left main without any.
@@ -36,7 +38,7 @@ concurrency:
 jobs:
   needed:
     name: Are the Macs needed?
-    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft || github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -47,7 +49,14 @@ jobs:
           persist-credentials: false
           fetch-depth: 2   # the merge and its two parents
       - id: look
-        run: .github/mac-tests-needed.sh | tee -a "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            .github/mac-tests-needed.sh | tee -a "$GITHUB_OUTPUT"
+          else
+            .github/mac-tests-passed.sh | tee -a "$GITHUB_OUTPUT"
+          fi
 
   test:
     needs: needed
@@ -150,11 +159,11 @@ jobs:
   linux:
     needs: needed
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.needed.outputs.run != 'false' }}
-    name: Saving on Linux (${{ matrix.part }} of 2)
+    name: Pipeline on Linux (${{ matrix.part }} of 3)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     runs-on: ubuntu-24.04   # its Python is 3.12, like Lectern's own
     timeout-minutes: 30
     env:
@@ -177,7 +186,10 @@ jobs:
           /usr/bin/python3 --version; nproc
 
       - name: Test bed
-        run: /usr/bin/python3 app/testbed/run.py saving --part ${{ matrix.part }}/2 --jobs "$(nproc)" 2>&1 | tee "$REPORTS/testbed.log"
+        # In a network of its own that only has this machine in it: the guard that keeps a case from the internet is a Mac's.
+        run: |
+          sudo --preserve-env=TZ,SWEEP_REPORT unshare --net -- /bin/sh -c 'ip link set lo up && exec setpriv --reuid="$0" --regid="$1" --init-groups env HOME="$2" USER="$3" LOGNAME="$3" "$4" app/testbed/run.py --linux --part "$5" --jobs "$6"' \
+            "$(id -u)" "$(id -g)" "$HOME" "$USER" /usr/bin/python3 ${{ matrix.part }}/3 "$(nproc)" 2>&1 | tee "$REPORTS/testbed.log"
 
       - name: Summary
         if: ${{ !cancelled() }}
@@ -201,6 +213,35 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # What main keeps is what every pull request finds, so when main has nothing to test, it still builds the app.
+  app:
+    name: Keep the app for pull requests
+    needs: needed
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.needed.outputs.run == 'false' }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: app
+        run: |
+          key="$(app/ci-build.sh --key)"
+          echo "key=$key" | tee -a "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/build/app.tar
+          key: ${{ steps.app.outputs.key }}
+          lookup-only: true
+      - if: ${{ steps.kept.outputs.cache-hit != 'true' }}
+        run: app/ci-build.sh
+      - if: ${{ steps.kept.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/build/app.tar
+          key: ${{ steps.app.outputs.key }}
+
   # One name that always reports, for a branch rule: the parts have no result of their own when no Mac was needed.
   result:
     name: Mac tests result
@@ -216,3 +257,23 @@ jobs:
         run: |
           echo "Macs needed: ${RUN:-yes}. On the Macs: $TEST. On Linux: $LINUX."
           [[ "$TEST $LINUX" == "success success" || ( "$RUN" == false && "$TEST $LINUX" == "skipped skipped" ) ]]
+
+      # An artifact whose name says which files passed: git's number for all of them together (.github/mac-tests-passed.sh).
+      - name: Note what passed
+        id: note
+        if: ${{ success() && needs.test.result == 'success' && needs.linux.result == 'success' }}
+        continue-on-error: true   # without the note, main only tests them again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)"
+          [[ "$tree" =~ ^[0-9a-f]{40}$ ]]
+          echo "$tree" > passed.txt
+          echo "tree=$tree" | tee -a "$GITHUB_OUTPUT"
+      - if: ${{ steps.note.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: passed-${{ steps.note.outputs.tree }}
+          path: passed.txt
+          retention-days: 7
