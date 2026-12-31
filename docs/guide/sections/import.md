@@ -70,6 +70,15 @@ You don't have to rename anything, and you can import many meetings at once.
 
 When a meeting has several transcripts, Lectern takes the one with speakers and times. In a folder of its own, a recording keeps your notes when they have its name or none of their own, such as `notes.docx`. Beside a recording that has a transcript, `Bio notes.txt` stays a text of its own.
 
+### Smart glasses {#smart-glasses}
+
+What you can bring over depends on what the glasses' app lets you export:
+
+- **A transcript**, such as one from Conversate on the Even Realities G2: export it as DOCX or TXT. Lectern does not read PDF transcripts. If the text has no times in it, put `transcript` in the file's name, such as `Calc_transcript.txt`. Without a recording, the text becomes the lecture, and there is nothing to play or transcribe again.
+- **A video**, such as one from Ray-Ban Meta: drop the MP4 or MOV on the main window, and Lectern transcribes its sound. These glasses stop a video after a few minutes, so record a whole class on the Mac.
+
+For which microphone Lectern uses while you wear them, see [Recording](recording.html#smart-glasses).
+
 ### Speakers and times
 
 Speaker names and times come from the transcript. When it has none, Lectern does not guess:
