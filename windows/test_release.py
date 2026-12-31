@@ -31,7 +31,7 @@ if args[0] == "api":
     if path.startswith("actions/workflows/windows-tests.yml/runs?branch=main"):
         sha = path.partition("head_sha=")[2]
         answer({"workflow_runs": [r for r in state["runs"] if not sha or r["head_sha"] == sha]})
-    if path.startswith("actions/runs/"): answer({"artifacts": state["artifacts"]})
+    if path.startswith("actions/runs/"): answer({"artifacts": state["artifacts"] if path.startswith("actions/runs/7/") else []})
     if path.startswith("actions/artifacts/"): sys.stdout.buffer.write((home / "artifact.zip").read_bytes()); sys.exit()
     if path.startswith("releases?"): answer(state["releases"])
     if path == "releases/latest": answer({"tag_name": state["latest"]})
@@ -208,8 +208,6 @@ class Release(unittest.TestCase):
         self.assertEqual(self.github("show", f"main:{FEED}"), self.github("show", f"website:{FEED}"))
         self.assertEqual(self.github("show", "main:docs/guide.html"), "about a Lectern for the Mac that is not out")
         self.assertNotIn("guide.html", self.github("ls-tree", "-r", "--name-only", "website"))
-        self.assertIn("[skip ci]", self.github("log", "-1", "--format=%s", "main"))
-        self.assertNotIn("[skip ci]", self.github("log", "-1", "--format=%B", "website"))
 
     def vouched(self, feed):
         """What the app does with the feed, by openssl and by hand. Both have to agree."""
@@ -303,6 +301,17 @@ class Release(unittest.TestCase):
         self.write("windows/x", "x")
         self.save(runs=[{**run, "head_sha": self.commit("aside")}])
         self.refused("is not on main")
+
+    def test_a_run_that_built_nothing(self):
+        """After a push that can't matter to Windows, the newest run has passed without an installer."""
+        idle = {**self.state["runs"][0], "id": 8, "head_sha": self.git("rev-parse", "origin/main")}
+        self.save(runs=[idle])
+        self.refused("have an installer")
+        self.save(runs=[idle, {**self.state["runs"][0], "id": 7, "head_sha": self.tested}])
+        self.refused("have an installer", "--commit", idle["head_sha"])
+        self.release("0.1.1", "--publish")
+        self.is_whole()
+        self.assertEqual(self.github("rev-parse", "windows-v0.1.1"), self.tested)
 
     # ---- files that are not what they should be
 

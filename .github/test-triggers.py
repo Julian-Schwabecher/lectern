@@ -155,7 +155,7 @@ CHANGES = {
     "the website": (edit("docs/index.html", "docs/guide/install.html"), "true", "false"),
     "the Mac's update feed": (edit("docs/appcast.xml"), "true", "false"),
     "the Windows update feed": (edit("docs/windows-update.json"), "false", "false"),
-    "Windows release notes": (edit("windows/releases/0.1.0.md"), "false", "false"),
+    "Windows release notes": (edit("windows/releases/0.1.0.md"), "false", "true"),
     "a new page of the website": (edit("docs/guide/windows.html"), "true", "false"),
     "the icon in both": (edit("docs/images/icon-256.png"), "true", "true"),
     "the README": (edit("README.md"), "true", "false"),

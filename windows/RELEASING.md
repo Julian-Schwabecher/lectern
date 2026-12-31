@@ -30,7 +30,7 @@ another file.
    release public, and only then publishes the feed. `--prerelease` marks GitHub's page as a pre-release; the feed offers it all the same.
 5. A few minutes later, <https://julian-schwabecher.github.io/lectern/windows-update.json> has the new version.
 
-It takes the newest Windows tests on `main`. If `main` has moved on, `--commit <sha>` takes those of an older commit.
+It takes the newest Windows tests on `main` that built an installer. A push that can't matter to Windows builds none. If `main` has moved on, `--commit <sha>` takes those of an older commit.
 
 **If it stops**, run the same command again. It goes on from where it was, and does nothing if the version is out. Until the last push,
 no Lectern is offered anything. **If a version is bad**, release a higher one: a published file is never replaced.

@@ -21,7 +21,9 @@ git diff --name-only --no-renames -z "$base" HEAD > "$list" || answer true "The 
 while IFS= read -r -d '' path; do
   name="$(printf %q "$path")"
   case "$path" in
-    windows/*.md) ;;   # at any depth, the release notes too
+    # A release takes its notes and its installer from the same commit (windows/release.py), so notes need a run.
+    windows/releases/*) answer true "$name is part of a release for Windows." ;;
+    windows/*.md) ;;   # at any depth
     windows/*) answer true "$name is Lectern for Windows." ;;
     # From the Mac's folders: the timetables ScheduleTests.cs reads, and what build.py puts into the installer.
     app/testdata/parser-db/*|docs/images/icon-64.png|docs/images/icon-256.png|LICENSE) answer true "$name is read by the build or the tests." ;;

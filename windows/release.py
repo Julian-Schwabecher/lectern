@@ -6,7 +6,7 @@ gives it to people's Lecterns with docs/windows-update.json. windows/RELEASING.m
     windows/release.py --public-key        its public half, which the app holds
     windows/release.py 0.1.1               checks everything and prints the commands. Changes nothing on GitHub
     windows/release.py 0.1.1 --publish     runs them, and publishes the feed last
-    --commit <sha>   not the commit of the newest Windows tests on main, but this one
+    --commit <sha>   not the newest commit on main that the Windows tests built an installer from, but this one
     --prerelease     GitHub's page calls it a pre-release. The feed offers it all the same
 
 Nothing on this computer goes into a release but the key: the version, the notes and the installer are those of the commit.
@@ -132,19 +132,28 @@ def is_out(site: str, version: str) -> bool:
 
 
 def tested_run(main: str, commit: str) -> dict:
-    """The newest run of the Windows tests on main, or the one of this commit. It has to have passed."""
+    """The newest run of the Windows tests on main that built an installer, or the one of this commit. It has to have passed.
+    A push that can't matter to Windows has a run too, which passes and builds nothing: that one is passed over."""
     found = gh_json(f"{API}/actions/workflows/{WORKFLOW}/runs?branch=main&per_page=50" + (f"&head_sha={commit}" if commit else ""))
     # A fork's branch may be called main too, and its pull request has runs here.
     runs = [r for r in found["workflow_runs"] if r["head_branch"] == "main" and r["event"] in ("push", "workflow_dispatch")
             and (r["head_repository"] or {}).get("full_name") == REPO and (not commit or r["head_sha"] == commit)]
     if not runs:
         stop(f"the Windows tests have not run on main for {commit or 'any commit'}.")
-    newest = runs[0]
-    if newest["conclusion"] != "success":
-        stop(f"the Windows tests of {newest['head_sha'][:9]} have not passed ({newest['conclusion'] or newest['status']}): {newest['html_url']}")
-    if git("merge-base", "--is-ancestor", newest["head_sha"], main, ok=False) is None:
-        stop(f"{newest['head_sha'][:9]} is not on main.")
-    return newest
+    for newest in runs:
+        if newest["conclusion"] != "success":
+            stop(f"the Windows tests of {newest['head_sha'][:9]} have not passed ({newest['conclusion'] or newest['status']}): {newest['html_url']}")
+        if git("merge-base", "--is-ancestor", newest["head_sha"], main, ok=False) is None:
+            stop(f"{newest['head_sha'][:9]} is not on main.")
+        if installers(newest):
+            return newest
+    stop(f"no Windows tests of {commit[:9] if commit else 'main'} have an installer. Start them: gh workflow run {WORKFLOW} --ref main")
+
+
+def installers(tests: dict) -> list:
+    """The installers a run built, the newest last. GitHub keeps the files for 14 days and lists them longer."""
+    listed = gh_json(f"{API}/actions/runs/{tests['id']}/artifacts?per_page=100")["artifacts"]
+    return sorted((a for a in listed if a["name"] == ARTIFACT), key=lambda a: a["created_at"])
 
 
 def release_of(tag: str) -> dict:
@@ -164,8 +173,7 @@ def has_only(release: dict, name: str, size: int, sha: str) -> bool:
 
 def download(tests: dict, name: str) -> Path:
     """The installer of this run, once GitHub's checksum for it is right."""
-    listed = gh_json(f"{API}/actions/runs/{tests['id']}/artifacts?per_page=100")["artifacts"]
-    found = sorted((a for a in listed if a["name"] == ARTIFACT and not a["expired"]), key=lambda a: a["created_at"])
+    found = [a for a in installers(tests) if not a["expired"]]
     if not found:
         stop(f"GitHub no longer has the installer of {tests['html_url']} (it keeps one for 14 days). Run those tests again.")
     want = found[-1]["digest"]
@@ -204,8 +212,7 @@ def publish_feed(version: str, feed: str):
         return git("commit-tree", tree, *(arg for p in parents for arg in ("-p", p)), "-m", message)
 
     new_site = commit(f"Lectern for Windows {version} is out.", site)
-    # The feed can't change what the Mac tests find, and every push to main would start them.
-    new_main = commit(f"Merge the update feed of Lectern for Windows {version}. [skip ci]", main, new_site)
+    new_main = commit(f"Merge the update feed of Lectern for Windows {version}.", main, new_site)
     git("push", "-q", "--atomic", "origin", f"{new_site}:refs/heads/website", f"{new_main}:refs/heads/main")
 
 
