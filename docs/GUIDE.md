@@ -1041,6 +1041,7 @@ those wait for the full recording.
 | `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model runs. This Mac makes the live draft, also when a cloud client writes the one after Stop |
 | `asr_model` | Draft model id that runs |
 | `class` | Class or recording name passed at start. `null` when none was given |
+| `language` | The language it is heard in, as a code such as `fr`. Omitted when that is English |
 | `words` | Words drafted so far, each with `text`, `start`, `end`, `guessed` (`true` when the time was filled in, not measured), and `confidence` (`null` when the model gave none) |
 
 ```json
@@ -1146,6 +1147,7 @@ fields:
 | `asr_model` | Draft model id that ran: `cohere-nano`, `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](#models)). Below macOS 14, a Nano choice writes `v2`. Below macOS 15, a Redux choice writes `v3`. A cloud draft writes the client's name and model |
 | `accurate_model` | Accurate-pass choice: a catalogue id such as `cohere2`, `off` when that pass is off, or a cloud client's name and model. On a draft this is the pass that will run |
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
+| `language` | The language it was transcribed in, as a code such as `fr`. Omitted when that is English |
 | `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
 | `speakers` | The names used in `turns`: `Instructor` first when there is one, then the others by number. A name somebody gave stands where Lectern's own label would |
 | `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, only the questions students ask are kept, and a co-lecturer or guest who speaks at length is kept in full |
