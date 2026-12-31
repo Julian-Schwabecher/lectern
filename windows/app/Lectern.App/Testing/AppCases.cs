@@ -118,10 +118,8 @@ public static partial class UiTest
         new("reader-softened", async s =>
         {
             s.Window.S.Settings.Save(s.Window.S.Settings.Current with { PlaySoftened = true });
-            var lecture = s.Fakes.Library.Lectures.First(l => l.AudioPath is not null);
-            s.Window.OpenLecture(lecture);
-            await Stage.Settle();
-            var reader = s.All<Reader>().Single();
+            var reader = await Squeeze(s);
+            var lecture = reader.Lecture!;
             reader.PretendCopy = @"C:\Sample\Support\Softened\copy.m4a";
             reader.Seek(600);
             reader.Toggle();

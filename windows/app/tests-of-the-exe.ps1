@@ -70,3 +70,4 @@ Check 'and is done' (Test-Path "$root\support\factory-reset.json") $false
 Check '--quit after the reset' (Run '--quit') 0
 
 if ($script:failed) { Get-Content "$root\support\Logs\meeting-transcriber.log" -ErrorAction SilentlyContinue | Write-Host; exit 1 }
+exit 0   # else the exit code of the last program would be this script's
