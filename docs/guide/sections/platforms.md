@@ -10,7 +10,7 @@ You need the Mac awake to record and to write the fast draft. The overnight accu
 
 ## Recordings from your iPhone or iPad
 
-A recording from your iPhone or iPad can come through your private iCloud into the Inbox, and its transcript goes back the same way. This is off until you turn it on in **Settings → Integrations → iPhone and iPad**. See [Recordings from your iPhone or iPad](recording.html#recordings-from-your-iphone-or-ipad), and [Privacy](privacy.html#the-link-to-your-iphone-and-ipad) for what iCloud stores.
+A recording from your iPhone or iPad can come through your private iCloud into the Inbox, and its transcript goes back the same way. The names, times and rooms of your classes are sent through iCloud too, including those from Google Calendar. This is off until you turn it on in **Settings → Integrations → iPhone and iPad**. See [Recordings from your iPhone or iPad](recording.html#recordings-from-your-iphone-or-ipad), and [Privacy](privacy.html#the-link-to-your-iphone-and-ipad) for what iCloud stores.
 
 ## What was removed
 

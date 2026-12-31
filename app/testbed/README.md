@@ -52,7 +52,7 @@ A pull request that changes nothing the tests read starts no Mac. `.github/mac-t
 | `tools` | Models and downloads, cloud clients, imports from other apps, naming schemes, maths, slides. |
 | `phone_inbox` | A recording from your iPhone or iPad in the recordings folder: its way into the Inbox with any name and any fault, and what the app says has become of it while the pipeline drafts it, finishes it, renames it, fails on it or does it again. |
 | `imports` | Transcripts as Zoom, Teams, Otter and other apps write them: the words, names and times read from each, which recording each belongs to, and what happens to one that fails. |
-| `phone_link` | The link to the iPhone and iPad, against an iCloud in a folder: a pass cut off at each of its steps, a network that goes away, two Macs, another account, a deleted zone. Afterwards the audio is in the Inbox once, and was somewhere all the time. |
+| `phone_link` | The link to the iPhone and iPad, against an iCloud in a folder: a pass cut off at each of its steps, a network that goes away, two Macs, another account, a deleted zone, and the timetable that is sent there. Afterwards the audio is in the Inbox once, and was somewhere all the time. |
 | `phone_trip` | The whole way of a recording from your iPhone or iPad with the real app and pipeline: Inbox, draft, night, a new name, and each state back in the iCloud in a folder. |
 | `updates` | That the pipeline writes nothing into the app, so its signature stays valid. |
 | `signing` | How the app is signed without a certificate, with one, and with a provisioning profile for iCloud, which profiles are refused, and that `check-signature.sh` refuses what Apple would. |

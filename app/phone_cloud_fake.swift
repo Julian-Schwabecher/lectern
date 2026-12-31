@@ -11,6 +11,7 @@
 //     Result/<UUID>.json         attempt, state, path, message, updatedAt, mac, and version
 //     Result/<UUID>.transcript   the transcript, when there is one
 //     Mac/<id>.json              name, seenAt
+//     Timetable/<id of the Mac>.json   schema, timetable (the JSON as a text)
 //
 // Dates are seconds since 1970. `version` is a number that is another one after each save: a save based on an older one is refused. Who
 // writes a Result by hand gives it any other number. A .json appears by a rename, so nobody reads half of one.
@@ -23,7 +24,10 @@
 //   {"cloudFull": true}              nothing can be saved, only deleted
 //   {"busy": 90}                     every call is asked to come back in 90 seconds
 //   {"fail": "notSetUp"}             every call fails with this: notSetUp, restricted, accountChanged, diskFull, offline
-// The calls: account, makeZone, contents, recording, result, download, saveResult, saveMac, deleteRecording, deleteResult, deleteMac.
+//   {"failOnly": {"saveTimetable": "offline"}}   only calls of this name fail, with one of those
+//   {"keysReset": true}              the encrypted data was reset: no zone answers until makeZone, which deletes what was in it
+// The calls: account, makeZone, contents, recording, result, download, saveResult, saveMac, saveTimetable, deleteRecording, deleteResult,
+// deleteMac, deleteTimetable.
 import CloudKit
 import Foundation
 
@@ -39,6 +43,7 @@ final class PhoneCloudFake: PhoneCloud, @unchecked Sendable {
 
     struct Faults: Codable {
         var offlineAfter: Int?, lostAnswer: [String]?, partialDownload: Int?, breaksOff: [String]?, cloudFull: Bool?, busy: Double?, fail: String?
+        var failOnly: [String: String]?, keysReset: Bool?
     }
     private struct Recording: Codable {
         var schema: Int?, attempt: Int, size: Int64, fileName: String, inboxFolder: String?, slot: String?, marks: String?
@@ -48,6 +53,7 @@ final class PhoneCloudFake: PhoneCloud, @unchecked Sendable {
         var attempt: Int, state: String, path: String?, message: String?, updatedAt: Double, mac: String?, version: Int
     }
     private struct Mac: Codable { var name: String, seenAt: Double }
+    private struct Timetable: Codable { var schema: Int, timetable: String }
 
     var signedIn: String {
         get { ((try? String(contentsOf: folder.appendingPathComponent("account"), encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -84,16 +90,19 @@ final class PhoneCloudFake: PhoneCloud, @unchecked Sendable {
             faults = f
         }
         if let s = f.busy { throw PhoneCloudError.busy(s) }
-        switch f.fail {
+        switch f.failOnly?[name] ?? f.fail {
         case nil: break
         case "notSetUp": throw PhoneCloudError.notSetUp
         case "restricted": throw PhoneCloudError.restricted
         case "accountChanged": throw PhoneCloudError.accountChanged
         case "diskFull": throw PhoneCloudError.diskFull
         case "offline": throw PhoneCloudError.offline
-        default: throw PhoneCloudError.other(f.fail ?? "")
+        case "cloudFull": throw PhoneCloudError.cloudFull
+        case "busy": throw PhoneCloudError.busy(300)
+        default: throw PhoneCloudError.other(f.failOnly?[name] ?? f.fail ?? "")
         }
         if signedIn.isEmpty { throw PhoneCloudError.signedOut }
+        if needsZone, f.keysReset == true { throw PhoneCloudError.zoneMissing }
         if needsZone, !FileManager.default.fileExists(atPath: zone.path) { throw PhoneCloudError.zoneMissing }
         if saves, f.cloudFull == true { throw PhoneCloudError.cloudFull }
         let answer: T
@@ -107,7 +116,15 @@ final class PhoneCloudFake: PhoneCloud, @unchecked Sendable {
     }
 
     func account() async throws -> String { try call("account", zone: false) { signedIn } }
-    func makeZone() async throws { try call("makeZone", zone: false) { try FileManager.default.createDirectory(at: zone, withIntermediateDirectories: true) } }
+    func makeZone() async throws { 
+        try call("makeZone", zone: false) {
+            if faults.keysReset == true {
+                try? FileManager.default.removeItem(at: zone)
+                faults.keysReset = nil
+            }
+            try FileManager.default.createDirectory(at: zone, withIntermediateDirectories: true)
+        }
+    }
 
     private func names(_ type: String) -> [String] {
         ((try? FileManager.default.contentsOfDirectory(atPath: zone.appendingPathComponent(type).path)) ?? []).filter { $0.hasSuffix(".json") && !$0.hasPrefix(".") }.map { String($0.dropLast(5)) }
@@ -171,10 +188,18 @@ final class PhoneCloudFake: PhoneCloud, @unchecked Sendable {
     func save(_ mac: PhoneMac) async throws {
         try call("saveMac", mac.id, saves: true) { try write(Mac(name: mac.name, seenAt: mac.seenAt.timeIntervalSince1970), file("Mac", mac.id + ".json")) }
     }
+    func save(_ timetable: PhoneTimetableRecord) async throws {
+        try call("saveTimetable", timetable.mac, saves: true) {
+            try write(Timetable(schema: PhoneTimetableRecord.schema, timetable: timetable.json), file("Timetable", timetable.mac + ".json"))
+        }
+    }
 
     func deleteRecording(_ id: String) async throws { try call("deleteRecording", id) { remove("Recording", id, "audio") } }
     func deleteResult(_ recording: String) async throws { try call("deleteResult", recording) { remove("Result", recording, "transcript") } }
     func deleteMac(_ id: String) async throws { try call("deleteMac", id) { remove("Mac", id, nil) } }
+    func deleteTimetable(_ mac: String) async throws { try call("deleteTimetable", mac) { remove("Timetable", mac, nil) } }
+    /// What the phone reads. nil when there is none.
+    func timetable(_ mac: String) -> String? { read(Timetable.self, file("Timetable", mac + ".json"))?.timetable }
     private func remove(_ type: String, _ name: String, _ asset: String?) {
         try? FileManager.default.removeItem(at: file(type, name + ".json"))
         if let asset { try? FileManager.default.removeItem(at: file(type, name + "." + asset)) }
@@ -291,6 +316,7 @@ private final class PhoneLinkTests: @unchecked Sendable {
         var id = "mac-a", now = Date(timeIntervalSince1970: 1_800_000_000)
         var hook: (String) throws -> Void = { _ in }
         var engine: PhoneLinkEngine!
+        var timetable: PhoneTimetableDraft?   // nil: nothing is known of it
         init(_ root: URL, cloud: PhoneCloudFake? = nil, id: String = "mac-a") {
             (self.root, self.id) = (root, id)
             self.cloud = cloud ?? PhoneCloudFake(root.appendingPathComponent("cloud"))
@@ -303,6 +329,10 @@ private final class PhoneLinkTests: @unchecked Sendable {
         func restart() {
             engine?.release()
             engine = PhoneLinkEngine(cloud: cloud, shelf: shelf, folder: memory, mac: id, name: "Mac", flushes: false, clock: { [unowned self] in now }, step: { [unowned self] in try hook($0) })
+            engine.timetable = { [unowned self] in
+                timetable?.made = now
+                return timetable
+            }
         }
         @discardableResult func sync(now: Bool = false) -> PhoneLinkEngine.Outcome? {
             let e = engine!
@@ -350,6 +380,7 @@ private final class PhoneLinkTests: @unchecked Sendable {
          ("crashes", { self.crashes("") }), ("crashes-damaged", { self.crashes(" with its memory damaged") }), ("crashes-twice", { self.crashes(" and cut off there twice") }),
          ("network", { self.lostAnswers(); self.wentOffline() }),
          ("results", { self.progress(); self.deletedOnTheDevice(); self.zoneDeleted(); self.damaged() }),
+         ("timetable", { self.timetable(); self.timetableFails(); self.timetableTooLarge(); self.timetableOfTwo() }), ("timetable-reads", { self.classLists(); self.classTimes(); self.desk() }),
          ("accounts", { self.accounts(); self.turnedOff() }), ("records", { self.records() }), ("controller", { self.controller() })]
     }
 
@@ -413,6 +444,7 @@ private final class PhoneLinkTests: @unchecked Sendable {
                 var wrong: [String] = [], at = 0, through = false
                 while !through, at < 80 {
                     let w = world()
+                    w.timetable = classes(w)
                     prepare(w)
                     w.restart()
                     var last = ""
@@ -436,6 +468,7 @@ private final class PhoneLinkTests: @unchecked Sendable {
                     if copies != 1 || !end.recordings.isEmpty || !zoneLostToo && end.results[a].map({ "\($0.attempt) \($0.state) \($0.mac)" }) != "\(attempt) taken mac-a" || end.macs["mac-a"] == nil {
                         wrong.append("\(last): \(copies) copies, \(end.recordings.count) in iCloud, \(String(describing: end.results[a]))")
                     }
+                    if w.cloud.timetable("mac-a") == nil { wrong.append("\(last): no timetable") }
                     at += 1
                 }
                 check(wrong.isEmpty && at > 3 && through, "\(name), cut off at each of its steps\(how), ends as one copy in the Inbox", "\(at) steps, \(wrong.prefix(3))")
@@ -841,6 +874,277 @@ private final class PhoneLinkTests: @unchecked Sendable {
         same(w.shelf.audios, ["\(b)-1.m4a"], "and does not hold up the others")
     }
 
+    // MARK: the timetable
+
+    /// Two lectures that are over and `coming` more, one a day from tomorrow.
+    func classes(_ w: World, coming: Int = 3, room: String = "Hall 1130") -> PhoneTimetableDraft {
+        func slot(_ days: Double) -> ClassSlot {
+            let start = w.now.addingTimeInterval(days * 86_400)
+            return ClassSlot(start: start, course: "MATH101", kind: "lecture", room: room, className: "Calculus", end: days == -1 ? nil : start.addingTimeInterval(3600))
+        }
+        let slots = [slot(-2), slot(-1)] + (0..<coming).map { slot(Double($0) / 20 + 1) }
+        return PhoneTimetableDraft(made: w.now, times: PhoneClassTimes(from: missedLookbackStart(w.now), until: phoneTimetableEnd(w.now), source: "Google Calendar", slots: slots, lists: w.now),
+                                   recorded: [slots[0].key: true, slots[1].key: false], classes: [.init(name: "Calculus", match: ["MATH101", "Calc"], tutorials: true, oneOff: false)])
+    }
+    func sent(_ w: World, _ mac: String = "mac-a") -> PhoneTimetable? { w.cloud.timetable(mac).flatMap { try? JSONDecoder().decode(PhoneTimetable.self, from: Data($0.utf8)) } }
+    func saves(_ w: World) -> Int { w.cloud.calls.filter { $0.hasPrefix("saveTimetable") }.count }
+
+    func timetable() {
+        let w = world()
+        w.cloud.phoneSends(a, audio: sound); w.cloud.phoneSends(b, audio: sound2)
+        w.sync()
+        check(saves(w) == 0 && w.cloud.timetable("mac-a") == nil, "a Mac that knows nothing of its classes yet sends no timetable")
+        w.cloud.phoneSends(a, attempt: 2, audio: sound)
+        w.timetable = classes(w)
+        w.sync()
+        let calls = w.cloud.calls.map { String($0.split(separator: " ")[0]) }
+        check(calls.last == "saveTimetable" && calls.lastIndex(of: "deleteRecording")! < calls.count - 1 && calls.contains("saveMac"), "it is sent after this Mac's record and after the recordings", "\(calls)")
+        let t = sent(w), raw = w.cloud.timetable("mac-a") ?? ""
+        same(t?.slots.map(\.recorded), [true, false, nil, nil, nil], "it says what this Mac has a recording of, and nothing of a class to come")
+        same(t?.slots.map { $0.end == nil }, [false, true, false, false, false], "a class without an end has none")
+        check(!raw.contains("null") && raw.contains(#""class":"Calculus""#) && raw.contains(#""scheduled_start":""#) && raw.contains(#""one_off":false"#) && t?.source == "Google Calendar", "the fields have their names", raw)
+        check([t?.made, t?.from, t?.until].allSatisfy { $0.flatMap(parseFlexibleDate) != nil } && t.flatMap { parseFlexibleDate($0.until) } == phoneTimetableEnd(w.now), "and so do the days it is about")
+
+        w.sync(); w.now += 23 * 3600; w.restart(); w.sync()
+        same(saves(w), 1, "one that did not change is not sent again within a day")
+        w.now += 2 * 3600; w.sync()
+        check(saves(w) == 2 && sent(w)?.made != t?.made, "and is after a day")
+        w.timetable = classes(w, room: "Hall 7"); w.sync()
+        check(saves(w) == 3 && sent(w)?.slots.last?.room == "Hall 7", "one that changed is sent by the next pass")
+        w.timetable?.recorded = [:]; w.sync()
+        check(saves(w) == 4 && sent(w)?.slots.first?.recorded == nil, "also when only a recording changed")
+
+        let last = w.cloud.timetable("mac-a")
+        w.timetable = nil; w.restart(); w.sync(); w.now += 3 * 86_400; w.sync()
+        check(saves(w) == 4 && w.cloud.timetable("mac-a") == last, "while nothing is known, after a start or when the calendar can't be read, the last one stays")
+        w.timetable = classes(w); w.timetable?.times.slots = []; w.sync()
+        same(sent(w)?.slots, [], "one that is known to be empty is sent")
+
+        w.timetable = classes(w); w.sync()
+        let before = saves(w)
+        w.cloud.deleteZone(); w.sync()
+        check(saves(w) == before + 1 && sent(w)?.slots.count == 5, "after the zone was deleted it is there again")
+        w.cloud.deleteZone(); w.cloud.phoneSends(b, attempt: 3, audio: sound); w.sync()
+        check(sent(w) != nil, "also when another device was faster to make a new one")
+        w.now += 2 * 86_400
+        w.hook = { [unowned w] in if $0 == "timetable" { w.hook = { _ in }; w.cloud.deleteZone() } }
+        same(w.sync()?.status.phase, .working, "the zone is deleted right before it is sent")
+        check(sent(w) != nil && w.there.macs["mac-a"] != nil, "and it is there with this Mac")
+        w.cloud.faults = .init(keysReset: true)
+        w.sync()
+        check(sent(w) != nil && w.there.macs["mac-a"] != nil && w.cloud.faults.keysReset == nil, "and after the encrypted data was reset")
+
+        // The answer to it was lost
+        w.timetable = classes(w, room: "Hall 9")
+        w.cloud.faults = .init(lostAnswer: ["saveTimetable"])
+        w.sync(); w.now += 600; w.sync()
+        let n = saves(w)
+        w.sync()
+        check(sent(w)?.slots.last?.room == "Hall 9" && saves(w) == n, "one whose answer was lost is not sent for ever")
+
+        // What an earlier version remembers
+        let file = w.memory.appendingPathComponent("phone-link.json")
+        var old = (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: Any] ?? [:]
+        old["timetable"] = nil; old["timetableSent"] = nil
+        try? JSONSerialization.data(withJSONObject: old).write(to: file)
+        let macs = w.cloud.calls.filter { $0.hasPrefix("saveMac") }.count
+        w.restart(); w.sync()
+        check(saves(w) == n + 1 && w.cloud.calls.filter { $0.hasPrefix("saveMac") }.count == macs, "the memory of an earlier version is read, and the timetable sent")
+
+        // Turned off
+        let from = w.cloud.calls.count
+        same(w.off(), "", "the link is turned off")
+        let off = w.cloud.calls.dropFirst(from).map { String($0.split(separator: " ")[0]) }
+        check(w.cloud.timetable("mac-a") == nil && w.there.macs.isEmpty && Array(off.suffix(2)) == ["deleteTimetable", "deleteMac"], "the timetable goes, and before this Mac", "\(off)")
+        w.restart(); w.sync()
+        check(sent(w) != nil, "turned on again it is sent again")
+        w.cloud.faults = .init(failOnly: ["deleteTimetable": "offline"])
+        same(w.off(), PhoneLinkEngine.stillListed, "one that can't be deleted is said")
+        check(w.there.macs["mac-a"] != nil && w.cloud.timetable("mac-a") != nil, "and this Mac stays listed with it")
+        w.cloud.faults = .init()
+        w.restart(); w.sync()
+        w.cloud.signedIn = "someone"
+        same(w.sync()?.turnedOff, true, "another account is signed in")
+        check(w.cloud.timetable("mac-a") == nil, "and gets no timetable")
+    }
+
+    /// Whatever happens to the timetable, a recording comes as soon as it would have without it.
+    func timetableFails() {
+        for (fault, says) in [("notSetUp", "can't be used by this version"), ("cloudFull", "storage is full"), ("some reason", "some reason"), ("offline", ""), ("busy", "")] {
+            let w = world()
+            w.timetable = classes(w)
+            w.cloud.faults = .init(failOnly: ["saveTimetable": fault])
+            w.cloud.phoneSends(a, audio: sound)
+            let out = w.sync()
+            check(out?.status.phase == .working && out?.failed == false && out?.wait == nil && out?.mustWait == false && w.shelf.audios.count == 1, "\(fault): the link goes on as if nothing were wrong", "\(String(describing: out))")
+            check(says.isEmpty ? out?.status.note == "" : out?.status.note.contains("class times could not be sent") == true && out?.status.note.contains(says) == true, "\(fault): what there is to say is said", out?.status.note ?? "")
+            w.cloud.phoneSends(b, audio: sound2); w.now += 60
+            let next = w.sync()
+            check(w.shelf.audios.count == 2 && saves(w) == 1 && next?.status.note == out?.status.note, "\(fault): the next recording arrives, and the timetable waits a little", "\(saves(w))")
+            w.sync(now: true)
+            same(saves(w), fault == "busy" ? 1 : 2, "\(fault): Check now tries it at once, unless iCloud asked to wait")
+            w.cloud.faults = .init()
+            w.now += 600
+            let last = w.sync()
+            check(sent(w) != nil && last?.status.note == "", "\(fault): and it is sent when it can be", "\(String(describing: last))")
+        }
+        let w = world()
+        w.timetable = classes(w)
+        w.cloud.faults = .init(failOnly: ["saveTimetable": "notSetUp"])
+        for _ in 0..<(24 * 30) { w.sync(); w.now += 120 }
+        check((5...12).contains(saves(w)), "it is tried less and less often", "\(saves(w)) times in a day")
+        let m = world()
+        m.timetable = classes(m)
+        m.cloud.faults = .init(failOnly: ["saveMac": "some reason"])
+        m.sync()
+        same(saves(m), 0, "without this Mac's record there is no timetable")
+    }
+
+    func timetableTooLarge() {
+        let w = world()
+        w.timetable = classes(w); w.sync()
+        let small = w.cloud.timetable("mac-a")
+        // One each hour or so for eight weeks, with a long room: about 1 KB each.
+        var draft = classes(w)
+        let long = String(repeating: "x", count: 900)
+        func many(_ perDay: Int) -> [ClassSlot] {
+            (0..<55 * perDay).map { ClassSlot(start: w.now.addingTimeInterval(Double($0) * 86_400 / Double(perDay)), course: "C\($0)", kind: "lecture", room: long, className: "C") }
+        }
+        draft.times.slots = many(15)
+        w.timetable = draft; w.sync()
+        let size = w.cloud.timetable("mac-a")?.utf8.count ?? 0, until = sent(w).flatMap { parseFlexibleDate($0.until) } ?? .distantPast
+        check(size <= 500_000 && size > 380_000, "of one that is too large the last weeks are left out", "\(size)")
+        check((2...7).contains { phoneTimetableEnd(w.now, weeks: $0) == until } && sent(w)?.slots.compactMap { parseFlexibleDate($0.start) }.allSatisfy { $0 < until } == true, "and it says until when it goes", "\(until)")
+        w.timetable = classes(w); w.sync()
+        same(sent(w)?.slots.map(\.start), small.flatMap { try? JSONDecoder().decode(PhoneTimetable.self, from: Data($0.utf8)) }?.slots.map(\.start), "it is whole again when it fits")
+        draft.times.slots = many(60)
+        let before = saves(w)
+        w.timetable = draft
+        w.cloud.phoneSends(a, audio: sound)
+        let out = w.sync()
+        check(saves(w) == before && sent(w)?.slots.count == 5, "one that is too large with two weeks is not sent, and the last one stays")
+        check(out?.status == PhoneLinkStatus(phase: .working, checked: w.now, note: PhoneLinkEngine.timetableTooLarge) && w.shelf.audios.count == 1, "that is said, and recordings arrive", "\(String(describing: out))")
+        w.timetable = classes(w)
+        same(w.sync()?.status.note, "", "until it fits again")
+    }
+
+    func timetableOfTwo() {
+        let w = world(), other = World(folder.appendingPathComponent("world-other-timetable"), cloud: w.cloud, id: "mac-b")
+        w.timetable = classes(w); other.timetable = classes(other, coming: 7, room: "Hall 2")
+        w.sync(); other.sync(); w.sync(); other.sync()
+        check(sent(w)?.slots.count == 5 && sent(w, "mac-b")?.slots.count == 9 && saves(w) == 2, "two Macs each write their own timetable, once", "\(w.cloud.calls)")
+        other.timetable = classes(other, coming: 1); other.sync(); w.sync()
+        check(sent(w)?.slots.count == 5 && sent(w, "mac-b")?.slots.count == 3 && saves(w) == 3, "and neither answers the other one's")
+        same(w.off(), "", "one of them turns the link off")
+        check(sent(w) == nil && sent(w, "mac-b")?.slots.count == 3 && w.there.macs.keys.sorted() == ["mac-b"], "and takes only its own away")
+    }
+
+    // MARK: the classes of this Mac, in the recordings folder of the test
+
+    func put(_ text: String, _ url: URL) {
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(text.utf8).write(to: url)
+    }
+
+    func classLists() {
+        let root = folder.appendingPathComponent("lists"), vocab = root.appendingPathComponent("Vocab"), fm = FileManager.default
+        func names() -> [String]? { (try? phoneClassLists(root: root, vocab: vocab))?.map(\.name) }
+        same(names(), nil, "a recordings folder that is not there says nothing about the classes")
+        try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+        same(names(), [], "one without word lists has none")
+        put("# About limits\n@match: MATH101, Calc\n@folder: /Users/someone/Secret\n@remind: lectures, tutorials\nToulmin: Toolman\n", vocab.appendingPathComponent("Calculus.txt"))
+        put("@noclass\n@match: Career Fair, Fall Fair\nRecruiter\n", vocab.appendingPathComponent("Fair.txt"))
+        put("Everywhere\n", vocab.appendingPathComponent("_all.txt"))
+        put("Heat\n", vocab.appendingPathComponent("Physics.txt"))
+        let lists = (try? phoneClassLists(root: root, vocab: vocab)) ?? []
+        same(lists, [.init(name: "Calculus", match: ["MATH101", "Calc"], tutorials: true, oneOff: false), .init(name: "Fair", match: ["Career Fair", "Fall Fair"], tutorials: false, oneOff: true),
+                     .init(name: "Physics", match: [], tutorials: false, oneOff: false)], "the names in the word lists are read")
+        let said = String(decoding: (try? JSONEncoder().encode(lists)) ?? Data(), as: UTF8.self)
+        check(["Toulmin", "Toolman", "Secret", "Users", "limits", "Recruiter", "Everywhere", "Heat"].allSatisfy { !said.contains($0) }, "and nothing else of them", said)
+        let shut = vocab.appendingPathComponent("Physics.txt")
+        chmod(shut.path, 0)
+        same(names(), nil, "with one that can't be read, nothing is said")
+        chmod(shut.path, 0o644); chmod(vocab.path, 0)
+        same(names(), nil, "nor with a folder that can't be")
+        chmod(vocab.path, 0o755)
+
+        check(libraryIsReadable(root), "a library without folders can be read")
+        put("x", root.appendingPathComponent("Processed/Calculus/a.m4a"))
+        check(libraryIsReadable(root), "and one with them")
+        chmod(root.appendingPathComponent("Processed/Calculus").path, 0)
+        check(!libraryIsReadable(root), "one with a folder that can't be listed can't: its classes would be missed")
+        chmod(root.appendingPathComponent("Processed/Calculus").path, 0o755)
+        check(!libraryIsReadable(root.appendingPathComponent("nowhere")), "nor one that is gone")
+    }
+
+    func classTimes() {
+        let root = folder.appendingPathComponent("times"), now = localCalendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 9))!
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        func read(_ source: PhoneClassSource) -> PhoneClassTimes? {
+            try? phoneLinkWait { try await readPhoneClassTimes(source, now: now, root: root, vocab: root.appendingPathComponent("Vocab"), workDir: root) }.get()
+        }
+        let week = StoredUpload(fileName: "Secret name.pdf", text: "Monday 10:00-11:00 MATH101 Hall 1130\nThursday 14:00-15:00 PHYS110 Hall 7")
+        let t = read(.upload(week))
+        same([t?.from, t?.until].map { $0.map(scheduleDayString) }, ["2026-11-01", "2027-02-25"], "from the first day of last month to eight weeks from today")
+        same([t?.slots.first, t?.slots.last].map { $0.map { stamp($0.start, "yyyy-MM-dd HH:mm") } }, ["2026-11-02 10:00", "2027-02-22 10:00"], "a weekly timetable is read for all of it")
+        same(t?.slots.count, 17 + 16, "each class once")
+        same(t?.source, "Imported timetable", "without the name of its file")
+        let near = uploadedScheduleSlots(UploadedText(week.text), from: now, nicknames: vocabNicknames(), classes: vocabClasses())
+        check(!near.isEmpty && near.allSatisfy { t?.slots.contains($0) == true }, "the reminder's classes are in it")
+        var term = week
+        (term.startDate, term.endDate) = ("2026-12-10", "2027-01-15")
+        let days = read(.upload(term))?.slots.map { scheduleDayString($0.start) } ?? []
+        check(days.first == "2026-12-10" && days.last == "2027-01-14", "the term's first and last day hold", "\(days)")
+        same(read(.cleared)?.slots, [], "a cleared schedule is empty, and that is known")
+        same(read(.calendar(google: true)), nil, "a Google Calendar nobody signed in to is not empty but unknown")
+        try? FileManager.default.removeItem(at: root)
+        same(read(.cleared), nil, "without the recordings folder nothing is known")
+
+        func slot(_ hours: Double, _ course: String) -> ClassSlot { ClassSlot(start: now.addingTimeInterval(hours * 3600), course: course, kind: "lecture", room: "", className: course, end: now.addingTimeInterval(hours * 3600 + 3600)) }
+        let slots = [slot(-50, "A"), slot(-30, "B"), slot(-26, "C"), slot(-0.5, "D"), slot(5, "E")]
+        var scan = ClassScan(missed: [slots[1]])
+        scan.recorded = [slots[0].key, slots[3].key]
+        same(phoneRecorded(slots, scan, now: now), [slots[0].key: true, slots[1].key: false], "recorded, missed, and unknown for one before Lectern was in use, one that goes on and one to come")
+        same(phoneRecorded(slots, ClassScan(), now: now), [:], "a Mac that has not looked says nothing")
+        same(PhoneClassTimes(from: now, until: now + 9, source: "", slots: [slot(0, "B"), slot(0, "A")], lists: now), PhoneClassTimes(from: now, until: now + 9, source: "", slots: [slot(0, "A"), slot(0, "B")], lists: now),
+             "the same classes in another order are the same timetable")
+    }
+
+    func desk() {
+        func until(_ ok: () -> Bool) -> Bool {
+            let end = Date().addingTimeInterval(5)
+            while !ok(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            return ok()
+        }
+        let lists = Date(timeIntervalSince1970: 5)
+        func times(_ source: String) -> PhoneClassTimes { PhoneClassTimes(from: lists, until: lists, source: source, slots: [], lists: lists) }
+        var answer: Result<PhoneClassTimes, Error>? = .success(times("one")), reads = 0, failed = 0, told = 0, slow = 0.0
+        let d = PhoneTimetableDesk(read: { guard let now = answer else { return nil }; reads += 1; let wait = slow; return { Thread.sleep(forTimeInterval: wait); return try now.get() } }, failed: { _ in failed += 1 })
+        d.onRead = { told += 1 }
+        d.waits = true
+        check(d.current(lists: lists) == nil && reads == 0, "while the reminder reads the calendar, it isn't read a second time")
+        d.waits = false
+        check(d.current(lists: lists) == nil && d.current(lists: lists) == nil && reads == 1, "a pass does not wait for it, and it is read once")
+        check(until { told == 1 } && d.current(lists: lists)?.source == "one" && reads == 1, "then it is known")
+        answer = .failure(PhoneTimetableError("no"))
+        d.outdated()
+        check(d.current(lists: lists) == nil && until { failed == 1 } && d.current(lists: lists) == nil && reads == 2, "a read that failed leaves nothing known, and is not tried again at once")
+        d.pause = 0
+        d.outdated()
+        answer = .success(times("two"))
+        _ = d.current(lists: lists)
+        check(until { told == 2 } && d.current(lists: lists)?.source == "two", "it is later")
+        check(d.current(lists: Date()) == nil, "with other word lists it is read again")
+        _ = until { told == 3 }
+        slow = 0.3; d.outdated(); _ = d.current(lists: lists)
+        slow = 0; answer = .success(times("three")); d.outdated(); _ = d.current(lists: lists)
+        check(until { told == 4 } && d.current(lists: lists)?.source == "three", "the source changes while it is read")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        check(d.times?.source == "three" && told == 4, "and what was read of the old one is not used")
+        answer = nil; d.outdated()
+        check(d.current(lists: lists) == nil && failed == 1, "without a source there is nothing to read")
+    }
+
     /// Records can be made without a container. What is sent to iCloud, and what is read from it.
     func records() {
         let r = CKRecord(recordType: "Recording", recordID: PhoneRecords.recordingID(a))
@@ -880,7 +1184,11 @@ private final class PhoneLinkTests: @unchecked Sendable {
         let mac = PhoneMac(id: "m", name: "Mac", seenAt: Date(timeIntervalSince1970: 3))
         same(PhoneRecords.mac(PhoneRecords.record(mac)), mac, "a Mac is read back as it was")
         same(PhoneRecords.record(mac).encryptedValues.allKeys(), ["name"], "and its name is encrypted")
-        check(!PhoneRecords.light.contains("audio") && !PhoneRecords.light.contains("transcript"), "a look at the zone fetches no audio")
+        let classes = PhoneRecords.record(PhoneTimetableRecord(mac: "m", json: "{}"))
+        same([classes.recordType, classes.recordID.recordName], ["Timetable", "timetable-m"], "a Timetable has the name of its Mac")
+        check(classes.encryptedValues.allKeys() == ["timetable"] && classes.encryptedValues["timetable"] as? String == "{}" && classes["schema"] as? Int == 1, "and what is in it is encrypted")
+        check(PhoneRecords.recording(classes) == nil && PhoneRecords.result(classes) == nil && PhoneRecords.mac(classes) == nil, "no Mac takes it for something else")
+        check(!PhoneRecords.light.contains("timetable") && !PhoneRecords.light.contains("audio") && !PhoneRecords.light.contains("transcript"), "a look at the zone fetches no audio and no timetable")
 
         func error(_ code: CKError.Code, _ info: [String: Any] = [:]) -> Error { NSError(domain: CKErrorDomain, code: code.rawValue, userInfo: info) }
         let want: [(CKError.Code, PhoneCloudError)] = [

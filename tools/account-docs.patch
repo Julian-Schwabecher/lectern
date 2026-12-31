@@ -23,7 +23,7 @@ index a80b7517..95ed0a8d 100644
 @@ -132,6 +132,7 @@ These features do send something. Each is off until you set it up:
  | Study notes from Claude | The transcript's text, never the audio | Settings → General → Claude |
  | Canvas | Your access token, to your school's Canvas | Settings → Integrations |
- | The link to your iPhone and iPad | The transcript and state of each recording from your iPhone or iPad, and this Mac's name, to your own private iCloud | Settings → Integrations |
+ | The link to your iPhone and iPad | The transcript and state of each recording from your iPhone or iPad, this Mac's name, and the names, times and rooms of your classes, also those from Google Calendar, to your own private iCloud | Settings → Integrations |
 +| Lectern account | Your email address, and your transcripts, titles, classes, marks, word lists and chosen settings, encrypted on your Mac so that we can't read them. Never the audio | Settings → Account |
  | Google Calendar, signed in to directly | A sign-in with a Google client of your own, and read-only requests for your events. A Google account in the Mac's Calendar app needs none of this | Schedule |
  
@@ -36,11 +36,11 @@ index 84976791..da3eea2e 100644
  	<key>NSAudioCaptureUsageDescription</key>
  	<string>Lectern records the audio playing on this Mac — a class, a lecture video, or a call on headphones — into the Inbox for transcription on this Mac.</string>
  	<key>NSCalendarsFullAccessUsageDescription</key>
--	<string>Lectern reads your class times from your calendar to remind you to record a lecture. Nothing is changed or sent anywhere.</string>
-+	<string>Lectern reads your class times from your calendar to remind you to record a lecture. Lectern doesn't change your calendar.</string>
+-	<string>Lectern reads your class times from your calendar to remind you to record a lecture, and sends them to your iPhone and iPad if you turn on that link. Your calendar is not changed.</string>
++	<string>Lectern reads your class times from your calendar to remind you to record a lecture, and sends them to your iPhone and iPad and with your Lectern account if you turn those on. Your calendar is not changed.</string>
  	<key>NSCalendarsUsageDescription</key>
--	<string>Lectern reads your class times from your calendar to remind you to record a lecture. Nothing is changed or sent anywhere.</string>
-+	<string>Lectern reads your class times from your calendar to remind you to record a lecture. Lectern doesn't change your calendar.</string>
+-	<string>Lectern reads your class times from your calendar to remind you to record a lecture, and sends them to your iPhone and iPad if you turn on that link. Your calendar is not changed.</string>
++	<string>Lectern reads your class times from your calendar to remind you to record a lecture, and sends them to your iPhone and iPad and with your Lectern account if you turn those on. Your calendar is not changed.</string>
  	<key>NSHighResolutionCapable</key>
  	<true/>
  	<key>NSMicrophoneUsageDescription</key>
@@ -214,7 +214,7 @@ index 7d04358d..8d1c49b3 100644
  <span id="default-everything-stays-on-this-mac"></span>
  
 @@ -36,6 +36,7 @@ Each of these is off until you turn it on.
- | Settings → Integrations → iPhone and iPad | The transcript and state of each recording from your iPhone or iPad, and this Mac's name, go to your private iCloud database. [What is stored](#the-link-to-your-iphone-and-ipad) |
+ | Settings → Integrations → iPhone and iPad | The transcript and state of each recording from your iPhone or iPad, this Mac's name, and the names, times and rooms of your classes, also those from Google Calendar, go to your private iCloud database. [What is stored](#the-link-to-your-iphone-and-ipad) |
  | Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists beside your recordings |
  | Schedule → Timetable → Google Calendar…, with a Google client of your own | A sign-in to Google, then read-only requests for the account's calendars and their events. Calendars in the macOS Calendar app need no such sign-in |
 +| Settings → Account | Your email address, and your transcripts, titles, classes, marks, word lists and chosen settings, encrypted on your Mac so that we can't read them. Never the audio |

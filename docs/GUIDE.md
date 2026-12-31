@@ -393,7 +393,7 @@ In **Settings**:
   New Access Token), lists the classes that token can see, and writes a word list per class
   from the syllabus, files and pages. A word two classes share is left out.
   The class list can collapse. **Remove** drops a Canvas course that is not a class. **iPhone and iPad**
-  has one switch, off until you turn it on: [Recordings from your iPhone or iPad](#recordings-from-your-iphone-or-ipad).
+  has one switch, off until you turn it on, for [recordings and class times](#recordings-from-your-iphone-or-ipad).
 - **Recording:** the audio input, its volume, recording quality, the microphone mode, a global shortcut that starts a
   recording, whether this Mac asks to record when a class starts,
   how long after the start it asks (10 minutes by default), and **Naming scheme**
@@ -588,7 +588,7 @@ person, and you can drop the mixed file into the Inbox.
 
 ### Recordings from your iPhone or iPad
 
-**Settings → Integrations → iPhone and iPad** has one switch, **Recordings from your iPhone or iPad**,
+**Settings → Integrations → iPhone and iPad** has one switch, **Recordings and class times**,
 off until you turn it on. While it is off, Lectern makes no call to iCloud for it at all.
 
 While it is on, a recording from your iPhone or iPad waits in your private iCloud database until this
@@ -601,14 +601,20 @@ back through iCloud. They are updated when the accurate pass finishes, or when t
 transcribed again or renamed. The card shows when iCloud last answered, the recording on its way, and
 how many wait in iCloud.
 
-- Turning it off removes this Mac from iCloud. Recordings that still wait stay in iCloud, and
+This Mac also sends your classes through iCloud: their names, times and rooms, including those from
+Google Calendar, from the first day of last month to 8 weeks ahead, and whether it has a recording of
+each. It sends them when they change, and otherwise once a day. They go one way: change classes on
+this Mac. If a calendar can't be read, the classes that were sent last stay. **Clear schedule** empties
+them.
+
+- Turning it off removes this Mac and its class times from iCloud. Recordings that still wait stay in iCloud, and
   transcripts already sent stay until you delete the lecture on your iPhone or iPad. Recordings this
   Mac already has stay on it.
 - After a change of the recordings folder, new recordings go to the new folder's Inbox. The link
   doesn't use iCloud Drive, so it doesn't matter whether that folder is in it.
 - If another Apple Account is signed in on the Mac, the link turns itself off and the card says so.
   Turn it on again to use the new account's iCloud.
-- With two Macs that have it on, one of them takes each recording.
+- With two Macs that have it on, one of them takes each recording. Each sends its own classes.
 - A copy you build yourself can't have it: the switch is disabled there. It takes a build that is
   signed for it.
 
@@ -620,12 +626,16 @@ how many wait in iCloud.
   Mac, until you delete the lecture on your iPhone or iPad.
 - This Mac's name and when it was last seen, written at most once a day. This Mac deletes them when
   you turn the link off.
+- The classes on your timetable: names, course codes, times and rooms, also those from Google Calendar
+  and the other calendars Lectern reads, and whether this Mac has a recording of each. With them, the
+  names of your word lists and the names on their `@match:` lines, but not the words in them, nor the
+  timetable's own text or file. This Mac deletes them when you turn the link off.
 
 It takes up your iCloud space, and Lectern's makers can't read it. Apple holds it as it holds
 your other iCloud data: encrypted in transit and on Apple's servers, with Apple holding the keys. If
 you use Advanced Data Protection, all that says something about you or your classes is end-to-end
 encrypted, and Apple can't read it: the audio, the transcripts, file names, start times, lengths, the
-class, marks, and this Mac's name. What stays readable is how big a recording is, how far it is, when
+class, marks, this Mac's name, and your classes with their times and rooms. What stays readable is how big a recording is, how far it is, when
 that changed or a Mac was last seen, and the numbers that stand for recordings and Macs.
 
 To delete all of it, get the recordings that still wait onto this Mac first, turn the link off, then
@@ -1931,7 +1941,7 @@ If this Mac wakes at 1:30 for Lectern, turn that switch off in **Set up…** fir
 open Terminal and run `sudo pmset repeat cancel`. It asks for your login password and removes every repeating wake.
 
 If the [link to your iPhone and iPad](#recordings-from-your-iphone-or-ipad) is on, turn it off first, in
-**Settings → Integrations**. That removes this Mac from iCloud. Otherwise this Mac's name stays there.
+**Settings → Integrations**. That removes this Mac and its class times from iCloud. Otherwise they stay there.
 
 Open Terminal, paste this, and press Return:
 

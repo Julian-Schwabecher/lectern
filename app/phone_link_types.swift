@@ -1,9 +1,11 @@
 // The link to the iPhone and iPad through iCloud: what its parts agree on. A recording from your iPhone or iPad waits in your
-// private iCloud database until this Mac has it in the Inbox. Its state and its transcript go back the same way.
+// private iCloud database until this Mac has it in the Inbox. Its state and its transcript go back the same way, and so do the classes on the
+// timetable.
 //   phone_link.swift         decides what to do and in which order, and remembers it (PhoneLinkEngine, PhoneLinkController)
 //   phone_cloud.swift        the only file that talks to CloudKit
 //   phone_cloud_fake.swift   an iCloud in a folder, for tests
 //   phone_inbox.swift        the way into the Inbox, and what has become of a recording since
+//   phone_timetable.swift    the classes that are sent, and when they are read
 //   phone_card.swift         what Settings says about it
 import Foundation
 
@@ -49,7 +51,14 @@ struct PhoneMac: Codable, Equatable, Sendable {
     var seenAt: Date
 }
 
-/// What is in the zone now.
+/// A `Timetable`. Each Mac has its own, and only writes that one. Nobody but the iPhone and iPad reads it.
+struct PhoneTimetableRecord: Equatable, Sendable {
+    static let schema = 1
+    var mac: String                 // the record's name is "timetable-" and this
+    var json: String                // a PhoneTimetable
+}
+
+/// What is in the zone now. A Timetable is not in here: no Mac needs one.
 struct PhoneCloudContents: Equatable, Sendable {
     var recordings: [String: PhoneRecording] = [:]   // by id
     var results: [String: PhoneResult] = [:]         // by the id of the recording
@@ -86,10 +95,13 @@ protocol PhoneCloud: Sendable {
     /// Only when the server still has `version`, or nothing where that is nil: `changed` otherwise. Returns it with its new version.
     func save(_ result: PhoneResult) async throws -> PhoneResult
     func save(_ mac: PhoneMac) async throws
+    /// Whatever the server has: nobody else writes it.
+    func save(_ timetable: PhoneTimetableRecord) async throws
     /// Deleting what is not there is no error.
     func deleteRecording(_ id: String) async throws
     func deleteResult(_ recording: String) async throws
     func deleteMac(_ id: String) async throws
+    func deleteTimetable(_ mac: String) async throws
 }
 
 /// One transfer: a recording that is sent again has a new attempt.

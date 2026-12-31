@@ -1516,7 +1516,8 @@ def icloud_schema(box: Box):
         "Recording": {"schema": "INT64", "attempt": "INT64", "audio": "ASSET", "size": "INT64", "fileName": "ENCRYPTED STRING", "inboxFolder": "ENCRYPTED STRING",
                       "slot": "ENCRYPTED STRING", "marks": "ENCRYPTED STRING", "startedAt": "ENCRYPTED TIMESTAMP", "timeZone": "ENCRYPTED STRING", "duration": "ENCRYPTED DOUBLE"},
         "Result": {"attempt": "INT64", "state": "STRING", "transcript": "ASSET", "path": "ENCRYPTED STRING", "message": "ENCRYPTED STRING", "updatedAt": "TIMESTAMP", "mac": "STRING"},
-        "Mac": {"name": "ENCRYPTED STRING", "seenAt": "TIMESTAMP"}}, "record types")
+        "Mac": {"name": "ENCRYPTED STRING", "seenAt": "TIMESTAMP"},
+        "Timetable": {"schema": "INT64", "timetable": "ENCRYPTED STRING"}}, "record types")
 
 
 @case("package", "pipeline-is-current")

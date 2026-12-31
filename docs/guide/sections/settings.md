@@ -122,14 +122,16 @@ It applies until you quit Lectern again.
 
 ### iPhone and iPad
 
-**Recordings from your iPhone or iPad** is off until you turn it on. While it is off, Lectern makes no call to iCloud for it at all.
+**Recordings and class times** is one switch for both, off until you turn it on. While it is off, Lectern makes no call to iCloud for it at all.
 
 While it is on, a recording from your iPhone or iPad waits in your private iCloud database until this Mac has it. Lectern looks when it opens, when the Mac wakes, when it comes to the front, and about every 2 minutes, only while Lectern is open. **Check now** looks at once. The card shows when iCloud last answered, the recording on its way, and how many wait in iCloud. What happens to a recording is on [Recording](recording.html#recordings-from-your-iphone-or-ipad), and what is stored is on [Privacy](privacy.html#the-link-to-your-iphone-and-ipad).
 
-- **Turning it off** removes this Mac from iCloud. Recordings that still wait stay in iCloud. Transcripts already sent stay until you delete the lecture on your iPhone or iPad. Recordings this Mac already has stay on it.
+This Mac also sends your classes through iCloud: their names, times and rooms, including those from Google Calendar, from the first day of last month to 8 weeks ahead, and whether it has a recording of each. It sends them when they change, and otherwise once a day. They go one way: change classes on this Mac. If a calendar can't be read, the classes that were sent last stay. **Clear schedule** on the Schedule page empties them.
+
+- **Turning it off** removes this Mac and its class times from iCloud. Recordings that still wait stay in iCloud. Transcripts already sent stay until you delete the lecture on your iPhone or iPad. Recordings this Mac already has stay on it.
 - **If you change the recordings folder** while it is on, new recordings go to the new folder's Inbox. Whether that folder is in iCloud Drive makes no difference: the link doesn't use iCloud Drive.
 - **If another Apple Account is signed in** on the Mac, the link turns itself off and the card says so. Turn it on again to use the new account's iCloud.
-- **With two Macs** that have it on, one of them takes each recording.
+- **With two Macs** that have it on, one of them takes each recording. Each sends its own classes.
 
 A copy you build yourself can't have it: iCloud lets in only an app signed by the developer account that owns the storage. There the switch is disabled, and the card says that this build can't use it. It takes a build that is signed for it.
 
