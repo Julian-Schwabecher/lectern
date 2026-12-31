@@ -36,7 +36,7 @@ public sealed class Updates : IUpdates, IDisposable
 {
     static readonly TimeSpan Often = TimeSpan.FromHours(24), Again = TimeSpan.FromHours(1);
 
-    readonly string _folder, _memoryFile, _log;
+    readonly string _folder, _memoryFile, _log, _postponed;
     readonly IReadOnlyList<string> _keys;
     readonly ISettingsStore _settings;
     readonly IUpdateHost _host;
@@ -60,15 +60,27 @@ public sealed class Updates : IUpdates, IDisposable
     {
         (_settings, _host, _keys, _clock) = (settings, host, keys ?? UpdateFeed.PublicKeys, clock ?? TimeProvider.System);
         (_folder, _memoryFile, _log) = (Path.Combine(paths.Support, "Updates"), Path.Combine(paths.Support, "updates.json"), Path.Combine(paths.Support, "Logs", "update.log"));
+        _postponed = Path.Combine(paths.Support, "update-postponed");
         _http = new(net ?? new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(20) }) { Timeout = Timeout.InfiniteTimeSpan };
         // GitHub wants a name. It gets the program's, not the version and nothing about the PC.
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Lectern", null));
         _memory = Files.ReadJson<UpdateMemory>(_memoryFile) ?? new();
         if (_keys.Count == 0) return;
+        ReadPostponed();
         Status = new(UpdatePhase.Idle, LastCheck: _memory.LastCheck, Problem: Failed ? $"Lectern {_memory.Tried} could not be installed. Logs\\update.log says why." : null);
         // The last installer has done its work, or never will.
         try { if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true); }
         catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"update: the old installer stays: {e.Message}"); }
+    }
+
+    /// <summary>Setup gave up because Lectern was opened again and in use by then. That is no failure: it is offered again, and
+    /// may install by itself another time.</summary>
+    bool ReadPostponed()
+    {
+        if (!File.Exists(_postponed)) return false;
+        TryDelete(_postponed);
+        Remember(m => m with { Tried = null, LastCheck = null });
+        return true;
     }
 
     bool Failed => _memory.Tried is { } tried && Version.TryParse(tried, out var v) && v > _host.Ours;
@@ -88,6 +100,8 @@ public sealed class Updates : IUpdates, IDisposable
     public async Task TickAsync()
     {
         if (Status.Phase == UpdatePhase.None || _leaving) return;
+        // Setup can say so while this Lectern runs already.
+        if (Status.Phase is UpdatePhase.Idle or UpdatePhase.Offered && ReadPostponed()) Say(s => s with { Problem = null, LastCheck = null });
         if (Status.Phase == UpdatePhase.Waiting) { Start(); return; }
         var now = _clock.GetUtcNow();
         if (!_settings.Current.SetUp || !_settings.Current.CheckForUpdates || now < _notBefore) return;

@@ -148,6 +148,23 @@ def with_stub(exe: Path, stub: Path, work: Path) -> None:
     if not WINE:
         check("the tasks are as they were", tasks() == {"Draft": True, "Nightly": False}, tasks())
 
+    print("Update that Lectern started itself, but it was opened again and records")
+    (state / "recording").write_text("a lecture")
+    app = start()
+    before = (APP / "Lectern.exe").stat().st_mtime_ns, PYTHON.stat().st_mtime_ns
+    check("Setup gives up", setup(exe, work / "again-recording.log", "/startagain=window") == 7)
+    asked = (state / "asked").read_text().split() if (state / "asked").exists() else []
+    check("nobody asked it to stop the recording", asked == ["--quit"], asked)
+    check("it still records", app.poll() is None and (state / "recording").exists())
+    check("nothing changed", before == ((APP / "Lectern.exe").stat().st_mtime_ns, PYTHON.stat().st_mtime_ns))
+    check("Lectern is told to offer it again", (SUPPORT / "update-postponed").is_file())
+    (SUPPORT / "update-postponed").unlink(missing_ok=True)
+    (state / "recording").unlink()
+    if not WINE:
+        check("the tasks are as they were", tasks() == {"Draft": True, "Nightly": False}, tasks())
+    (state / "quit").write_text("")
+    app.wait(20)
+
     print("Update while Lectern won't close")
     app = start()
     (state / "stubborn").write_text("")

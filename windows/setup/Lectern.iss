@@ -83,6 +83,19 @@ begin
   Result := not DirExists(Path) or DelTree(Path, True, True, True);
 end;
 
+// An update that Lectern started itself: /startagain=window or =background. Nobody is there to answer a question.
+function ByItself: Boolean;
+begin
+  Result := ExpandConstant('{param:startagain|no}') <> 'no';
+end;
+
+// Lectern was opened again before Setup could close it, and is in use. It finds this and offers the update another time.
+procedure Postpone;
+begin
+  if ByItself then
+    SaveStringToFile(Support + '\update-postponed', '{#AppVersion}', False);
+end;
+
 // ---- Scheduled tasks
 
 procedure EachTask(const What: String);
@@ -160,7 +173,14 @@ begin
   if FileExists(Exe) then begin
     if not Exec(Exe, '--quit', '', SW_SHOWNORMAL, ewWaitUntilTerminated, Code) then
       Code := 1;
+    if (Code = 3) or (Code = 4) then
+      Postpone;
     if Code = 3 then begin
+      // The question's answer without anyone there is yes, which is right for an update somebody started, and only for that.
+      if ByItself then begin
+        Result := 'Lectern is recording again, so nothing was changed.';
+        Exit;
+      end;
       if SuppressibleMsgBox('Lectern is recording. Stop the recording, save it and go on?', mbConfirmation,
            MB_YESNO or MB_DEFBUTTON2, IDYES) <> IDYES then begin
         Result := 'Lectern is still recording, and nothing was changed. Start this again after the lecture.';
@@ -274,6 +294,9 @@ begin
   How := ExpandConstant('{param:startagain|no}');
   Exe := ExpandConstant('{localappdata}\Programs\Lectern\Lectern.exe');
   if ((How <> 'window') and (How <> 'background')) or not FileExists(Exe) then
+    Exit;
+  // It is open already, and its window must not come up in the middle of a lecture.
+  if Running > 0 then
     Exit;
   if How = 'background' then
     How := '--background'

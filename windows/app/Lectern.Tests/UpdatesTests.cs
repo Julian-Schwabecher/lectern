@@ -260,6 +260,26 @@ public class UpdatesTests : IDisposable
         Assert.Equal(2, _host.Left);
     }
 
+    [Fact]
+    public async Task AnUpdateThatSetupPutOffIsOfferedAgain()
+    {
+        Serve();
+        _settings.Current = new() { SetUp = true, InstallUpdates = true };
+        await New().TickAsync();
+        _host.End!();
+        // Lectern was opened again and records. It starts while Setup is still about to find that out.
+        _host.Way = "recording";
+        var again = New();
+        Assert.NotNull(again.Status.Problem);
+        File.WriteAllText(Path.Combine(_place.Paths.Support, "update-postponed"), "0.2.0");
+        await again.TickAsync();
+        Assert.Equal((UpdatePhase.Waiting, null, 1), (again.Status.Phase, again.Status.Problem, _host.Left));
+        Assert.False(File.Exists(Path.Combine(_place.Paths.Support, "update-postponed")));
+        _host.Way = null;
+        await again.TickAsync();
+        Assert.Equal(2, _host.Left);
+    }
+
     sealed class Net : HttpMessageHandler
     {
         public readonly Dictionary<string, Func<HttpResponseMessage>> Answers = [];
