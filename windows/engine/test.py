@@ -462,8 +462,11 @@ def two_runs_at_once():
         box.drop(f"2026-11-0{n} 09.00 Lecture.m4a", "short.m4a")
     first = box.start()
     until(lambda: (box.caches / "meeting-transcriber.job").exists(), 60, "the first run is at work")
+    mark = box.caches / "meeting-transcriber.began"
+    mark.write_text("1")   # as if it had begun long ago
     began = time.monotonic()
     box.run()
+    same(mark.read_text(), "1", "when the first began, which the second leaves alone")
     true(first.poll() is None, "the first is still at work when the second has ended")
     true(time.monotonic() - began < 15, "the second ends at once")
     said = first.communicate(timeout=300)[0]

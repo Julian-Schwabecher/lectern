@@ -8,7 +8,6 @@ namespace Lectern.Core;
 public sealed class Watchdog(LecternPaths paths, Func<Settings> settings, IScheduledTasks tasks, Func<DateTimeOffset> clock,
     Func<DateTimeOffset> awakeSince, Func<bool> onBattery) : IHealth
 {
-    const string DraftLock = "meeting-transcriber.lock", NightLock = "meeting-transcriber-nightly.lock";
     const int HungHours = 6;
     static readonly TimeSpan AskTasksEvery = TimeSpan.FromMinutes(15);
 
@@ -121,7 +120,7 @@ public sealed class Watchdog(LecternPaths paths, Func<Settings> settings, ISched
         var found = new Dictionary<string, string>();
         var now = clock();
         var caches = paths.Caches();
-        var fastRuns = Engine.Held(Path.Combine(caches, DraftLock));
+        var fastRuns = Engine.Held(Path.Combine(caches, Engine.DraftLock));
 
         // 1. The scheduled tasks: there, and their last run ended well.
         var told = false;
@@ -158,11 +157,11 @@ public sealed class Watchdog(LecternPaths paths, Func<Settings> settings, ISched
         var awake = (now - awakeSince()).TotalSeconds > 1500;
         var moved = Math.Max(written, Modified(Path.Combine(caches, "meeting-transcriber.job")));
         if (!fastRuns) Forget("fast", check);
-        else if (Hung("fast", $"{moved}/{Number(Run("draft"), "started")}", awake, check))
+        else if (Hung("fast", $"{moved}/{Began(Engine.DraftLock)}", awake, check))
             found["hung:fast"] = "The transcriber is stuck: it has done nothing "
                 + (moved > 0 ? $"since {When(moved)}" : $"for {HungHours} hours") + ". Restart this PC to end that run.";
 
-        var nightRuns = Engine.Held(Path.Combine(caches, NightLock));
+        var nightRuns = Engine.Held(Path.Combine(caches, Engine.NightLock));
         moved = Modified(Path.Combine(caches, "meeting-transcriber-nightly.job"));
         if (moved > 0 && nightRuns)
         {
@@ -173,7 +172,7 @@ public sealed class Watchdog(LecternPaths paths, Func<Settings> settings, ISched
         {
             Forget("nightly", check);
             // Between two lectures for a day.
-            if (nightRuns && Number(Run("nightly"), "started") is > 0 and var began && seconds - began > 86400)
+            if (nightRuns && Began(Engine.NightLock) is > 0 and var began && seconds - began > 86400)
                 found["hung:nightly"] = "The accurate pass is stuck: it has been running for more than a day. Restart this PC to end that run.";
         }
 
@@ -251,6 +250,10 @@ public sealed class Watchdog(LecternPaths paths, Func<Settings> settings, ISched
         _tasks[task] = (works, now);
         return works;
     }
+
+    /// <summary>When the run that has this lock took it, by its own word. A run that finds the lock taken writes nothing.</summary>
+    long Began(string gate) =>
+        long.TryParse(string.Concat(Lines(Path.Combine(paths.Caches(), Path.ChangeExtension(gate, ".began")))), NumberStyles.None, CultureInfo.InvariantCulture, out var at) ? at : 0;
 
     JsonObject? Run(string which) => Files.ReadObject(Path.Combine(paths.Caches(), $"agent-{which}.json"));
 

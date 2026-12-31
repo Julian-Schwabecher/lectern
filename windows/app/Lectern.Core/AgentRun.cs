@@ -30,14 +30,12 @@ public static class AgentRun
         var start = Python(paths, paths.Script(), now ? ["--nightly", "--force"] : which == "nightly" ? ["--nightly"] : []);
         Prepare(start, which, paths);
         start.Environment["LECTERN_AGENT"] = which;   // an agent's own run needs its yes to Claude on disk
-        // What the watchdog reads of how this went. A run that is under way still shows how the one before ended.
-        var began = DateTimeOffset.Now.ToUnixTimeSeconds();
-        var last = Files.ReadObject(RunFile(which, paths));
-        Note(which, paths, began, last?["ended"]?.DeepClone(), last?["code"]?.DeepClone());
+        // What the watchdog reads of how this went. When a pass began it hears from the engine, which has the lock.
         int Ended(int code)
         {
-            // One that --quit ended is no failure.
-            if (!stop.IsCancellationRequested) Note(which, paths, began, DateTimeOffset.Now.ToUnixTimeSeconds(), code);
+            // One that --quit ended is no failure, and one that found another at work says nothing about that one.
+            var another = code == 0 && Engine.Held(Path.Combine(paths.Caches(), which == "nightly" ? Engine.NightLock : Engine.DraftLock));
+            if (!stop.IsCancellationRequested && !another) Note(which, paths, code);
             return code;
         }
         try
@@ -71,9 +69,9 @@ public static class AgentRun
 
     static string RunFile(string which, LecternPaths paths) => Path.Combine(paths.Caches(), $"agent-{which}.json");
 
-    static void Note(string which, LecternPaths paths, long started, JsonNode? ended, JsonNode? code)
+    static void Note(string which, LecternPaths paths, int code)
     {
-        var run = new JsonObject { ["started"] = started, ["ended"] = ended, ["code"] = code };
+        var run = new JsonObject { ["ended"] = DateTimeOffset.Now.ToUnixTimeSeconds(), ["code"] = code };
         try { Files.WriteWhole(RunFile(which, paths), run.ToJsonString() + "\n"); }
         catch (Exception e) when (Files.IsBusy(e)) { }   // never fails a run
     }

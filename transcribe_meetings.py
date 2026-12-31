@@ -10913,6 +10913,9 @@ def main() -> int:
             log("transcription is running; try again when it has finished")
             return 1
         return 0  # another run is in progress
+    if osdep.WINDOWS:   # for the watchdog in the app: only the run that has the lock knows when it began
+        with contextlib.suppress(OSError):
+            lock_path.with_suffix(".began").write_text(str(int(time.time())))
     osdep.sweep_temp()
     own_job_file(NIGHT_JOB_PATH if lock_path == NIGHT_LOCK_PATH else JOB_PATH)
     with opening(lock_path.with_suffix(".opening")):   # a refusal is for the first one that needs the folder

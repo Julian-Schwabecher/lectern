@@ -306,8 +306,40 @@ public sealed class WatchdogTests : IDisposable
     {
         Status("");
         Hold("meeting-transcriber-nightly.lock");
-        Cache("agent-nightly.json", $$"""{"started": {{Ago(25 * 60)}}}""");
+        Cache("agent-nightly.json", $$"""{"started": {{Ago(0)}}}""");   // another one found the lock taken
+        Cache("meeting-transcriber-nightly.began", $"{Ago(25 * 60)}");
         Assert.Contains("more than a day", Assert.Single(Look()));
+    }
+
+    [Fact]
+    public void ADraftPassIsStuckAlsoWhenOthersAreStarted()
+    {
+        Status("", minutesAgo: 400);
+        Hold("meeting-transcriber.lock");
+        Cache("meeting-transcriber.began", $"{Ago(400)}");
+        var dog = Dog();
+        for (var i = 0; i < 13; i++)
+        {
+            Cache("agent-draft.json", $$"""{"started": {{i}}, "ended": 1, "code": 0}""");   // the task starts one every 10 minutes
+            dog.Check();
+        }
+        Assert.StartsWith("The transcriber is stuck", Assert.Single(dog.Problems));
+        Cache("meeting-transcriber.began", $"{Ago(1)}");   // a new pass has its hours
+        dog.Check();
+        Assert.Empty(dog.Problems);
+    }
+
+    [UnixFact]
+    public void ARunThatFindsAnotherAtWorkNotesNothing()
+    {
+        Script.Put(_f.Paths.Python(), "exit 0");
+        const string before = """{"started": 1, "ended": 2, "code": 1}""";
+        Cache("agent-draft.json", before);
+        Hold("meeting-transcriber.lock");
+        var log = Log.File;
+        try { AgentRun.Run("draft", _f.Paths, new FakeChildren()); }
+        finally { Log.File = log; }
+        Assert.Equal(before, File.ReadAllText(Path.Combine(_f.Paths.Caches(), "agent-draft.json")));
     }
 
     [UnixFact]
@@ -321,7 +353,7 @@ public sealed class WatchdogTests : IDisposable
             Assert.Equal(3, AgentRun.Run("draft", _f.Paths, new FakeChildren()));
             var run = Files.ReadObject(note)!;
             Assert.Equal(3, (int)run["code"]!);
-            Assert.True((long)run["ended"]! >= (long)run["started"]!);
+            Assert.True((long)run["ended"]! > 0);
 
             Script.Put(_f.Paths.Python(), "sleep 30");
             using var quit = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));

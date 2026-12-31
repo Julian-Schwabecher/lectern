@@ -9,7 +9,7 @@ namespace Lectern.Core;
 /// passes and downloads. windows/engine/README.md says what the files and commands are.</summary>
 public sealed partial class Engine : IEngine, IDisposable
 {
-    const string DraftLock = "meeting-transcriber.lock", NightLock = "meeting-transcriber-nightly.lock";
+    internal const string DraftLock = "meeting-transcriber.lock", NightLock = "meeting-transcriber-nightly.lock";
     const string ImportJob = ".lectern-import.json";   // an import of a transcript without sound, in Failed
     static readonly HashSet<string> Recordings = new(StringComparer.OrdinalIgnoreCase)
     {

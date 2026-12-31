@@ -27,7 +27,8 @@ support folder: `{"fast": "<id>", "accurate": "<id>"}`.
 `transcribe_meetings.py`. They and `ACCURATE_…` are only in these files: Lectern writes what was changed there and leaves every other name alone.
 `settings.json` has a copy under `agentValues`, for a file that is gone or broken. `STUCK_MINUTES`, `STALE_MINUTES`, `DRAFT_DAYS` and `REPEAT_HOURS` are in
 `agents\meeting-transcriber.watchdog.json` and are for the watchdog in the app (`Lectern.Core/Watchdog.cs`), which has the rules of the Mac's `watchdog.sh`.
-How the agents' last runs ended is in `Caches\agent-draft.json` and `agent-nightly.json`: `{"started", "ended", "code"}`.
+How the agents' last runs ended is in `Caches\agent-draft.json` and `agent-nightly.json`: `{"ended", "code"}`. When the pass that is at work began is in
+`Caches\meeting-transcriber.began` and `meeting-transcriber-nightly.began`, in epoch seconds. Only the run that has the lock writes it.
 
 Standard output and standard error are the log: append both to `Logs\meeting-transcriber.log`. The commands below that print JSON
 print nothing else on standard output; their log is on standard error.
