@@ -33,7 +33,7 @@ DOCS = ROOT / "docs"
 OUT = DOCS / "guide"
 SECTIONS = OUT / "sections"
 
-SITE = "https://julian-schwabecher.github.io/lectern/"
+SITE = "https://lecternrecord.app/"
 REPO = "https://github.com/Julian-Schwabecher/lectern"
 DOWNLOAD = "../index.html#install"  # the download, next to the steps for opening it the first time
 ISSUES = REPO + "/issues"

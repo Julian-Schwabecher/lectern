@@ -10,7 +10,7 @@ body:
 
         Lectern leaves out labs, practicals, studios, seminars and workshops on purpose, and tutorials unless you asked for them.
 
-        To put your own week right today, open **Schedule**, click **Show** beside **Lecture schedule**, and click the wrong class. [The guide](https://julian-schwabecher.github.io/lectern/guide/schedule.html#uploaded-timetable) says more.
+        To put your own week right today, open **Schedule**, click **Show** beside **Lecture schedule**, and click the wrong class. [The guide](https://lecternrecord.app/guide/schedule.html#uploaded-timetable) says more.
   - type: dropdown
     id: source
     attributes:

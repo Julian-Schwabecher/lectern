@@ -15,7 +15,7 @@ Lectern is one student's project. There is no bounty and no promised response ti
 For example:
 
 - Another person or program gets at recordings, transcripts, or the keys and tokens saved in Lectern.
-- Something leaves the Mac that the [privacy page](https://julian-schwabecher.github.io/lectern/guide/privacy.html) doesn't list, or before the user turned it on.
+- Something leaves the Mac that the [privacy page](https://lecternrecord.app/guide/privacy.html) doesn't list, or before the user turned it on.
 - A file that Lectern reads, such as a timetable, a transcript from another app or a set of slides, makes it run code or change files it shouldn't.
 - An update or a model download can be swapped for something else.
 

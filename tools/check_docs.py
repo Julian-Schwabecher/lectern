@@ -22,7 +22,7 @@ from urllib.parse import unquote, urldefrag, urlparse
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 GUIDE = DOCS / "guide"
-SITE = "https://julian-schwabecher.github.io/lectern/"
+SITE = "https://lecternrecord.app/"
 
 # The page that must come first for each search. The right page is the one a reader wants,
 # not just the one that mentions the word most often.
@@ -104,7 +104,7 @@ def parse(path: Path) -> Page:
 def local_target(source: Path, url: str) -> Path | None:
     """The file a link points to inside docs/, or None for an outside link."""
     if url.startswith(SITE):
-        target = DOCS / unquote(urlparse(url).path[len("/lectern/") :])
+        target = DOCS / unquote(urlparse(url).path[len("/") :])
     elif re.match(r"^[a-z][a-z0-9+.-]*:", url) or url.startswith("//"):
         return None
     else:
