@@ -28,6 +28,45 @@ def app_unchanged(box: Box):
     box.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", app])
 
 
+@case("updates", "quick-start", timeout=120)
+def quick_start(box: Box):
+    "What the app waits for starts from compiled copies in the caches, never in the app, and they are made again for a changed script."
+    app = clone_app(box.root / "app", source=RUN.binary.parents[2]).parents[2]
+    own = app / "Contents/Resources/Pipeline"
+    kept = box.caches / "meeting-transcriber-python"
+    env = {"PYTHONDONTWRITEBYTECODE": None, "PYTHONPYCACHEPREFIX": None}
+
+    def start(script, *args, **kw):
+        return box.run([RUN.python, own / "quick_start.py", kept, script, *args], env=env, **kw)
+
+    start(own / "transcribe_meetings.py", "--write-index")
+    names = {p.name.split(".")[0] for p in kept.rglob("*.pyc")}
+    same({"transcribe_meetings", "osdep", "edits"} <= names, True, f"compiled copies in the caches: {sorted(names)}")
+    same([p.name for p in app.rglob("*.pyc")], [], "compiled files in the app")
+    box.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", app])
+    times = {p: p.stat().st_mtime_ns for p in kept.rglob("*.pyc")}
+    start(own / "transcribe_meetings.py", "--write-index")
+    same({p: p.stat().st_mtime_ns for p in kept.rglob("*.pyc")}, times, "the copies the second start leaves as they are")
+
+    # The script sees what it sees when Python starts it, and its exit code and output come through.
+    tell = "import sys, part\nprint(__name__, __file__, sys.argv, sys.path[0], part.said)\nsys.exit(3)\n"
+    script = box.write("plain/tell.py", tell)
+    box.write("plain/part.py", "said = 'one'\n")
+    box.write("plain/quick_start.py", (own / "quick_start.py").read_text(encoding="utf-8"))
+    straight = box.run([RUN.python, script, "a b", "--c"], env=env, ok=False).stdout
+    for _ in range(2):
+        done = box.run([RUN.python, box.root / "plain/quick_start.py", kept, script, "a b", "--c"], env=env, ok=False)
+        same((done.returncode, done.stdout), (3, straight), "what the script was told")
+    box.write("plain/tell.py", tell.replace("sys.exit(3)", "print('changed')"))
+    box.write("plain/part.py", "said = 'another'\n")
+    changed = box.run([RUN.python, box.root / "plain/quick_start.py", kept, script], env=env).stdout
+    same(("changed" in changed, "another" in changed), (True, True), "a changed script and module are read again")
+
+    # A folder that cannot be made costs time and nothing else.
+    kept = box.write("a file", "") / "in it"
+    start(own / "transcribe_meetings.py", "--write-index")
+
+
 @case("updates", "old-pass-during-update", timeout=120)
 def old_pass_during_update(box: Box):
     "A pass of an older Lectern, which lets Python write compiled files, goes on in the updated app: the signature stays valid."
