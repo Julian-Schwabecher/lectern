@@ -17,7 +17,7 @@ Each lecture has `<name>.json` beside `<name>.md` and `<name>.srt`, in `Meetings
 - `Transcripts/index.json` is the [catalog](#the-catalog) of the current lectures. Other tools can read this file instead of walking folders.
 - While a lecture is still recording, `Meetings/live-draft.json` is the live handoff.
 
-Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename (`--rename-all`) or a redo (`--redo-damaged`, `--redo-all`). An update of Lectern does not rewrite finished text; the nightly run only adds missing chapters and formulas. Key your own records on `id`, not on the file name.
+Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename (`--rename-all`) or a redo (`--redo-damaged`, `--redo-all`), and whenever somebody changes it in Lectern. An update of Lectern does not rewrite finished text; the nightly run only adds missing chapters and formulas. Key your own records on `id`, not on the file name.
 
 ### The catalog
 
@@ -105,7 +105,7 @@ The draft JSON, and the `.fast.json` kept after the accurate pass, have these fi
 | Field | Meaning |
 |---|---|
 | `schema_version` | Handoff version of this JSON. This version writes `1` |
-| `status` | `draft` while the accurate pass is still due, `draft-only` when that pass is off and the draft is the transcript, `accurate` after the accurate pass |
+| `status` | `draft` while the accurate pass is still due, `draft-only` when that pass is off, or its model does not know the lecture's language, and the draft is the transcript, `accurate` after the accurate pass |
 | `ready` | `true` when this file is the finished transcript (`draft-only` or `accurate`). `false` while a draft is waiting |
 | `id` | Stable lecture id. It stays the same when the transcript is renamed or rewritten |
 | `title` | The readable name, the file stem without its date and start time |
@@ -118,7 +118,7 @@ The draft JSON, and the `.fast.json` kept after the accurate pass, have these fi
 | `source` | File name of the recording that was transcribed |
 | `duration` | Length of the recording, in seconds |
 | `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model ran, `cloud` when a cloud client wrote the draft, or `import` for text without a recording |
-| `asr_model` | Draft model id that ran: `cohere-nano`, `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](models.html)). Below macOS 14, a Nano choice writes `v2`. Below macOS 15, a Redux choice writes `v3`. A cloud draft writes the client's name and model |
+| `asr_model` | Draft model id that ran: `cohere-nano`, `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](models.html)). Below macOS 15, a Redux choice writes `v3`. A cloud draft writes the client's name and model |
 | `accurate_model` | Accurate-pass choice: a catalogue id such as `cohere2`, `off` when that pass is off, or a cloud client's name and model. On a draft this is the pass that will run |
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
 | `language` | The language it was transcribed in, as a code such as `fr`. Omitted when that is English |
@@ -126,8 +126,8 @@ The draft JSON, and the `.fast.json` kept after the accurate pass, have these fi
 | `speakers` | The names used in `turns`: `Instructor` first when there is one, then the others by number. A name somebody gave stands where Lectern's own label would |
 | `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, only the questions students ask are kept, and a co-lecturer or guest who speaks at length is kept in full |
 | `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out, without `math`. Omitted when nothing was left out. The students who stay in `turns` are numbered again, so match the two by time, not by label. Other tools should read `turns` |
-| `math_version` | Version of the spoken-maths pass that went over `turns`. Omitted on files from before that pass. A finished transcript keeps the formulas and the version it has when the pass changes |
-| `unplaced_edits` | Names given in Lectern that the accurate pass could not put on one speaker for certain. Each has `do` (`name`), `name`, and `spans`, the `[start, end]` times at which that person talked. Omitted when there are none |
+| `math_version` | Version of the spoken-maths pass that went over `turns`. Omitted on files from before that pass, and on lectures in another language than English. A finished transcript keeps the formulas and the version it has when the pass changes |
+| `unplaced_edits` | Changes made in Lectern that the accurate pass could not place for certain. A name has `do` (`name`), `name`, and `spans`, the `[start, end]` times at which that person talked. A corrected paragraph has `do` (`text`), `seen`, and `text`: see [After the accurate pass](#after-the-accurate-pass). Omitted when there are none |
 | `acoustics` | Peak, loudness, clipping, and rumble of the recording, as a 16 kHz WAV. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |

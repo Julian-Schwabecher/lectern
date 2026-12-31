@@ -2,7 +2,7 @@
 
 Read, search, copy, and find the files Lectern writes for each lecture.
 
-A finished lecture is a Markdown transcript, JSON, and subtitles. The app is the place to read it. Other tools should read the JSON; see [Transcript JSON](json.html) and [Transcript format](format.html). How the draft and the overnight pass write those files is on [How transcription works](pipeline.html).
+A finished lecture is a Markdown transcript, JSON, and subtitles. The app is the place to read it. Other tools should read the JSON; see [Transcript JSON](json.html) and [Transcript format](format.html). How the draft and the overnight pass write those files is on [How transcription works](pipeline.html). Some of what follows works only for lectures in English, such as maths, slide markers and leaving out what students say: [Languages](models.html#languages) has the list.
 
 ## Reading in the app
 
@@ -10,7 +10,7 @@ The sidebar has **All Lectures**, each class with its number of lectures, and **
 
 Pick a recording to read the transcript in the window: speakers, times, slide lines, and marks. **Contents** on the right lists the chapters, your marks, and the questions students asked; click one to go there. In a narrow window the same list opens from its button. View → Bigger Text and Smaller Text change the size of the text. The buttons above the transcript are icons; hold the pointer over one to see its name. **Add slides…** attaches a PDF or PowerPoint deck to that recording, or **Slides…** adds another file or removes the deck. Spoken maths such as "x squared" or "a plus b all squared" is shown as notation. The Markdown and SRT stay the spoken words.
 
-The line under the title ends with a **Draft** or **Final** badge; in the list, only a draft has one. Draft is the fast pass's text, which the accurate pass replaces when it runs. Final means the accurate pass wrote it, so it will not change. If the accurate pass is off, the draft is the finished transcript; see [How transcription works](pipeline.html).
+The line under the title ends with a **Draft** or **Final** badge; in the list, only a draft has one. Draft is the fast pass's text, which the accurate pass replaces when it runs. Final means the accurate pass wrote it, so no later pass replaces it. On an [Intel Mac](intel.html), the night's transcript is Final. If the accurate pass is off, the draft is the finished transcript; see [How transcription works](pipeline.html).
 
 If the audio file is still on this Mac, **Play** plays it. The timeline shows the chapters, your marks as dots, and in blue where a student speaks. Click it to go there; the text follows. A time in the transcript jumps there too. Hover a word, then click it, to start playback from that word. The buttons beside **Play** go back or forward 15 seconds, and **1×** changes the speed. The **Lecture** menu has play, the 15-second steps, and your marks with shortcuts, such as ⌥⌘P for play and ⌥⌘↓ for the next mark.
 
@@ -54,7 +54,7 @@ A title you typed stays. Some parts of a recording's own name are dropped and so
 - **Languages written without spaces**, such as Chinese, Japanese, and Thai: a word counts as a few letters, so a topic there is about as long as one of so many words, and it can end in the middle of a word.
 - **Unchanged:** other recordings, like a conference or unsorted ones.
 
-A rename moves the transcript's whole family of files and its course-folder copies. Old → new names are logged in `Meetings/renames.json`. To rename existing transcripts, [run these by hand](settings.html#running-a-script-by-hand). The first only lists what would change:
+A rename moves the transcript's whole family of files and its course-folder copies. Old → new names are logged in `Meetings/renames.json`. To rename existing transcripts, [run these by hand](settings.html#running-a-script-by-hand). They give each course recording its **Current** name, also when you chose another scheme. The first only lists what would change:
 
 ```sh
 ./transcribe_meetings.py --rename-all --dry-run
@@ -172,7 +172,7 @@ After processing, originals move to `Processed/`. Files that fail move to `Faile
 
 **Show file** (the folder icon above the transcript) lists the files that belong to that lecture and are still on this Mac: the transcript, the recording, notes, subtitles, JSON, and the copy in the course folder. Each item shows its path; pick one to reveal it in Finder.
 
-Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename or a redo. An update of Lectern does not rewrite finished text; the nightly run only adds missing chapters and formulas. Tools should key their own records on `id`, not on the file name. The contract is on [Transcript format](format.html).
+Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename or a redo, and whenever somebody changes it in Lectern. An update of Lectern does not rewrite finished text; the nightly run only adds missing chapters and formulas. Tools should key their own records on `id`, not on the file name. The contract is on [Transcript format](format.html).
 
 ## Copy, share, and subtitles
 
