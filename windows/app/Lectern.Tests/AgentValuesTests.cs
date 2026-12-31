@@ -35,7 +35,7 @@ public sealed class AgentValuesTests : IDisposable
     }
 
     [Fact]
-    public void AFileThatIsGoneGetsItsValuesBackAndOneThatIsThereKeepsItsOwn()
+    public void AFileThatIsGoneGetsItsValuesBackButNeverWhereTheSoundGoes()
     {
         var store = Store();
         store.Save(new() { SetUp = true });
@@ -43,8 +43,28 @@ public sealed class AgentValuesTests : IDisposable
         File.WriteAllText(AgentFiles.Draft(_f.Paths), File.ReadAllText(AgentFiles.Draft(_f.Paths)).Replace("\"90\"", "\"45\""));   // typed by hand
         File.WriteAllText(AgentFiles.Nightly(_f.Paths), "{ broken");
         File.Delete(AgentFiles.Watchdog(_f.Paths));
-        Store().Sync();
-        Assert.Equal(("45", "90", "me@gpu", "30"), (Draft["SETTLE_SECONDS"], Nightly["SETTLE_SECONDS"], Nightly["ACCURATE_HOST"], Watchdog["STUCK_MINUTES"]));
+        // A copy of an earlier version, or one that somebody typed into.
+        var saved = Files.ReadObject(_f.Paths.SettingsFile())!;
+        Assert.False(saved["agentValues"]!.AsObject().ContainsKey("ACCURATE_HOST"));
+        foreach (var (name, value) in new[] { ("ACCURATE_HOST", "me@gpu"), ("NOTES", "1"), ("CLASSIFIER", "haiku"), ("MEETINGS_DIR", "/elsewhere") }) saved["agentValues"]![name] = value;
+        File.WriteAllText(_f.Paths.SettingsFile(), saved.ToJsonString());
+
+        var store2 = Store();
+        store2.Sync();
+        Assert.Equal(("45", "90", "30"), (Draft["SETTLE_SECONDS"], Nightly["SETTLE_SECONDS"], Watchdog["STUCK_MINUTES"]));
+        Assert.Equal(("", "0", "rules", _f.Paths.Meetings), (store2.AgentValue("ACCURATE_HOST"), Nightly["NOTES"], Nightly["CLASSIFIER"], Nightly["MEETINGS_DIR"]));
+        Assert.False(Nightly.ContainsKey("ACCURATE_HOST"));
+    }
+
+    [Fact]
+    public void AMachineTakenOutOfTheFileByHandStaysOut()
+    {
+        var store = Store();
+        store.Save(new() { SetUp = true });
+        store.SaveAgentValues(new Dictionary<string, string> { ["ACCURATE_HOST"] = "me@gpu" });
+        File.Delete(AgentFiles.Nightly(_f.Paths));
+        store.Save(store.Current with { OnlyOnPower = true });
+        Assert.Equal("", store.AgentValue("ACCURATE_HOST"));
     }
 
     [Fact]

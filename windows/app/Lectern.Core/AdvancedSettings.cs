@@ -71,6 +71,10 @@ public static class AdvancedSettings
     public static readonly Knob Folder = new("ACCURATE_REMOTE_DIR", "meeting-asr", "Folder on the machine", "The folder under its home that holds venv and jobs.");
     public static readonly Knob Wait = new("ACCURATE_WAIT_MINUTES", "10", "Wait for results (minutes)", "How long one run keeps collecting what it sent before the next run takes over.", 0, 600);
 
+    /// <summary>What may come back from the copy in settings.json: how the engine works, never what sends something off this PC.</summary>
+    internal static readonly IReadOnlySet<string> Restorable =
+        Sections.SelectMany(s => s.Knobs).Append(Folder).Append(Wait).Select(k => k.Key).ToHashSet();
+
     static readonly HashSet<string> Watchdog = ["STUCK_MINUTES", "STALE_MINUTES", "DRAFT_DAYS", "REPEAT_HOURS"];
 
     /// <summary>Whose file a name is in: the watchdog's, only the nightly agent's, or both passes'.</summary>
