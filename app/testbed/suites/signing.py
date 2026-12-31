@@ -69,7 +69,7 @@ def ad_hoc(box: Box):
 def certificate(box: Box):
     "With a certificate everything gets the hardened runtime and a timestamp, the inside first, and only Lectern gets Lectern's entitlements."
     app = box.root / "Lectern.app"
-    for name in ("fluidaudiocli", "embed"):
+    for name in ("fluidaudiocli", "embed", "pdftext"):
         box.write(f"Lectern.app/Contents/MacOS/{name}", "")
     shutil.copy(BUILT_APP / "Contents/Info.plist", app / "Contents")
     box.run(["/usr/bin/plutil", "-replace", "CFBundleIdentifier", "-string", "com.example.lectern", app / "Contents/Info.plist"])
@@ -80,6 +80,7 @@ def certificate(box: Box):
     same(stub_calls(box), [
         f"{how} {app}/Contents/MacOS/fluidaudiocli",
         f"{how} {app}/Contents/MacOS/embed",
+        f"{how} {app}/Contents/MacOS/pdftext",
         f"{how} --preserve-metadata=entitlements {versions}/XPCServices/Downloader.xpc",
         f"{how} {versions}/XPCServices/Installer.xpc",
         f"{how} {versions}/Autoupdate",

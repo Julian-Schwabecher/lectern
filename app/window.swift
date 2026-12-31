@@ -2116,7 +2116,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private func fillDictionary() {
         let page = pages[.dictionary]!
         page.clear()
-        let intro = wrappingLabel("Each class has its own dictionary of keywords and jargon. Refresh gathers terms from that class's documents: connect Canvas, or put files in Meetings/Canvas/, in a folder named after the class. Open the word list to edit it by hand.",
+        let intro = wrappingLabel("Each class has its own dictionary of keywords and jargon. A class in another language says so here. Refresh gathers terms from that class's documents: connect Canvas, or put files in Meetings/Canvas/, in a folder named after the class. Open the word list to edit it by hand.",
                                   size: 12, color: .secondaryLabelColor)
         let introPad = hstack([intro], spacing: 0)
         introPad.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 4)
@@ -2126,6 +2126,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
         let extras = classNames()
         let dicts = loadClassDictionaries(extra: extras)
+        let models = chosenModelLanguages()
         if dicts.isEmpty {
             let empty = CardView()
             empty.add(formRow("Add a class to start a dictionary",
@@ -2149,6 +2150,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                                  icon: IconTile("character.book.closed.fill", color: dict.terms.isEmpty ? .systemGray : .systemIndigo),
                                  accessory: hstack([refresh, open], spacing: 8)),
                          separatorInset: 48, minHeight: 48)
+                card.add(languageRow(dict, models), separatorInset: 48, minHeight: 48)
                 if !dict.terms.isEmpty {
                     card.add(dictionaryTermBlock(dict.terms), separatorInset: 14, vertical: 12, minHeight: 36)
                 }
@@ -2164,6 +2166,36 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             note.widthAnchor.constraint(equalTo: pad.widthAnchor, constant: -8).isActive = true
             page.add(pad, after: 12)
         }
+    }
+
+    private func languageRow(_ dict: ClassDictionary, _ models: ModelLanguages) -> NSView {
+        let popup = NSPopUpButton()
+        for code in models.offered.union([dict.language]).sorted(by: { $0 == englishCode || $1 != englishCode && languageName($0) < languageName($1) }) {
+            popup.addItem(withTitle: languageName(code))
+            popup.lastItem?.representedObject = code
+            if code == dict.language { popup.select(popup.lastItem) }
+        }
+        popup.identifier = .init(dict.name)
+        popup.target = self
+        popup.action = #selector(dictionaryLanguagePicked(_:))
+        popup.setAccessibilityLabel("Language of \(dict.name)")
+        let warning = models.warning(dict.language)
+        let about = dict.language == englishCode ? "What the lectures are in. The menu has the languages that both chosen models know."
+            : warning.isEmpty ? leftOutNote : warning
+        return formRow("Language", subtitle: about,
+                       icon: IconTile("globe", color: warning.isEmpty ? .systemTeal : .systemOrange), accessory: popup)
+    }
+
+    @objc private func dictionaryLanguagePicked(_ sender: NSPopUpButton) {
+        guard let name = sender.identifier?.rawValue, !name.isEmpty, let code = sender.selectedItem?.representedObject as? String,
+              code != classLanguage(name) else { return }
+        do {
+            try setClassLanguage(name, code)
+            dictionaryNote = "New recordings of \(name) are transcribed in \(languageName(code)). Drafts that still wait for the accurate pass are made again. Finished transcripts stay as they are."
+        } catch {
+            dictionaryNote = "Could not change the language of \(name): \(error.localizedDescription)"
+        }
+        fillDictionary()
     }
 
     @objc private func dictionaryRefreshClicked(_ sender: NSButton) {

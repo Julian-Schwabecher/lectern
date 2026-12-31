@@ -16,6 +16,7 @@ Start from the examples in [`examples/vocab/`](https://github.com/Julian-Schwabe
 | `@about: …` | One line on the course, used when telling classes apart |
 | `@folder: ~/School/MATH101/Lectures` | The class's folder for lectures (optional). Copies of its transcripts go there, and it turns on Instructor and Student labels, study notes, and more: see [Copies in course folders](#copies-in-course-folders) |
 | `@sources: ~/School/MATH101` | A folder of course files that **Refresh from documents** reads for new terms (optional) |
+| `@language: fr` | The language of the class's lectures, when it is not English: a code (`fr`) or a name (`French`). The Dictionary page writes this line. See [Languages](models.html#languages) |
 | `@remind: lectures, tutorials` | Which calendar events get a record reminder (default: lectures) |
 | `@noclass` | Vocabulary for a folder that is not a class. **One-off recording** writes this. |
 
@@ -66,6 +67,8 @@ Content matching works better the more distinctive terms each vocab file has, so
 ### Dictionary
 
 **Settings → Dictionary** (⌘,) shows one dictionary per class. Each class's terms live in `Meetings/Vocab/<Class>.txt`. The pane shows the terms Lectern gathered as wrapping chips grouped by source: Canvas documents, a syllabus, or a hand-edited word list.
+
+**Language** is what the class's lectures are in. The menu has the languages that both chosen models know, and the line under it says what is left out in another language than English. [Languages](models.html#languages) says what happens to recordings you already have.
 
 **Refresh from documents** reads that class's Canvas files, syllabus, or `@sources:` folder and adds new terms. **Open word list** opens the same file so it can still be edited by hand.
 

@@ -15,7 +15,9 @@
 #   2. Publish the files, with the tag on that commit (without --target it lands on the main of before):
 #        gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" "app/build/Lectern-$VERSION.dmg" "app/build/Lectern.dmg" "app/build/Lectern-Intel-$VERSION.zip" "app/build/Lectern-Intel-$VERSION.dmg" "app/build/Lectern-Intel.dmg" --target "$(git rev-parse HEAD)" --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
 #      Add --draft for the first notarized release, and test it as app/NOTARIZING.md says before step 3.
-#   3. Push the same commit to main. GitHub Pages then serves the new feeds.
+#   3. Push the same commit to main and to the branch website. GitHub Pages serves docs/ of website, not of main, so that the
+#      site and the guide are about the released version. Only this second push gives the new feeds to people's Lecterns:
+#        git push origin HEAD:main HEAD:website
 # GitHub lists same-day releases by version, so each new short version must be
 # greater than the last published one.
 set -euo pipefail

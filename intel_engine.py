@@ -6,9 +6,10 @@ transcribe_meetings.py starts this with the Python that has these packages, as i
 Mac with Apple Silicon. In a process of its own, because the library ends the process on some errors, and one bad
 recording must not take the night's other recordings with it.
 
-    intel_engine.py serve --model FOLDER --threads N
+    intel_engine.py serve --model FOLDER --threads N [--language fr]
         READY once the model is loaded. Then a WAV's path on each line in, and one line of JSON out:
         {"words": [["Hello", 0.24, 0.56, 0.98], ...]} (text, start, end, confidence), or {"error": "..."}.
+        With them the "text" where the language has no spaces between words. Only a .gguf is told the language.
     intel_engine.py diarize WAV --model FOLDER --threads N [--speakers N]
         READY, then {"done": 120, "of": 5400} now and then, and at the end {"segments": [["speaker_00", 0.03, 4.2], ...]}.
 
@@ -119,11 +120,11 @@ class Gguf:
         self.model = transcribe_cpp.Model(str(file), backend="cpu")
         self.session = self.model.session(n_threads=threads)
 
-    def read(self, sound) -> tuple[str, list[list], bool]:
+    def read(self, sound, language: str = "en") -> tuple[str, list[list], bool]:
         """The text of up to 35 s of sound, its words as [text, start, end, confidence], and whether it got to the end."""
         whole = True
         try:
-            said = self.session.run(sound, language="en", timestamps="word", transcript_style="verbatim")
+            said = self.session.run(sound, language=language, timestamps="word", transcript_style="verbatim")
         except self.cut_off as e:
             said, whole = e.partial_result, False
         if not said:
@@ -136,23 +137,23 @@ class Gguf:
         return said.text.strip(), words, whole
 
 
-def hear(engine, path: str) -> tuple[list[list], bool]:
-    """The words of one short WAV, and whether the model got to its end."""
+def hear(engine, path: str, language: str = "en") -> tuple[str, list[list], bool]:
+    """The text and the words of one short WAV, and whether the model got to its end."""
     sound = samples(path)
     if len(sound) < RATE // 10:   # the model fails on less than a few frames, and nobody says anything in it
-        return [], True
+        return "", [], True
     if isinstance(engine, Gguf):
-        return engine.read(sound)[1:]
+        return engine.read(sound, language)
     stream = engine.create_stream()
     stream.accept_waveform(RATE, sound)
     engine.decode_stream(stream)
     said = stream.result
     if len(said.timestamps) != len(said.tokens):
         raise RuntimeError("the model gave no times for its words")
-    return join_tokens(said.tokens, said.timestamps, said.durations, said.ys_log_probs), True
+    return "", join_tokens(said.tokens, said.timestamps, said.durations, said.ys_log_probs), True
 
 
-def serve(folder: Path, threads: int) -> int:
+def serve(folder: Path, threads: int, language: str = "en") -> int:
     file = gguf(folder)
     engine = Gguf(file, threads) if file else recognizer(folder, threads)
     say("READY")
@@ -161,8 +162,8 @@ def serve(folder: Path, threads: int) -> int:
         if not path:
             continue
         try:
-            words, whole = hear(engine, path)
-            say({"words": words, **({} if whole else {"cut_off": True})})
+            text, words, whole = hear(engine, path, language)
+            say({"words": words, **({} if whole else {"cut_off": True}), **({"text": text} if language in ("ja", "zh") else {})})
         except Exception as e:  # the next clip may be fine
             say({"error": f"{type(e).__name__}: {e}"})
     return 0
@@ -207,6 +208,7 @@ def main(argv: list[str] | None = None) -> int:
     ask.add_argument("--model", required=True, type=Path)
     ask.add_argument("--threads", type=int, default=1)
     ask.add_argument("--speakers", type=int)
+    ask.add_argument("--language", default="en")
     args = ask.parse_args(argv)
     try:
         if args.command == "serve" and gguf(args.model):
@@ -221,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
         os.chdir(args.model)
         args.model = Path(".")
     if args.command == "serve":
-        return serve(args.model, args.threads)
+        return serve(args.model, args.threads, args.language)
     if not args.wav:
         ask.error("diarize needs a WAV")
     return diarize(args.wav, args.model, args.threads, args.speakers)

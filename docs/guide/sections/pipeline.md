@@ -98,7 +98,7 @@ In a class with an `@folder:` line ([Classes and word lists](classes.html#copies
 
 The header also gets an audio-quality line: `good`, `fair`, or `poor`, with the words per minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a minute; very noisy ones come out near 70. *Poor* is under 85 words a minute, or more than 12% of turns failed. In a class with an `@folder:` line, a poor lecture of 10 minutes or longer also sends a notification.
 
-If you attached a PDF or PowerPoint deck to that recording, Lectern matches the lecture against those pages first. Otherwise it can match the lecture against the course's PDFs. Either way it puts slide markers in the transcript. PDFs need `pdftotext` from Homebrew's `poppler`; PowerPoint decks do not. Chapter breaks are cut at a long pause, about every few minutes, with no language model. Study notes stay off unless you turn them on; that extra sends the transcript to Claude, and the class needs an `@folder:` line. See [Privacy](privacy.html) and [Transcripts](transcripts.html).
+If you attached a PDF or PowerPoint deck to that recording, Lectern matches the lecture against those pages first. Otherwise it can match the lecture against the course's PDFs. Either way it puts slide markers in the transcript. Chapter breaks are cut at a long pause, about every few minutes, with no language model. Study notes stay off unless you turn them on; that extra sends the transcript to Claude, and the class needs an `@folder:` line. See [Privacy](privacy.html) and [Transcripts](transcripts.html).
 
 ## A GPU machine
 
@@ -116,7 +116,7 @@ The GPU machine needs `ffmpeg`, `flock`, and `setsid`. One-time setup:
 curl -LsSf https://astral.sh/uv/install.sh | sh
 uv venv --python 3.12 ~/meeting-asr/venv
 uv pip install --python ~/meeting-asr/venv/bin/python 'transformers[torch,audio]>=5.27.0' soundfile numpy
-~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('CohereLabs/cohere-transcribe-2.0')"
+~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('CohereLabs/cohere-transcribe-2.0', revision='e7a14c47621a0b2f905fe22e42f601ac0e218201')"
 ```
 
 Then authorize the Mac's key on it (`ssh-copy-id me@gpu-box`) and name it in Settings → General, for example `me@gpu-box`. Jobs in progress are listed in `~/Library/Caches/meeting-transcriber-remote/`, and on the host in `~/meeting-asr/jobs/`.

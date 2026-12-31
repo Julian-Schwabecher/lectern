@@ -88,7 +88,7 @@ jobs:
           # The test timetables are in Toronto time.
           sudo systemsetup -settimezone America/Toronto >/dev/null 2>&1 || true
           date; sw_vers; swiftc --version; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
-          brew install --quiet ffmpeg poppler
+          brew install --quiet ffmpeg
 
       # The app is kept under a name made from everything it is built from (app/ci-build.sh), so only the very same app is taken.
       # A pull request (a fork's too) or a branch finds what it kept itself and what main kept. Main finds only its own.
