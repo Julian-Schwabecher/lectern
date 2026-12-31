@@ -201,14 +201,7 @@ public sealed partial class Library
 
     string RunEngine(IReadOnlyList<string> arguments, string meetings)
     {
-        var start = new ProcessStartInfo(_paths.Python())
-        {
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        start.ArgumentList.Add(_paths.Script());
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        var start = AgentRun.Python(_paths, _paths.Script(), arguments);
         start.Environment["MEETINGS_DIR"] = meetings;
         start.Environment["LECTERN_SUPPORT"] = _paths.Support;
         start.Environment["PYTHONUTF8"] = "1";
