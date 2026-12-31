@@ -122,10 +122,10 @@ full notes. Write those notes in `docs/releases/<version>.md` first.
 `app/release.sh 0.0.12 11` builds `Lectern-0.0.12.zip` and `Lectern-0.0.12.dmg`, and the same for Intel Macs (`Lectern-Intel-0.0.12.zip`, …), has Apple notarize them, signs the zips with the Sparkle
 key in the login keychain, and adds that version and its notes to `docs/appcast.xml` and `docs/appcast-intel.xml`. It needs a Developer ID (see
 [NOTARIZING.md](https://github.com/Julian-Schwabecher/lectern/blob/main/app/NOTARIZING.md)). Without one, `app/release.sh --not-notarized 0.0.12 11` makes a release with the ad-hoc
-signature, as up to 0.0.21. If Apple takes too long to answer, `--continue` goes on later with the same build. Then commit `app/Info.plist`, both feeds and
-`docs/releases/`, push that commit to the branch `mac-tests/<version>` and wait for the Mac tests, publish both zips and all four DMGs on the GitHub
+signature, as up to 0.0.21. If Apple takes too long to answer, `--continue` goes on later with the same build. Then commit `app/Info.plist`, both feeds,
+`docs/releases/`, and `README.md` and the pages in `docs/` if it changed their download links, push that commit to the branch `mac-tests/<version>` and wait for the Mac tests, publish both zips and all four DMGs on the GitHub
 release `v0.0.12` with its tag on that commit (`--target`), and push the same commit to `main` and to the branch `website` last
-(`git push origin HEAD:main HEAD:website`). Pages serves `website`, so the new feeds are there only once the files are. The private key stays in the keychain; the public key is `SUPublicEDKey` in the app.
+(`git push --atomic origin HEAD:main HEAD:website`). Pages serves `website`, so the new feeds are there only once the files are. The private key stays in the keychain; the public key is `SUPublicEDKey` in the app.
 
 `install-agents.sh` only builds FluidAudio. Lectern.app points the agents at the pipeline in its own bundle, and
 does so again at every launch. An agent that already exists keeps its settings.
