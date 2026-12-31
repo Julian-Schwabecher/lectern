@@ -767,7 +767,7 @@ def builder(box: Box) -> list:
     copy_script(box, "app/sign.sh")
     shutil.copytree(APP / "icon", repo / "app/icon")
     shutil.copy(APP / "Info.plist", repo / "app")
-    for part in BUNDLED.iterdir():
+    for part in from_repo():
         shutil.copy(REPO / part.name, repo)
     (repo / "app/build/sparkle-2.11.0/Sparkle.framework").mkdir(parents=True)
     stub(box, "swiftc", 'touch "${@[$(( ${@[(i)-o]} + 1 ))]}"')
@@ -1409,6 +1409,14 @@ def record_chosen_folder(box: Box):
 
 CONTENTS = BUILT_APP / "Contents"
 BUNDLED = CONTENTS / "Resources/Pipeline"
+NO_COMPILED = "__pycache__"   # a file that build.sh writes, so that Python can't make its folder there
+
+
+def from_repo() -> list[Path]:
+    """The files in the app that are copied from the repo."""
+    return [p for p in sorted(BUNDLED.iterdir()) if p.name != NO_COMPILED]
+
+
 HAS_SPEECH = (REPO / "vendor/FluidAudio").exists()   # build.sh puts fluidaudiocli in the app only then; GitHub's Macs do without
 SITE = "https://julian-schwabecher.github.io/lectern/"
 CODE = "https://github.com/Julian-Schwabecher/lectern/"
@@ -1513,9 +1521,10 @@ def icloud_schema(box: Box):
 @case("package", "pipeline-is-current")
 def pipeline_files(box: Box):
     "The transcriber in the app is the one in this folder, and has every module and script it asks for."
-    old = [p.name for p in sorted(BUNDLED.iterdir()) if p.read_bytes() != (REPO / p.name).read_bytes()]
+    same((BUNDLED / NO_COMPILED).is_file(), True, "a file where Python would make its folder for compiled files")
+    old = [p.name for p in from_repo() if p.read_bytes() != (REPO / p.name).read_bytes()]
     same(old, [], "files in the app that are not the repo's (build again?)")
-    there, ours, wanted = {p.name for p in BUNDLED.iterdir()}, {p.stem for p in REPO.glob("*.py")}, set()
+    there, ours, wanted = {p.name for p in from_repo()}, {p.stem for p in REPO.glob("*.py")}, set()
     for module in BUNDLED.glob("*.py"):
         for node in ast.walk(ast.parse(module.read_text())):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
