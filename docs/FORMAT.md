@@ -29,7 +29,7 @@ on `id`, not on the file name.
 
 ## Fields every version-1 transcript has
 
-The last five, `all_turns`, `math_version`, `deck`, `origin` and `unplaced_edits`, are there only when they apply.
+The last six, `language`, `all_turns`, `math_version`, `deck`, `origin` and `unplaced_edits`, are there only when they apply.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -49,6 +49,7 @@ The last five, `all_turns`, `math_version`, `deck`, `origin` and `unplaced_edits
 | `audio` | string or `null` | Meetings-relative path after processing (`Processed/…`), or an absolute path outside Meetings |
 | `speakers` | array of strings | The names used in `turns`: `Instructor` first when there is one, then the others by number |
 | `turns` | array | The transcript Lectern shows. Each turn has `speaker`, `start`, `end`, `text`, and `words`. Spoken maths may also carry `math` and `math_spans`. On a lecture, what students say is left out unless it is a question |
+| `language` | string | The language it was transcribed in, as a code such as `fr`. Present only when that is not English |
 | `all_turns` | array | Everything that was said, in the same shape as `turns` but without `math`. Present only when `turns` leaves speech out |
 | `math_version` | integer | Present after the maths pass. `turns[].text` stays the spoken words |
 | `deck` | array of strings | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |

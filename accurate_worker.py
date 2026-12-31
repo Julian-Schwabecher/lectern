@@ -8,7 +8,8 @@ ACCURATE_BACKEND picks how the model runs:
   mlx   (default) mlx-audio on Apple silicon, in vendor/venv
   cuda  transformers on an NVIDIA GPU (Cohere Transcribe 2.0, or qwen-asr for Qwen3-ASR)
 
-segments.json: {"segments": [[start, end, speaker, draft_text or null], ...], "hotwords": [...]}
+segments.json: {"segments": [[start, end, speaker, draft_text or null], ...], "hotwords": [...],
+                "language"?: "fr"}   English without it
 out.json:      {"model": ..., "turns": [{"speaker", "start", "end", "text", "kept_draft",
                                "words"?}, ...]}
              words, when the accurate model timed them, are {text, start, end} on the
@@ -39,6 +40,9 @@ import os
 import re
 import sys
 
+sys.dont_write_bytecode = True  # a compiled copy beside it would break the Mac app's signature
+import languages
+
 BACKEND = os.environ.get("ACCURATE_BACKEND", "mlx")
 # The menu's model choice (models.py) sets ACCURATE_MODEL before this process starts.
 # Unset, the default is Cohere Transcribe 2.0.
@@ -64,14 +68,26 @@ BATCH = int(os.environ.get("ACCURATE_BATCH", "16"))  # pieces per GPU batch (cud
 SENTENCE_END = re.compile(r"""[.?!]["')\]]*$""")
 
 
+def ends(word):
+    """Whether a sentence ends with this word."""
+    return bool(SENTENCE_END.search(word)) if languages.now == languages.ENGLISH else languages.ends_sentence(word)
+
+
 def words(text):
+    if languages.now != languages.ENGLISH:
+        return languages.plain_words(text)
     return re.findall(r"[a-z0-9']+", (text or "").lower())
+
+
+def phrase():
+    """The longest phrase looked at for a loop, in words of this language."""
+    return int(languages.per_word(PHRASE))
 
 
 def longest_run(ws):
     """Most times any phrase of up to PHRASE words repeats back to back ("wait wait wait ...")."""
     best = 1
-    for n in range(1, PHRASE + 1):
+    for n in range(1, phrase() + 1):
         i = 0
         while i + 2 * n <= len(ws):
             k = 1
@@ -187,7 +203,7 @@ class MLXModel:
         self.model = load_mlx()
 
     def transcribe(self, clips, hotwords, penalty=None):
-        return [((self.model.generate(c, language="English", hotwords=hotwords, max_tokens=512,
+        return [((self.model.generate(c, language=languages.name(languages.now), hotwords=hotwords, max_tokens=512,
                                       repetition_penalty=penalty).text or "").strip(), None)
                 for c in clips]
 
@@ -202,7 +218,7 @@ class CUDAModel:
     def transcribe(self, clips, hotwords, penalty=None):
         # The same prompt mlx-audio builds: the hotwords, comma-joined, as the system prompt.
         self.asr.model.generation_config.repetition_penalty = penalty or 1.0
-        out = self.asr.transcribe(audio=[(c, SR) for c in clips], language="English",
+        out = self.asr.transcribe(audio=[(c, SR) for c in clips], language=languages.name(languages.now),
                                   context=", ".join(hotwords or []))
         return [((r.text or "").strip(), None) for r in out]
 
@@ -218,11 +234,11 @@ class CohereMLXModel:
         for clip in clips:
             words = None
             try:
-                result = self.model.generate(clip, language="en", transcript_mode="verbatim",
+                result = self.model.generate(clip, language=languages.now, transcript_mode="verbatim",
                                              sample_rate=SR, word_timestamps=True)
                 words = mlx_words(result)
             except Exception:
-                result = self.model.generate(clip, language="en", transcript_mode="verbatim",
+                result = self.model.generate(clip, language=languages.now, transcript_mode="verbatim",
                                              sample_rate=SR)
             out.append(((getattr(result, "text", None) or "").strip(), words))
         return out
@@ -242,7 +258,7 @@ class CohereCUDAModel:
         out, options = [], {"repetition_penalty": penalty} if penalty else {}
         for clip in clips:
             inputs = self.processor.apply_transcription_request(
-                clip, language="en", transcript_mode="verbatim")
+                clip, language=languages.now, transcript_mode="verbatim")
             inputs = inputs.to(self.model.device, dtype=self.model.dtype)
             words = None
             try:
@@ -255,7 +271,7 @@ class CohereCUDAModel:
                 mask = inputs["attention_mask"] if hasattr(inputs, "__contains__") and "attention_mask" in inputs \
                     else getattr(inputs, "attention_mask", None)
                 aligned = self.processor.align_word_timestamps(
-                    [text], outputs.alignment_logits, mask, language="en",
+                    [text], outputs.alignment_logits, mask, language=languages.now,
                     audio_chunk_index=getattr(inputs, "audio_chunk_index", None))
                 words = cuda_words(aligned)
             except Exception:
@@ -282,7 +298,7 @@ class CohereCPUModel:
             return [(None, None)] * len(clips)
         out = []
         for clip in clips:
-            text, words, whole = self.engine.read(clip)
+            text, words, whole = self.engine.read(clip, languages.now)
             out.append((text, [{"text": w, "start": a, "end": b} for w, a, b, _ in words] or None) if whole else (None, None))
         return out
 
@@ -315,7 +331,7 @@ def said(text):
     ws, n, i = words(text), 0, 0
     while i < len(ws):
         n += 1
-        for size in range(1, PHRASE + 1):
+        for size in range(1, phrase() + 1):
             k = 1
             while ws[i + k * size:i + (k + 1) * size] == ws[i:i + size]:
                 k += 1
@@ -332,9 +348,9 @@ def plausible(text, draft, seconds):
     half the draft's words means the model skipped speech. Many more is fine as long as someone
     could say them in that time: the draft skips speech too, and then the longer text is right."""
     n, dw = len(words(text)), said(draft)
-    if n > max(1.8 * dw + 10, RATE * seconds):
+    if n > max(1.8 * dw + languages.per_word(10), languages.per_word(RATE) * seconds):
         return False
-    return not (dw and n == 0) and not (dw >= 12 and n < 0.5 * dw)
+    return not (dw and n == 0) and not (dw >= languages.per_word(12) and n < 0.5 * dw)
 
 
 def inside(segments, start, end):
@@ -346,9 +362,9 @@ def inside(segments, start, end):
             continue
         a, b = max(s, start), min(e, end)
         if text is not None and (a > s or b < e):
-            said = text.split()
+            said = languages.split(text)
             step = (e - s) / max(len(said), 1)
-            text = " ".join(w for i, w in enumerate(said) if a <= s + (i + 0.5) * step < b)
+            text = languages.join(w for i, w in enumerate(said) if a <= s + (i + 0.5) * step < b)
         rows.append([a, b, speaker, text])
     return rows
 
@@ -398,6 +414,9 @@ def fill_times(tokens, start, end, longest=None):
 def timed_tokens(text, timed, start, end):
     """[[word, start, end, guessed]] for every word of a piece's text, from the model's times. Its list
     can write a word without the comma, or have words the text lacks: that costs only those words' times."""
+    if languages.no_spaces() and timed:
+        return [[w, start + a, start + b, guessed] for w, a, b, guessed in
+                languages.on_times(text, [(w["text"], w["start"], w["end"]) for w in timed])]
     return laid_over(text, [[w["text"], start + w["start"], start + w["end"]] for w in timed], start, end)
 
 
@@ -407,8 +426,8 @@ def laid_over(text, timed, start, end, longest=None):
     and the "so" after a hole may be the "so" the hole begins with. So one to three words in a
     row are left out when nobody could have said what stands between them and their neighbours."""
     import difflib
-    out = [[w, None, None, True] for w in text.split()]
-    def key(word):  # words() knows only a to z
+    out = [[w, None, None, True] for w in languages.split(text)]
+    def key(word):  # in English words() knows only a to z
         return " ".join(words(word)) or word
     match = difflib.SequenceMatcher(None, [key(t[0]) for t in timed], [key(t[0]) for t in out], autojunk=False)
     runs = []  # [first word there, first word here, how many], cut at every hole of 2 s
@@ -420,7 +439,7 @@ def laid_over(text, timed, start, end, longest=None):
     k = 1
     while longest and k < len(runs):
         (i, j, n), (i2, j2, n2) = runs[k - 1:k + 1]
-        if min(n, n2) < 4 and j2 - j - n > 2 + RATE * max(0, timed[i2][1] - timed[i + n - 1][2]):
+        if min(n, n2) < 4 and j2 - j - n > languages.per_word(2) + languages.per_word(RATE) * max(0, timed[i2][1] - timed[i + n - 1][2]):
             del runs[k if n2 < n else k - 1]
             k = max(1, k - 1)
         else:
@@ -434,7 +453,7 @@ def laid_over(text, timed, start, end, longest=None):
 def matched_tokens(text, rows, start, end):
     """The same for a model that times nothing: a word sits where the draft heard that word."""
     draft = [(w, s + (e - s) * i / len(said), s + (e - s) * (i + 1) / len(said))
-             for s, e, _, t in rows for said in [(t or "").split()] for i, w in enumerate(said)]
+             for s, e, _, t in rows for said in [languages.split(t or "")] for i, w in enumerate(said)]
     return laid_over(text, sorted(draft, key=lambda w: w[1]), start, end)
 
 
@@ -456,8 +475,8 @@ def placed(segments, heard, apart=False):
             row.append(token)
             long = token[2] - row[0][1]
             if (not following or following[1] - token[2] >= 2.0 or long >= 10 or apart and token[3] != following[3]
-                    or long >= 1 and SENTENCE_END.search(token[0])):
-                out.append([row[0][1], token[2], speaker, " ".join(t[0] for t in row)])
+                    or long >= 1 and ends(token[0])):
+                out.append([row[0][1], token[2], speaker, languages.join(t[0] for t in row)])
                 row = []
     return sorted(out, key=lambda s: s[0])
 
@@ -475,7 +494,7 @@ def hand_out(tokens, rows, timed, sentences=True):
     # speaker (the two models' clocks differ by a tenth of a second) go with the rest.
     first = 0
     for i, token in enumerate(tokens if sentences else []):
-        if not SENTENCE_END.search(token[0]) and i + 1 < len(tokens):
+        if not ends(token[0]) and i + 1 < len(tokens):
             continue
         talk = {}
         for (_, a, b, _), o in zip(tokens[first:i + 1], owners[first:i + 1]):
@@ -486,7 +505,7 @@ def hand_out(tokens, rows, timed, sentences=True):
             stray = []
             for k in edge:
                 if rows[owners[k]][2] == most:
-                    if len(stray) <= 2:
+                    if len(stray) <= languages.per_word(2):
                         for x in stray:
                             owners[x] = owners[k]
                     break
@@ -500,7 +519,7 @@ def hand_out(tokens, rows, timed, sentences=True):
                           "end": b if timed else rows[o][1], "text": word, "kept_draft": False,
                           "words": []})
         else:
-            turns[-1]["text"] += " " + word
+            turns[-1]["text"] = languages.glue(turns[-1]["text"], word)
             turns[-1]["end"] = max(turns[-1]["end"], b) if timed else rows[o][1]
         turns[-1]["words"].append({"text": word, "start": a, "end": b,
                                    **({"guessed": True} if guessed else {})})
@@ -545,7 +564,7 @@ def read_recording(read, loudness, length, segments, hotwords, everything=False)
         if limit:
             draft = placed(segments, sorted(heard + sum(found, []), key=lambda t: t[1]))
             parts = [(s, e, expected(s, e)) for s, e, _ in parts]
-        stops = any(SENTENCE_END.search(t[0]) for t in heard + sum(found, []))
+        stops = any(ends(t[0]) for t in heard + sum(found, []))
         for (start, end, rows), (text, timed), tokens in zip(parts, texts, found):
             if text is None or not plausible(text, " ".join(r[3] or "" for r in rows), end - start):
                 todo.append((start, end, rows))
@@ -864,6 +883,28 @@ def selftest():
     check("a sentence cut by a piece's edge keeps its share of the words",
           inside([[0.0, 10.0, "A", "a b c d e f g h i j"]], 5.0, 20.0), [[5.0, 10.0, "A", "f g h i j"]])
 
+    # Another language: the same path by its own rules. The worker once knew only a to z, and then all of this was silence.
+    for language, draft, heard_as, want in (
+            ("ru", "Возьмём предел здесь. А почему?", ["Возьмём", "предел", "здесь.", "Почему", "так?"], [("A", "Возьмём предел здесь."), ("B", "Почему так?")]),
+            ("ja", "ここで極限を取ります。なぜですか？", ["ここ", "で", "極限", "を", "取り", "ます", "。", "なぜ", "です", "か", "？"],
+             [("A", "ここで極限を取ります。"), ("B", "なぜですか？")])):
+        with languages.spoken(language):
+            half = draft.index("А" if language == "ru" else "な")
+            rows = [[0.0, 5.0, "A", draft[:half].strip()], [5.0, 9.0, "B", draft[half:]]]
+            n = next(i for i, p in enumerate(heard_as) if p[0] in "Пな")
+            spots = [(i * 5 / n, (i + 1) * 5 / n) if i < n else (5 + (i - n), 5.9 + (i - n)) for i in range(len(heard_as))]
+            said_it = [{"text": p, "start": a, "end": b} for p, (a, b) in zip(heard_as, spots)]
+            whole = languages.join(heard_as)
+            turns = read_recording(lambda spans, *_: [(whole, said_it)] * len(spans), hush(rows), 9.0, rows, None)
+            check(f"{language}: each word goes to its speaker, and is no failure", ([(t["speaker"], t["text"]) for t in turns], any(t["kept_draft"] for t in turns)), (want, False))
+            check(f"{language}: with times in order", all(a["start"] <= b["start"] for t in turns for a, b in zip(t["words"], t["words"][1:])), True)
+            turns = read_recording(lambda spans, *_: [(whole, None)] * len(spans), hush(rows), 9.0, rows, None)
+            check(f"{language}: also without times", [(t["speaker"], t["text"]) for t in turns], want)
+            loop = languages.join([heard_as[0]] * 40)
+            turns = read_recording(lambda spans, *_: [(loop, None)] * len(spans), hush(rows), 9.0, rows, None)
+            check(f"{language}: a loop keeps the draft", [t["text"] for t in turns if t["kept_draft"]], [r[3] for r in rows])
+            check(f"{language}: silence where the draft heard a word", plausible("", rows[0][3], 5), False)
+
     print("FAILED: " + "; ".join(problems) if problems else "OK")
     return 1 if problems else 0
 
@@ -891,7 +932,8 @@ def main():
     model = load_accurate_model()
     hotwords = spec.get("hotwords") or None
     segments = sorted(spec["segments"], key=lambda s: s[0])
-    turns = transcribe_recording(model, audio, segments, hotwords)
+    with languages.spoken(spec.get("language")):
+        turns = transcribe_recording(model, audio, segments, hotwords)
     json.dump({"model": MODEL, "turns": turns}, open(out_path, "w"))
 
 

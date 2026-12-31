@@ -24,6 +24,7 @@ SELF_TESTS = {
     "namer": ("namer.py", "--selftest"),
     "naming": ("naming.py", "--selftest"),
     "math-latex": ("math_latex.py", "--selftest"),
+    "languages": ("languages.py", "--selftest"),
     "corrections": ("corrections.py", "--selftest"),
     "cloud": ("cloud_clients.py", "--selftest"),
     "import-transfer": ("import_transfer.py", "--selftest"),

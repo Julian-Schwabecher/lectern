@@ -3,6 +3,7 @@
 
     {"text": "words to have heard",            spread evenly over the recording
      "words": [["Hello", 0.0, 0.4, 0.93], ...]  or exact words: text, start, end, confidence
+     "in": {"fr": {"text": ...}},               other words when it is asked for this language
      "segments": [["1", 0, 30], ["2", 30, 60]]  who speaks when (one speaker by default)
      "fail": {"transcribe": "message"},         a command that breaks, by name
      "sleep": 5}                                seconds each command takes
@@ -30,6 +31,9 @@ def seconds(path):
     return float(out or 0)
 
 
+P = {**P, **P.get("in", {}).get(option("--language", "en"), {})}
+
+
 def heard(path):
     if "words" in P:
         return [(w + [None])[:4] for w in P["words"]]
@@ -48,6 +52,8 @@ if command == "transcribe":
             {"word": w, "startTime": a, "endTime": b, **({} if c is None else {"confidence": c})} for w, a, b, c in words]}, f)
 elif command == "cohere-transcribe":
     def show(path):
+        if option("--language") in ("ja", "zh"):   # their words are parts of words, so the text comes first
+            print(P.get("text") or "".join(w[0] for w in P.get("words", [])), flush=True)
         for w, a, b, _ in heard(path):
             print("[%8.3f - %8.3f]  %s" % (a, b, w), flush=True)
     if "--serve" in args:
