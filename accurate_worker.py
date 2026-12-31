@@ -59,6 +59,8 @@ RATE = 5.0          # words a second nobody keeps up over a whole piece; the fas
 QUIET = -40.0       # a recording with a mean level under this (dBFS) is raised
 RAISED = -26.0      # to this, by at most 30 dB
 BATCH = int(os.environ.get("ACCURATE_BATCH", "16"))  # pieces per GPU batch (cuda)
+MLX_BATCH = int(os.environ.get("ACCURATE_BATCH", "8"))  # pieces Cohere writes down at once on a Mac; 1: one by one
+WHOLE = 35.0        # mlx-audio cuts a longer clip itself (s)
 
 
 SENTENCE_END = re.compile(r"""[.?!]["')\]]*$""")
@@ -208,24 +210,108 @@ class CUDAModel:
 
 
 class CohereMLXModel:
+    """Every clip is heard on its own, and up to MLX_BATCH of them are written down together. For each token
+    the decoder reads all its weights from memory, which takes longer than the arithmetic, and one
+    reading does for all the clips."""
+
     def __init__(self):
         self.model = load_mlx()
+        self.aligner = None
 
     def transcribe(self, clips, hotwords, penalty=None):
         if penalty:  # this port has no such option, and the same call would loop again
             return [(None, None)] * len(clips)
-        out = []
-        for clip in clips:
-            words = None
+        out = [None] * len(clips)
+        # Clips of like length end at about the same token.
+        order = sorted((i for i, c in enumerate(clips) if len(c) <= WHOLE * SR), key=lambda i: len(clips[i]))
+        for first in range(0, len(order), max(1, MLX_BATCH)):
+            some = order[first:first + MLX_BATCH]
+            if len(some) < 2:
+                continue
             try:
-                result = self.model.generate(clip, language="en", transcript_mode="verbatim",
-                                             sample_rate=SR, word_timestamps=True)
-                words = mlx_words(result)
-            except Exception:
-                result = self.model.generate(clip, language="en", transcript_mode="verbatim",
-                                             sample_rate=SR)
-            out.append(((getattr(result, "text", None) or "").strip(), words))
-        return out
+                for i, result in zip(some, self.together([clips[i] for i in some])):
+                    out[i] = result
+            except Exception as e:  # another mlx-audio, or too little memory
+                print(f"{len(some)} clips one by one: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        return [result or self.alone(c) for result, c in zip(out, clips)]
+
+    def alone(self, clip):
+        words = None
+        try:
+            result = self.model.generate(clip, language="en", transcript_mode="verbatim",
+                                         sample_rate=SR, word_timestamps=True)
+            words = mlx_words(result)
+        except Exception:
+            result = self.model.generate(clip, language="en", transcript_mode="verbatim",
+                                         sample_rate=SR)
+        return (getattr(result, "text", None) or "").strip(), words
+
+    def together(self, clips):
+        """What alone() gives for each clip: the steps of mlx-audio's generate(), with one decoder for all."""
+        import mlx.core as mx
+        model, heard = self.model, []
+        kind = model.model["encoder"].subsampler.layers[0].weight.dtype
+        for clip in clips:
+            features, lengths = model._frontend([clip])
+            features = features.astype(kind)
+            encoded, valid, states = model.encode(features, lengths, timestamps=True)
+            memory = model.model["decoder"].proj(encoded)
+            mx.eval(memory, valid, states)
+            heard.append((memory, valid, states, features, int(lengths[0].item())))
+        longest = max(memory.shape[1] for memory, *_ in heard)
+        memory = mx.concatenate([mx.pad(m, ((0, 0), (0, longest - m.shape[1]), (0, 0))) for m, *_ in heard])
+        valid = mx.concatenate([mx.pad(v, ((0, 0), (0, longest - v.shape[1]))) for _, v, *_ in heard])
+        tokens = self.write(memory, valid)
+        return [self.timed(clip, t, *h[2:]) for clip, t, h in zip(clips, tokens, heard)]
+
+    def write(self, memory, valid):
+        """The tokens of each clip, always the likeliest next one."""
+        import mlx.core as mx
+        model = self.model
+        prompt = model.prompt_tokens("en", "verbatim")
+        budget = min(1024, model.config.decoder_config.get("max_position_embeddings", 4096) - len(prompt))
+        tokens = [[] for _ in range(memory.shape[0])]
+        rows = list(range(len(tokens)))  # the clip in each row, None once it has ended
+        cache, ids = model.make_cache(), mx.array([prompt] * len(rows))
+        for _ in range(budget):
+            ids = mx.argmax(model.decode(ids, memory, valid, cache)[:, -1], axis=-1)[:, None]
+            for row, token in enumerate(ids[:, 0].tolist()):
+                if token == model.config.eos_token_id:
+                    rows[row] = None
+                elif rows[row] is not None:
+                    tokens[rows[row]].append(token)
+            going = [row for row, clip in enumerate(rows) if clip is not None]
+            if not going:
+                break
+            if 2 * len(going) <= len(rows):  # go on with those that have not ended
+                keep, rows = mx.array(going), [rows[row] for row in going]
+                ids, memory, valid = ids[keep], memory[keep], valid[keep]
+                for layer in cache:
+                    layer["self"].keys, layer["self"].values = layer["self"].keys[keep], layer["self"].values[keep]
+                    layer["cross"] = tuple(x[keep] for x in layer["cross"])
+        return tokens
+
+    def timed(self, clip, tokens, states, features, length):
+        """(text, words) of a clip, the words as mlx-audio times them."""
+        from mlx_audio.stt.models.cohere_asr_v2 import alignment as al
+        model, c = self.model, self.model.config
+        text = model._tokenizer.decode(tokens, skip_special_tokens=True).strip()
+        try:
+            if self.aligner is None:
+                front = model._frontend.config
+                self.aligner = al.ReferenceAligner(
+                    model._tokenizer, window=c.word_boundary_window_frames, penalty=c.word_boundary_penalty,
+                    min_duration=c.word_boundary_min_duration_frames, subsampling_factor=c.encoder_config["subsampling_factor"],
+                    alignment_tokenizer=model._alignment_tokenizer, hop_duration=front.hop_length / front.sample_rate)
+            ctc, boundary = model._alignment_logits(states, features, length)
+            timed, _, _ = self.aligner.align_across(None, "en", [{
+                "ctc": ctc, "boundary": boundary, "length": length, "offset": 0.0, "text": text,
+                "silence_spans": al._detect_quiet_spans(clip, SR),
+                "edge_silence_spans": al._detect_quiet_spans(clip, SR, min_duration=al.QUIET_EDGE_MIN_DURATION),
+                "frame_rms": al._frame_rms(clip, SR)}])
+        except Exception:
+            return text, None
+        return text, [{"text": w, "start": round(float(a), 2), "end": round(float(b), 2)} for w, a, b in timed if w.strip()] or None
 
 
 class CohereCUDAModel:
