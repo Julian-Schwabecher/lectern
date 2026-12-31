@@ -1591,14 +1591,18 @@ extension OnboardingWindow {
             var text: String
             if isRecommended(fast, accurate) {
                 text = "Recommended for this Mac. A quick draft after class, then \(fast == accurate ? "a second look" : "a more accurate version") \(setup.host.isEmpty ? "overnight" : "from your GPU machine")."
-            } else if let needs, needs > memoryGB() {
-                text = "More accurate, but made for Macs with \(needs) GB of memory."
-            } else if needs != nil {
+            } else if !setup.host.isEmpty, catalog.levels.contains(where: { $0.memoryGB == nil && $0.fast == fast && $0.accurate == accurate }) {
                 text = "The same two steps with a smaller, less accurate model."
+            } else if let needs, needs > memoryGB() {
+                text = "The same model in full size, made for Macs with \(needs) GB of memory. It gets no more of the words right."
+            } else if needs != nil {
+                text = "The same two steps with the same model in 8 bits. It is as accurate and needs less memory."
+            } else if fast == accurate {
+                text = "The same model writes the draft and \(setup.host.isEmpty ? "listens again overnight" : "listens again on your GPU machine")."
             } else {
                 text = "\(draft) writes the draft, and this model the \(setup.host.isEmpty ? "overnight" : "accurate") version."
             }
-            let size = needs == nil ? 0 : downloadTotal(fast: fast, accurate: accurate, host: setup.host)
+            let size = needs == nil && setup.host.isEmpty ? 0 : downloadTotal(fast: fast, accurate: accurate, host: setup.host)
             if size > 0 { text += " About \(roundedSize(size))." }
             return ChoiceRow(title: name, detail: text, symbol: isRecommended(fast, accurate) ? "star.fill" : "waveform",
                              color: isRecommended(fast, accurate) ? lecternAmber : .systemIndigo,
@@ -1606,7 +1610,8 @@ extension OnboardingWindow {
                              click: { [weak self] in self?.applyModels(fast: fast, accurate: accurate) })
         }
         var pairs: [(fast: String, accurate: String)] = [(recommended.fast, recommended.accurate)]
-        for level in catalog.levels where level.memoryGB != nil { pairs.append((level.fast, level.accurate)) }
+        // A GPU machine has its own levels: it runs no 8-bit build.
+        for level in catalog.levels where (level.memoryGB == nil) != setup.host.isEmpty { pairs.append((level.fast, level.accurate)) }
         // A pair picked earlier, from all the models there are.
         if setup.accurateModel != "off", !setup.fastModel.isEmpty { pairs.append((setup.fastModel, setup.accurateModel)) }
         var rows: [ChoiceRow] = []
@@ -2076,6 +2081,8 @@ func runOnboardingSelftest(_ out: URL) {
     window.cloudClients = { service }
     page("setup-models-cloud", .setup, OnboardPage.models, used)
     page("setup-models-own-pair", .setup, OnboardPage.models, setup { $0.completed = true; $0.fastModel = "v2"; $0.accurateModel = "qwen17-8bit" })
+    let twice = setup { $0.completed = true; $0.fastModel = "cohere-nano"; $0.accurateModel = "cohere-nano" }
+    page("setup-models-nano-twice", .setup, OnboardPage.models, twice)
     page("setup-models-wake", .setup, OnboardPage.models, setup { $0.completed = true; $0.overnight = "wake" })
     page("setup-models-wake-off", .setup, OnboardPage.models, setup { $0.completed = true; $0.overnight = "wake" }) { window.flip() }
     page("setup-models-wake-useless", .setup, OnboardPage.models, setup { $0.completed = true; $0.overnight = "wake"; $0.accurateModel = "off" })
@@ -2124,6 +2131,8 @@ func runOnboardingSelftest(_ out: URL) {
     window.memoryGB = { 8 }
     window.begin(Setup(), .tour)
     scene("tour-8gb", TourScene.overnight)
+    window.begin(twice, .tour)
+    scene("tour-nano-twice", TourScene.overnight)
     fresh()
 
     // MARK: clicks

@@ -219,6 +219,7 @@ def hotwords_limit(box: Box):
 
 
 for choice, repo, engine in (("cohere-nano", "CohereLabs/cohere-transcribe-2.0-nano", "cohere-asr"),
+                             ("cohere2-8bit", "mlx-community/cohere-transcribe-2.0-8bit", "cohere-asr"),
                              ("qwen17-8bit", "mlx-community/Qwen3-ASR-1.7B-8bit", "qwen3-asr")):
     @case("nightly", f"model-{choice}", args=(choice, repo, engine))
     def model_choice(box: Box, choice, repo, engine):

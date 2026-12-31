@@ -15,7 +15,7 @@ index b926e39..b458c3c 100644
 --- a/README.md
 +++ b/README.md
 @@ -99,7 +99,7 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
- You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models are a one-time download: about 2 GB on a Mac with 8 GB of memory, 5.4 GB with 16 GB or more.
+ You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models are a one-time download: about 3.7 GB on a Mac with 8 GB of memory, 5.4 GB with 16 GB or more.
  
  1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**.
 -2. Open Lectern. macOS blocks it the first time, because it is not notarized: Apple hasn't checked it. Close the message (don't move Lectern to the Trash), open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** and enter your password. The button is there for about an hour. If it is gone, open Lectern again and it comes back. See [Apple's instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).

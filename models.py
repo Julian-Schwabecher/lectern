@@ -484,12 +484,9 @@ def _accurate_repos_in_use(accurate: str, host: str) -> set[str]:
     if accurate == "off" or host:
         return set()
     spec = _table("accurate").get(accurate) or {}
-    repos = set()
-    for key in ("mlx", "cuda", "cpu"):
-        repo = spec.get(key)
-        if repo:
-            repos.add(repo)
-    return repos
+    if spec.get("mlx"):   # on a Mac "cuda" is what another machine downloads
+        return {spec["mlx"]}
+    return {spec[key] for key in ("cuda", "cpu") if spec.get(key)}
 
 
 def inventory(fast: str | None = None, accurate: str | None = None,
@@ -541,8 +538,8 @@ def inventory(fast: str | None = None, accurate: str | None = None,
         add(f"leftover:{folder}", label, "Leftover", fluid / folder, False, leftover=True)
 
     catalog_repos: dict[str, str] = {}
-    for spec in cat.get("accurate") or []:
-        for key in ("mlx", "cuda", "cpu"):
+    for key in ("cuda", "cpu", "mlx"):   # a build's own name wins over that of a smaller one, which a GPU runs in full size
+        for spec in cat.get("accurate") or []:
             repo = spec.get(key)
             if repo:
                 catalog_repos[repo] = spec.get("name") or repo
@@ -764,6 +761,7 @@ def check_apple() -> None:
             repo = spec.get(key)
             if repo:
                 assert SAFE_REPO.fullmatch(repo), repo
+    assert acc["cohere2-8bit"]["cuda"] == acc["cohere2"]["cuda"]
     assert acc["qwen17-4bit"]["cuda"] == acc["qwen17-8bit"]["cuda"] == acc["qwen17"]["cuda"]
     assert acc["qwen06-4bit"]["cuda"] == acc["qwen06"]["cuda"]
     assert not acc["off"].get("mlx")
