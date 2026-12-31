@@ -14,8 +14,7 @@
 </p>
 
 <p align="center">
-  For lectures in English, on a Mac with an M1 chip or newer.<br>
-  macOS blocks it the first time you open it. <a href="#install">How to get past that</a>
+  For lectures in English, on a Mac with an M1 chip or newer.
 </p>
 
 <p align="center">
@@ -99,7 +98,7 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
 You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models are a one-time download: about 3.7 GB on a Mac with 8 GB of memory, 5.4 GB with 16 GB or more.
 
 1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**.
-2. Open Lectern. macOS blocks it the first time, because it is not notarized: Apple hasn't checked it. Close the message (don't move Lectern to the Trash), open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** and enter your password. The button is there for about an hour. If it is gone, open Lectern again and it comes back. See [Apple's instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
+2. Open Lectern. The first time, macOS says that it was downloaded from the Internet and asks if you want to open it. Click **Open**.
 3. Choose where recordings go (iCloud Drive or only this Mac) and which model to use. A short walkthrough then shows how Lectern works while it downloads what it needs. You can already record, and transcripts start once the first 0.6 GB is there. Lectern leaves Homebrew and the system Python alone. From then on it opens at login.
 4. Drop your timetable on the walkthrough's first picture, or later on the window: a screenshot, a PDF or an `.ics` file. Recordings are then named after your classes, and you get the reminders. Lectern can also read your [calendar](https://lecternrecord.app/guide/schedule.html#calendar), for classes that have a word list.
 

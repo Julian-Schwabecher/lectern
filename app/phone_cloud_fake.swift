@@ -116,7 +116,7 @@ final class PhoneCloudFake: PhoneCloud, @unchecked Sendable {
     }
 
     func account() async throws -> String { try call("account", zone: false) { signedIn } }
-    func makeZone() async throws { 
+    func makeZone() async throws {
         try call("makeZone", zone: false) {
             if faults.keysReset == true {
                 try? FileManager.default.removeItem(at: zone)

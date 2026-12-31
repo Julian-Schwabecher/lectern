@@ -15,4 +15,4 @@ body:
     attributes:
       label: "Lectern version"
       description: "You can leave this empty. With Lectern open, it is in the menu at the top of the screen, under Lectern → About Lectern."
-      placeholder: "0.0.21"
+      placeholder: "0.0.22"

@@ -122,6 +122,8 @@ It applies until you quit Lectern again.
 
 ### iPhone and iPad
 
+> **Not in Lectern 0.0.22 yet.** The switch for this is there but can't be turned on, and the iPhone and iPad app isn't out. It is planned for a later update.
+
 **Recordings and class times** is one switch for both, off until you turn it on. While it is off, Lectern makes no call to iCloud for it at all.
 
 While it is on, a recording from your iPhone or iPad waits in your private iCloud database until this Mac has it. Lectern looks when it opens, when the Mac wakes, when it comes to the front, and about every 2 minutes, only while Lectern is open. **Check now** looks at once. The card shows when iCloud last answered, the recording on its way, and how many wait in iCloud. What happens to a recording is on [Recording](recording.html#recordings-from-your-iphone-or-ipad), and what is stored is on [Privacy](privacy.html#the-link-to-your-iphone-and-ipad).
