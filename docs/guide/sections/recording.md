@@ -172,6 +172,8 @@ Press **Ctrl-C** or **q** to stop and save. Closing the window does the same. If
 
 ## Recordings from your iPhone or iPad
 
+> **Not in Lectern 0.0.22 yet.** The switch for this is there but can't be turned on, and the iPhone and iPad app isn't out. It is planned for a later update.
+
 With the link in **Settings → Integrations → iPhone and iPad** turned on, a recording from your iPhone or iPad waits in your private iCloud database until this Mac has it. While Lectern is open, it puts the recording in the Inbox, a one-off in its own folder there, with its class and marks. It is then transcribed like any other recording. When the audio is safely in the Inbox, it is deleted from iCloud.
 
 The state of the recording (taken, being transcribed, draft, final, or failed with the reason) and its transcript go back through iCloud. They are updated when the accurate pass finishes, or when the lecture is transcribed again or renamed. When Lectern looks, and how to turn the link on, is in [Settings](settings.html#iphone-and-ipad).

@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lectern release notes</title>
-  <meta name="description" content="What changed in every version of Lectern, newest first. The latest is 0.0.21, released December 29, 2026.">
+  <meta name="description" content="What changed in every version of Lectern, newest first. The latest is 0.0.22, released December 31, 2026.">
   <link rel="canonical" href="https://lecternrecord.app/releases/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Lectern">
   <meta property="og:url" content="https://lecternrecord.app/releases/">
   <meta property="og:title" content="Lectern release notes">
-  <meta property="og:description" content="What changed in every version of Lectern, newest first. The latest is 0.0.21, released December 29, 2026.">
+  <meta property="og:description" content="What changed in every version of Lectern, newest first. The latest is 0.0.22, released December 31, 2026.">
   <meta property="og:image" content="https://lecternrecord.app/images/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -124,11 +124,58 @@
     <h1>Release notes</h1>
     <p class="lede">What changed in each version of Lectern, newest first.</p>
   </div>
+  <article class="release" id="v0.0.22">
+    <div class="meta">
+      <h2><a href="0.0.22.html"><span class="sr">Lectern </span>0.0.22</a></h2>
+      <time datetime="2026-12-31">December 31, 2026</time>
+      <span class="tag">Latest</span>
+    </div>
+    <div class="notes">
+<p>You can now correct a transcript and name its speakers in Lectern, choose a language for each class, and put a class's lectures into one file for a study tool. This is also the first version that Apple has checked (notarized), so macOS asks for some permissions once more: see the end. Your recordings, transcripts, word lists and settings stay as they are.</p>
+<h4>Transcripts</h4>
+<ul>
+<li>Correct a paragraph: point at it and click the pencil, or press ⌘E. The new text goes into every file of the lecture, and Undo takes it back.</li>
+<li>Click a speaker's name to change it, in every file of the lecture.</li>
+<li>The accurate pass keeps your corrections and names. Where it can't tell where one belongs, it doesn't guess, and a line above the transcript tells you.</li>
+<li>After a correction, Lectern can offer the word to the class's word list. It adds nothing until you click.</li>
+<li>Hand Over Lectures, in the Lecture menu, puts the transcripts of a class into one text file for Gemini Notebook, ChatGPT or Claude. Lectern itself sends nothing.</li>
+</ul>
+<h4>Languages</h4>
+<ul>
+<li>A class can have a language other than English, in Settings, Dictionary. The menu has the languages that both of your models know.</li>
+<li>This was measured on sentences read aloud, not on real lectures. Slide markers, spoken maths and a few other things work in English only.</li>
+</ul>
+<h4>Recording and slides</h4>
+<ul>
+<li>Smart glasses are treated like a headset: Automatic prefers the Mac's own microphone or a desk microphone. You can still choose the glasses yourself. This goes by their name and was not tried with real glasses.</li>
+<li>PDF slides give slide markers without Homebrew or any other extra program.</li>
+</ul>
+<h4>Transcribing</h4>
+<ul>
+<li>With the Cohere models, the accurate pass on a Mac transcribes in about a quarter less time, with practically the same accuracy.</li>
+<li>A Mac with 8 GB of memory can now make the accurate version with the full Cohere Transcribe 2.0, in 8 bits. On 26 public recordings it got 10.4% of the words wrong, and the smaller Nano 12.9%. A new setup gets it by itself. If Lectern is set up already, choose Use recommended in Settings, Models: that downloads about 2.6 GB. It was tested on virtual Macs with 7 GB, not on a real one with 8 GB.</li>
+<li>Every speech model Lectern downloads by itself comes in one exact version. Models you already have stay in use.</li>
+<li>OpenAI switches off whisper-1 in February 2027. New OpenAI clients use gpt-transcribe, and saved ones are moved to it. This was not tried with a real OpenAI account.</li>
+</ul>
+<h4>Setup and help</h4>
+<ul>
+<li>Lectern says when macOS may be waiting for you to allow the recordings folder, and what to click.</li>
+<li>Help has Report a problem and Suggest something. They open a form on GitHub, with the version of Lectern filled in, and for a problem also your macOS, chip and memory. Nothing is posted until you submit it.</li>
+</ul>
+<h4>After the update</h4>
+<ul>
+<li>macOS asks for the microphone once more. Before your next class, press Record, click Allow, then stop the recording.</li>
+<li>If you record system audio, turn Lectern on again in System Settings, Privacy &amp; Security, Screen &amp; System Audio Recording, then quit and reopen Lectern. If it looks on already, turn it off and on.</li>
+<li>Click Allow if macOS asks about your calendar or the folder of your recordings.</li>
+<li>Later updates should not ask again.</li>
+<li>Lectern downloads an update by itself and installs it when you choose Quit. Closing the window is not enough.</li>
+</ul>
+    </div>
+  </article>
   <article class="release" id="v0.0.21">
     <div class="meta">
       <h2><a href="0.0.21.html"><span class="sr">Lectern </span>0.0.21</a></h2>
       <time datetime="2026-12-29">December 29, 2026</time>
-      <span class="tag">Latest</span>
     </div>
     <div class="notes">
 <p>This update repairs how Lectern reads timetables: 0.0.19 and 0.0.20 left out some classes or put them on the wrong day. Lectern also does less work in the background and opens faster. Your recordings, transcripts, word lists and settings stay as they are.</p>

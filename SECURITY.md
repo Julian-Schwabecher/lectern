@@ -21,7 +21,6 @@ For example:
 
 These are known and are not reports:
 
-- Lectern is not notarized by Apple, so macOS blocks it the first time it is opened.
 - Recordings and transcripts are plain files. Anyone who can use your Mac account can read them.
 
 Anything else that goes wrong belongs in [the problem form](https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem.yml).

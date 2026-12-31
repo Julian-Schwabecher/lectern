@@ -53,6 +53,8 @@ Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-t
 
 ## The link to your iPhone and iPad
 
+> **Not in Lectern 0.0.22 yet.** The switch for this is there but can't be turned on, and the iPhone and iPad app isn't out. It is planned for a later update.
+
 **Settings → Integrations → iPhone and iPad → Recordings from your iPhone or iPad** is off until you turn it on. While it is off, Lectern makes no call to iCloud for it at all. While it is on, this is stored in your private iCloud database:
 
 | What is stored | When it is removed |

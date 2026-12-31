@@ -77,9 +77,9 @@ from your iPhone or iPad can come through your private iCloud: see
 
 Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**. Open that copy.
 
-Lectern is not notarized by Apple, so macOS may refuse to open it the first time. Click **Done**, open **System
-Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** (the button is there for about
-an hour after you tried). On macOS 14, Control-click Lectern and choose **Open** instead.
+The first time, macOS says that Lectern was downloaded from the Internet and asks if you want to open it. Click
+**Open**. Apple checks each release for malware (notarization). Lectern 0.0.21 and earlier were not notarized, so macOS
+blocks an old download of those: get the current one.
 
 The first launch asks two questions: where recordings go, and which model. A short walkthrough then shows how
 Lectern works, while its private Python and ffmpeg and the models download. You can record meanwhile.
@@ -588,6 +588,8 @@ person, and you can drop the mixed file into the Inbox.
 
 ### Recordings from your iPhone or iPad
 
+> **Not in Lectern 0.0.22 yet.** The switch for this is there but can't be turned on, and the iPhone and iPad app isn't out. It is planned for a later update.
+
 **Settings → Integrations → iPhone and iPad** has one switch, **Recordings from your iPhone or iPad**,
 off until you turn it on. While it is off, Lectern makes no call to iCloud for it at all.
 
@@ -741,8 +743,7 @@ labs, office hours and the like are left out.
   now**, or ignoring it, skips. It makes no sound, doesn't take the keyboard
   from your notes, and closes by itself at the end of the window or when a
   recording starts. Each class is asked about once. (It's the app's own banner,
-  not a system notification: macOS refuses notifications to this ad-hoc signed
-  app: "Notifications are not allowed for this application".)
+  not a system notification.)
 - Log lines start with `record-reminder:` in `~/Library/Logs/meeting-transcriber.log`.
 - Tests: `app/build.sh --build-only && app/selftest.sh` (schedule parsing on
   `app/testdata/`, the reminder windows, December → January, the reminder's decisions
