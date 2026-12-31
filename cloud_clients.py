@@ -140,14 +140,14 @@ def load_keys() -> dict[str, str]:
         return {}
     if not isinstance(data, dict):
         return {}
-    return {str(k): str(v) for k, v in data.items() if v}
+    return {str(k): osdep.unprotect(str(v)) for k, v in data.items() if v}
 
 
 def save_keys(keys: dict[str, str]) -> None:
     path = keys_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(keys, indent=2) + "\n")
+    tmp.write_text(json.dumps({k: osdep.protect(v) for k, v in keys.items()}, indent=2) + "\n")
     os.chmod(tmp, 0o600)
     osdep.replace(tmp, path)
     os.chmod(path, 0o600)
