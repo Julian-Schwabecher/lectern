@@ -134,6 +134,12 @@ The request is `{"do": "text"|"name"|"forget", "id", "turn", "seen": {"start", "
 printed is `{"ok": true, "path"}` or `{"ok": false, "why": "changed"|"gone"|"busy"|"refused"|"failed", "say"?}`. Slides lie beside the recording as
 `<name>.slides\` with their list in `<name>.slides.json`, or beside the transcript when there is no recording.
 
+## Documents of a class
+
+`PY ENGINE\read_documents.py` takes a JSON list of paths on standard input and prints one line of JSON for each file, in their order:
+`{"path", "text"}`, or `{"path", "error"}` for one that can't be read. It reads PDF, PPTX, DOCX, RTF and plain text; HTML comes back with its tags.
+The app picks the words for the word lists out of it.
+
 ## Speech and speaker labels
 
 Both run in `intel_engine.py` on the processor, below normal priority, on as many threads as it has cores, 8 at most: Cohere and

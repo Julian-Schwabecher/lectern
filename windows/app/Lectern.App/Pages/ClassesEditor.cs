@@ -7,21 +7,23 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using Lectern.App.Parts;
 using Lectern.App.Main;
+using Lectern.Core;
 
 namespace Lectern.App.Pages;
 
 public sealed class ClassesEditor : DockPanel
 {
     private readonly IShell shell;
-    private readonly Button save, undo, colour;
+    private readonly Button save, undo, colour, icon;
     private readonly ToggleButton asText = new() { Content = "As text", MinHeight = 32 };
     private readonly TextBlock unsaved = Ui.Text("Not saved", "Quiet");
     private readonly ContentControl body = new() { Focusable = false };
     private WordListText list = new("");
     private WordListView? words;
+    private Row? documents;
     /// <summary>The file as it was read or written last. Null while there is none to work on.</summary>
     private string? saved;
-    private bool saving;
+    private bool saving, refreshing;
     private int turn;
 
     public string Class { get; }
@@ -54,13 +56,14 @@ public sealed class ClassesEditor : DockPanel
         SetDock(head, Dock.Top);
         Children.Add(head);
 
-        colour = Ui.Button("", PickColour);
+        colour = Ui.Button("", () => RecordControl.Menu(colour!, ClassMenu.Colours(Class)));
+        icon = Ui.Button("Icon", () => RecordControl.Menu(icon!, ClassMenu.IconsOf(Class)));
         Paint();
         AutomationProperties.SetName(asText, "As text");
         asText.ToolTip = "Show the whole file as text";
         asText.Click += (_, _) => Switch(asText.Tag is null);
         unsaved.VerticalAlignment = VerticalAlignment.Center;
-        var tools = Ui.Across(8, colour, asText, unsaved);
+        var tools = Ui.Across(8, colour, icon, asText, unsaved);
         SetDock(tools.With(new(0, 12, 0, 12)), Dock.Top);
         Children.Add(tools);
         Children.Add(body);
@@ -69,7 +72,7 @@ public sealed class ClassesEditor : DockPanel
         _ = Load();
     }
 
-    /// <summary>The dot on the colour button. Again after the colour or the theme changed.</summary>
+    /// <summary>The dot or icon on the colour button. Again after the colour, the icon or the theme changed.</summary>
     public void Paint()
     {
         var label = new TextBlock { Text = "Colour", Margin = new(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -77,16 +80,10 @@ public sealed class ClassesEditor : DockPanel
         var current = ClassColours.Palette[ClassColours.Index(Class)].Name;
         AutomationProperties.SetName(colour, $"Colour of {Class}: {current}");
         colour.ToolTip = $"Colour: {current}";
+        var sign = ClassIcons.Of(Class)?.Name ?? "Dot";
+        AutomationProperties.SetName(icon, $"Icon of {Class}: {sign}");
+        icon.ToolTip = $"Icon: {sign}";
     }
-
-    private void PickColour() => RecordControl.Menu(colour, ClassColours.Palette.Select((c, n) =>
-    {
-        var dot = Ui.Dot(null, 12);
-        dot.Fill = Theme.Brush(Theme.Rgb(Theme.Dark ? c.Dark : c.Light));
-        var item = new MenuItem { Header = c.Name, Icon = dot, IsChecked = n == ClassColours.Index(Class) };
-        item.Click += (_, _) => ClassColours.Set(Class, n);
-        return (object)item;
-    }));
 
     /// <summary>From the file. What was not saved is gone.</summary>
     public async Task Load()
@@ -164,26 +161,111 @@ public sealed class ClassesEditor : DockPanel
         about.TextChanged += (_, _) => { list.SetAbout(about.Text); State(); };
         var folder = new TextBox { Text = list.Folder }.Named("Course folder");
         folder.TextChanged += (_, _) => { list.SetFolder(folder.Text); State(); };
-        var choose = Ui.Button("Choose…", () =>
-        {
-            var start = folder.Text.StartsWith('~') ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + folder.Text[1..] : folder.Text;
-            if (shell.PickFolder($"Course folder of {Class}", start.Replace('/', '\\')) is { } picked) folder.Text = picked;
-        }).Named("Choose the course folder");
-        var line = new Grid { ColumnDefinitions = { new(), new() { Width = GridLength.Auto } } };
-        line.Children.Add(folder.With(new(0, 0, 8, 0)));
-        line.Children.Add(choose.At(1));
+        var sources = new TextBox { Text = list.Sources }.Named("Course files");
+        sources.TextChanged += (_, _) => { list.SetSources(sources.Text); State(); };
 
         var fields = new StackPanel { Margin = new(16) };
         fields.Children.Add(Field("Other names", names, "Comma separated, such as a course code. File names and calendar events with one of these belong to this class."));
         fields.Children.Add(Field("About this course", about, "One line, used to tell classes apart.").With(new(0, 16, 0, 0)));
-        fields.Children.Add(Field("Course folder", line, "Optional. With one, this class gets Instructor and Student labels, copies of its transcripts in that folder, and study notes when they are turned on.").With(new(0, 16, 0, 0)));
+        fields.Children.Add(Field("Course folder", Picker(folder, "Course folder", "Choose the course folder"), "Optional. With one, this class gets Instructor and Student labels, copies of its transcripts in that folder, and study notes when they are turned on.").With(new(0, 16, 0, 0)));
+        fields.Children.Add(Field("Course files", Picker(sources, "Course files", "Choose the folder with course files"), "Optional. A folder with the syllabus, slides or notes. Refresh from documents looks for new words in it, and changes nothing there.").With(new(0, 16, 0, 0)));
+        fields.Children.Add(LanguageField().With(new(0, 16, 0, 0)));
         page.Children.Add(Ui.Card(fields));
+
+        var tutorials = Ui.Switch(list.Tutorials, on => { list.SetTutorials(on); State(); });
+        tutorials.IsEnabled = !list.NoClass;
+        var event_ = Ui.Switch(list.NoClass, on => { list.SetNoClass(on); tutorials.IsEnabled = !on; State(); });
+        page.Children.Add(Ui.Card(
+            new Row(Icons.Bell, "Remind me of tutorials too", "The timetable has the lectures of this class. With this on, also its tutorials.", tutorials),
+            new Row(Icons.Schedule, "This is not a class", "For recordings of an event, such as a career fair. Nothing is sorted into it by what was said, and it is not offered under Record for class.", event_)).With(new(0, 12, 0, 0)));
+        if (Documents() is { } row) page.Children.Add(Ui.Card(row).With(new(0, 12, 0, 0)));
 
         page.Children.Add(Ui.Text("Words", "SectionTitle"));
         page.Children.Add(Ui.Text("What follows “Misheard as” is always replaced, so list only what is never right in this class. A word on its own helps Lectern tell which class a recording is from.", "Quiet").With(new(0, 0, 0, 12)));
         words = new WordListView(list, State);
         page.Children.Add(words);
         body.Content = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+    }
+
+    private Grid Picker(TextBox box, string what, string name)
+    {
+        var choose = Ui.Button("Choose…", () =>
+        {
+            var start = box.Text.StartsWith('~') ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + box.Text[1..] : box.Text;
+            if (shell.PickFolder($"{what} of {Class}", start.Replace('/', '\\')) is { } picked) box.Text = picked;
+        }).Named(name);
+        var line = new Grid { ColumnDefinitions = { new(), new() { Width = GridLength.Auto } } };
+        line.Children.Add(box.With(new(0, 0, 8, 0)));
+        line.Children.Add(choose.At(1));
+        return line;
+    }
+
+    private StackPanel LanguageField()
+    {
+        var models = ModelLanguages.Of(shell.S.Paths, shell.S.Settings.Current);
+        var box = new ComboBox { Width = 220, HorizontalAlignment = HorizontalAlignment.Left }.Named("Language");
+        // Also one the models don't know, when the list names it.
+        foreach (var code in models.Offered.Append(list.Language).Distinct())
+        {
+            var item = new ComboBoxItem { Content = ClassLanguage.Name(code), Tag = code };
+            box.Items.Add(item);
+            if (code == list.Language) box.SelectedItem = item;
+        }
+        var field = Field("Language", box, models.About(list.Language));
+        var hint = (TextBlock)field.Children[^1];
+        void Warn() => hint.SetResourceReference(TextBlock.ForegroundProperty, models.Warning(list.Language) == "" ? "TextFillColorSecondaryBrush" : "SystemFillColorCautionBrush");
+        Warn();
+        box.SelectionChanged += (_, _) =>
+        {
+            if (box.SelectedItem is not ComboBoxItem { Tag: string code }) return;
+            list.SetLanguage(code);
+            hint.Text = models.About(code);
+            Warn();
+            State();
+        };
+        return field;
+    }
+
+    // MARK: words from documents
+
+    private Row? Documents()
+    {
+        if (shell.S.Courses is not { } courses) return null;
+        var row = new Row(Icons.Document, "Words from documents", "");
+        documents = row;
+        var refresh = Ui.Button("Refresh from documents", () => _ = Refresh(courses));
+        refresh.IsEnabled = !refreshing;
+        row.Content = refresh;
+        _ = About();
+        return row;
+
+        async Task About()
+        {
+            var text = await Task.Run(() => courses.AboutDocuments(Class));
+            if (!refreshing) row.About = text;
+        }
+    }
+
+    private async Task Refresh(ICourses courses)
+    {
+        if (refreshing || shell.FolderWaits()) return;
+        if (Dirty) { shell.Say("Save your changes first, or undo them. Then the new words can be added.", Tone.Warning); return; }
+        refreshing = true;
+        void Tell(string about) { if (documents is { } row) (row.About, ((Button)row.Content).IsEnabled) = (about, !refreshing); }
+        Tell("Reading its documents…");
+        var (said, tone) = ("", Tone.Good);
+        try { said = await courses.RefreshAsync(Class, progress => Dispatcher.BeginInvoke(() => { if (refreshing) Tell(progress); })); }
+        catch (OperationCanceledException) { }
+        catch (Exception e)
+        {
+            if (e is not CanvasException) Log.Write($"window: {e}");
+            (said, tone) = (e.Message, Tone.Warning);
+        }
+        refreshing = false;
+        if (said != "") shell.Say(said, tone);
+        // What was typed meanwhile stays. Saving it asks before it replaces the new words.
+        if (Dirty) Tell(said);
+        else await Load();
     }
 
     private static StackPanel Field(string label, FrameworkElement control, string hint) => new()
@@ -216,8 +298,10 @@ public sealed class ClassesEditor : DockPanel
                     : "Something else changed this word list since you opened it. Saving replaces it with what you see here.", "Replace", danger: true)) return;
             var cls = Class;
             await Task.Run(() => shell.Words.Save(cls, text));
+            var before = ClassLanguage.Code(ListText.Directive(saved, "@language"));
             saved = text.ReplaceLineEndings("\n");
-            shell.Say("Saved.", Tone.Good);
+            shell.Say(list.Language == before ? "Saved."
+                : $"Saved. New recordings of {Class} are transcribed in {ClassLanguage.Name(list.Language)}. Drafts that still wait for the accurate version are made again. Finished transcripts stay as they are.", Tone.Good);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

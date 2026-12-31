@@ -77,6 +77,7 @@ public static class MicrophoneAccess
 public sealed class WindowState
 {
     public Dictionary<string, int> ClassColours { get; set; } = [];
+    public Dictionary<string, string> ClassIcons { get; set; } = [];
     public double Width { get; set; } = 1360;
     public double Height { get; set; } = 840;
     public double? Left { get; set; }
@@ -100,6 +101,8 @@ public sealed class WindowState
         try { if (File.Exists(file)) state = JsonSerializer.Deserialize<WindowState>(File.ReadAllText(file)); }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
         state ??= new();
+        state.ClassColours ??= [];
+        state.ClassIcons ??= [];
         state.file = file;
         return state;
     }

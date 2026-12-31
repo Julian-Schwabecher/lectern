@@ -244,7 +244,7 @@ public sealed partial class SetupPage
         downloadFailed = new(Tone.Bad, "The download did not finish", "", Ui.Button("Try again", () => _ = Download())) { Margin = new(0, 0, 0, 16) };
         AutomationProperties.SetName(progress, "Download");
         progressBox = new StackPanel { Children = { progressText, progress.With(new(0, 8, 0, 0)) }, Margin = new(0, 0, 0, 16) };
-        return Column(readyTitle.With(new(0, 8, 0, 16)), downloadFailed, progressBox, readyText);
+        return Column(readyTitle.With(new(0, 8, 0, 16)), downloadFailed, progressBox, readyText, Classes());
     }
 
     private async Task Download()

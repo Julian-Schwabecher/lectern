@@ -335,6 +335,9 @@ internal static class ScheduleTitles
         return null;
     }
 
+    /// <summary>"COMPSCI1026A" and "MATH1ZA3".</summary>
+    internal static bool IsLongCourseCode(string code) => LongCourse(code)?.Length == code.Length;
+
     /// <summary>The course code in a title ("MATH101", "MATH 101", "CS110A", "MATH101H1", "CIS*1300"). A section, a room
     /// and a date in capitals are not codes. A code a word list names wins over one that merely looks like one.
     /// `placed`: the room has a field of its own, so a code at the start of the title is no room.</summary>
