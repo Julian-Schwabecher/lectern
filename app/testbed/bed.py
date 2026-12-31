@@ -228,6 +228,14 @@ def guard_profile() -> str:
 """
 
 
+def online() -> bool:
+    """Whether a Linux machine has a way out. The guard refuses one on a Mac; here there must be none, or a case about a
+    download that fails downloads a model."""
+    routes = [Path(f"/proc/self/net/{name}") for name in ("route", "ipv6_route")]
+    ways = [line.split() for f in routes if f.exists() for line in f.read_text().splitlines()]
+    return any("lo" not in (way[0], way[-1]) for way in ways if way[0] != "Iface")
+
+
 def guarded(cmd: list[str]) -> list[str]:
     return ["/usr/bin/sandbox-exec", "-f", str(RUN.guard), *cmd] if RUN.guard else cmd
 

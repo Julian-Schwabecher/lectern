@@ -186,7 +186,10 @@ jobs:
           /usr/bin/python3 --version; nproc
 
       - name: Test bed
-        run: /usr/bin/python3 app/testbed/run.py --linux --part ${{ matrix.part }}/3 --jobs "$(nproc)" 2>&1 | tee "$REPORTS/testbed.log"
+        # In a network of its own that only has this machine in it: the guard that keeps a case from the internet is a Mac's.
+        run: |
+          sudo --preserve-env=TZ,SWEEP_REPORT unshare --net -- /bin/sh -c 'ip link set lo up && exec setpriv --reuid="$0" --regid="$1" --init-groups env HOME="$2" USER="$3" LOGNAME="$3" "$4" app/testbed/run.py --linux --part "$5" --jobs "$6"' \
+            "$(id -u)" "$(id -g)" "$HOME" "$USER" /usr/bin/python3 ${{ matrix.part }}/3 "$(nproc)" 2>&1 | tee "$REPORTS/testbed.log"
 
       - name: Summary
         if: ${{ !cancelled() }}

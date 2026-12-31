@@ -95,11 +95,11 @@ At most 5 of GitHub's Macs work at a time for all branches, so the cases in `lin
 A new case runs on the Macs until it is on the list. What is about macOS, Finder, iCloud, a disk or the spelling of a file name stays there even if it passes on Linux (`MACS_OWN` in `run.py`), and so does a case with `mac=True`. A case on the list that does not exist, or is skipped on Linux, fails the run: nobody else would run it. To write the list anew, take the `summary.json` of a run or two on Linux:
 
 ```
-python3 app/testbed/run.py nightly tools        on a Linux machine with ffmpeg and zsh, best Ubuntu, whose sh is not bash
+python3 app/testbed/run.py nightly tools        in docker run --network none, with ffmpeg and zsh, best Ubuntu, whose sh is not bash
 app/testbed.sh --learn-linux <folder>           with those reports in it
 ```
 
-Passing is not enough: a case can pass there because nothing happened. So plant a bug in what a suite covers and see it fail on Linux before you move the suite. On Linux nothing refuses a write outside the sandbox, so `guard-real-files` speaks for the Macs only.
+Passing is not enough: a case can pass there because nothing happened. So plant a bug in what a suite covers and see it fail on Linux before you move the suite. On Linux nothing refuses a write outside the sandbox, so `guard-real-files` speaks for the Macs only. Nothing refuses the internet either, so the bed only starts where there is none.
 
 ## How a case is kept apart from this Mac
 

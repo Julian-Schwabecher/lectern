@@ -374,6 +374,9 @@ def main() -> int:
         print("Nothing to run.")
         return 0
 
+    if bed.LINUX and bed.online():
+        sys.exit("On Linux nothing keeps a case from the internet, so the bed runs only where there is none: "
+                 "docker run --network none, or sudo unshare --net as in .github/workflows/mac-tests.yml.")
     why = "" if bed.LINUX else stale_build()
     if why and args.build:
         subprocess.run([str(bed.APP / "build.sh"), "--build-only"], check=True)

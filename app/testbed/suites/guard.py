@@ -150,12 +150,12 @@ def linux_cases(box: Box):
     same((bool(theirs), own), (True, []), "cases on the list that are a Mac's own")
     text = (REPO / ".github/workflows/mac-tests.yml").read_text()
     jobs = {j.split(":")[0]: j for j in re.split(r"^  (?=[\w-]+:$)", text, flags=re.M)}
-    beds = {name: re.findall(r"(?:testbed\.sh|run\.py) (--\S+)", "\n".join(l for l in j.splitlines() if "run: " in l)) for name, j in jobs.items()}
+    beds = {name: re.findall(r"(?:testbed\.sh|testbed/run\.py) (--\S+)", j) for name, j in jobs.items()}
     same({name: found for name, found in beds.items() if found}, {"test": ["--without-linux"], "linux": ["--linux"]}, "what each job of the workflow runs")
     same([name for name, j in jobs.items() if '| tee "$REPORTS' in j and "shell: bash -eo pipefail {0}" not in j], [], "jobs that are green when their tests fail")
     for name in ("test", "linux"):
         parts = re.search(r"part: \[([\d, ]+)\]", jobs[name])[1].split(", ")
-        same(re.findall(r"--part \S+ \S+ \}\}/(\d+)", jobs[name]), [parts[-1]], f"in how many parts {name} is, and how many run")
+        same(re.findall(r"matrix\.part \}\}/(\d+)", jobs[name]), [parts[-1]], f"in how many parts {name} is, and how many run")
 
 
 @case("guard", "odd-sandbox")
