@@ -22,15 +22,18 @@ The models are described on [Models](models.html). The 8-bit one is the same mod
 
 1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**.
 2. Open Lectern from Applications, not from the disk image.
-3. macOS may refuse to open it the first time, because Lectern is not notarized by Apple. Click **Done**, then open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway**. macOS asks for your login password. The button is there for about an hour after you tried to open Lectern. On macOS 14, Control-click Lectern in Applications and choose **Open** instead.
+3. The first time, macOS says that Lectern was downloaded from the Internet and asks if you want to open it. Click **Open**.
 
 Lectern is the Dock icon, the menu bar microphone, and the transcriber. It starts at login.
 
-### macOS will not open it the first time
+### If macOS won't open it {#macos-will-not-open-it-the-first-time}
 
-If Lectern won't open the first time, macOS may say that the app can't be opened, that its developer cannot be verified, or that Apple could not check it for malware. All of these mean the same: Lectern is not notarized. Don't move it to the Trash. Step 3 above opens it.
+Apple has checked Lectern for malware and found none. This is called notarization, and it is why macOS only asks before the first opening. If macOS says instead that it can't open Lectern, or that Apple could not verify it, it is one of these:
 
-If **Open Anyway** is gone, try to open Lectern again, and the button comes back for another hour. After you click it, macOS can show the message once more, now with a button that opens Lectern. It remembers your choice for that copy of the app. Apple describes the same steps on [Safely open apps on your Mac](https://support.apple.com/en-us/102445).
+- **An old download.** Lectern 0.0.21 and earlier were not notarized, so macOS blocks a copy from one of those disk images the first time. Delete it and download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg) again. If your Lectern already opens, you don't have to do anything: it updates itself.
+- **A Mac that opens only apps from the App Store.** In **System Settings → Privacy & Security**, under **Security**, the setting for allowed apps has to include known (or identified) developers. On a Mac from a school or an employer, that may be up to them.
+
+Apple describes these messages on [Safely open apps on your Mac](https://support.apple.com/en-us/102445). A download from this page should not need **Open Anyway**. If macOS says that Lectern is damaged or contains malware, don't open it, and [report it](https://github.com/Julian-Schwabecher/lectern/issues).
 
 ### Build from source
 
@@ -79,7 +82,7 @@ To check now, choose **Lectern → Check for Updates…** in the menu bar. The p
 
 ## If install stops
 
-**macOS says Lectern can't be opened.** Allow it under **System Settings → Privacy & Security**, as in step 3 of [Install](#install).
+**macOS says Lectern can't be opened.** Download the current version. If that one is blocked too, see [If macOS won't open it](#macos-will-not-open-it-the-first-time).
 
 **A download stops.** Lectern tries again by itself and goes on where it stopped. **Try again** under the walkthrough does it at once. Downloads also stop when Lectern quits, and go on at the next launch. Until they are done, the walkthrough and **Today** say what is missing:
 
