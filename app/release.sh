@@ -80,8 +80,8 @@ fi
 LENGTH="$(stat -f %z "$ZIP")"
 DATE="$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
 URL="https://github.com/Julian-Schwabecher/lectern/releases/download/v$VERSION/Lectern-$VERSION.zip"
-NOTES_URL="https://julian-schwabecher.github.io/lectern/releases/$VERSION.html"
-FULL_NOTES_URL="https://julian-schwabecher.github.io/lectern/releases/"
+NOTES_URL="https://lecternrecord.app/releases/$VERSION.html"
+FULL_NOTES_URL="https://lecternrecord.app/releases/"
 
 cp "$ROOT/docs/appcast.xml" "$HERE/build/appcast.before.xml"
 python3 - "$ROOT/docs/appcast.xml" "$VERSION" "$BUILD" "$DATE" "$URL" "$SIGNATURE" "$LENGTH" \

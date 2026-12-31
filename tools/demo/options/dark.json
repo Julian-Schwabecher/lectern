@@ -56,7 +56,7 @@
     {
       "card": "Lectern",
       "under": "Free and open source, for Mac",
-      "address": "julian-schwabecher.github.io/lectern",
+      "address": "lecternrecord.app",
       "small": "macOS 14 or later, Apple silicon",
       "seconds": 2.2,
       "fade": 0.3

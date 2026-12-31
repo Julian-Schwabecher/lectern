@@ -4794,7 +4794,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSWorkspace.shared.open(guide)
             return
         }
-        if let url = URL(string: "https://julian-schwabecher.github.io/lectern/guide/") {
+        if let url = URL(string: "https://lecternrecord.app/guide/") {
             NSWorkspace.shared.open(url)
         }
     }

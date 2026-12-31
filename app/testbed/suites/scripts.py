@@ -1125,7 +1125,8 @@ def record_chosen_folder(box: Box):
 CONTENTS = BUILT_APP / "Contents"
 BUNDLED = CONTENTS / "Resources/Pipeline"
 HAS_SPEECH = (REPO / "vendor/FluidAudio").exists()   # build.sh puts fluidaudiocli in the app only then; GitHub's Macs do without
-SITE = "https://julian-schwabecher.github.io/lectern/"
+SITE = "https://lecternrecord.app/"
+UPDATES = "https://julian-schwabecher.github.io/lectern/"   # the feeds keep their first address, GitHub sends it on to the site
 CODE = "https://github.com/Julian-Schwabecher/lectern/"
 SPARKLE = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 
@@ -1191,7 +1192,7 @@ def info_plist(box: Box):
                 "NSScreenCaptureUsageDescription", "NSAudioCaptureUsageDescription"):
         expect(made.get(key, "").startswith("Lectern "), f"{key}: {made.get(key)}")
     same((made["SUFeedURL"], made["SUEnableAutomaticChecks"], len(base64.b64decode(made["SUPublicEDKey"], validate=True))),
-         (SITE + "appcast.xml", True, 32), "update feed, automatic checks, bytes in the public key")
+         (UPDATES + "appcast.xml", True, 32), "update feed, automatic checks, bytes in the public key")
     same((CONTENTS / "Resources" / f"{made['CFBundleIconFile']}.icns").read_bytes()[:4], b"icns", "the icon")
     expect(os.access(CONTENTS / "MacOS" / made["CFBundleExecutable"], os.X_OK), "the program Info.plist names")
 

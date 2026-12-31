@@ -1,7 +1,7 @@
 # Lectern: the full guide
 
 The same documentation in pages, with search, is at
-<https://julian-schwabecher.github.io/lectern/guide/>. Those pages are built from
+<https://lecternrecord.app/guide/>. Those pages are built from
 `guide/sections/*.md`. The build does not read this file, so the two are kept in step by hand:
 [How to change those pages](guide/README.md).
 
@@ -929,7 +929,7 @@ paragraph that was too long and was split.
 writes `1`. The same format is written down as a JSON Schema in
 [`docs/schema/transcript-v1.schema.json`](schema/transcript-v1.schema.json),
 published at
-`https://julian-schwabecher.github.io/lectern/schema/transcript-v1.schema.json`.
+`https://lecternrecord.app/schema/transcript-v1.schema.json`.
 One schema covers the draft, `.fast.json`, and the accurate file.
 
 - The number goes up when a field is removed or renamed, or when its type or

@@ -4,7 +4,7 @@ The short contract for schema_version 1.
 
 This is the contract for tools that read Lectern's transcripts. [Transcript JSON](json.html) describes every field. This page says which fields a tool can rely on, what `status` means, and how the format changes.
 
-Current version: **`schema_version: 1`**. The same format is written down as a JSON Schema in [`docs/schema/transcript-v1.schema.json`](../schema/transcript-v1.schema.json), published at `https://julian-schwabecher.github.io/lectern/schema/transcript-v1.schema.json`.
+Current version: **`schema_version: 1`**. The same format is written down as a JSON Schema in [`docs/schema/transcript-v1.schema.json`](../schema/transcript-v1.schema.json), published at `https://lecternrecord.app/schema/transcript-v1.schema.json`.
 
 ## Where the files are
 

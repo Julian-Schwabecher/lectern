@@ -18,8 +18,8 @@ This is the first release Lectern can install from GitHub.
 - A newer Lectern downloads and replaces the installed app.
 - The relaunch waits if a recording is still being saved.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.4.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.4.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.4/Lectern-0.0.4.zip" sparkle:edSignature="yWaZP6u6m4CYJ29owRHxWyNExrfBT5UnqHJIqw1DG9cfmd/zMrpE7uPdkjBX4/RBsjF8RLaBt4SOFmsHGRzxDw==" length="14401180" type="application/octet-stream" />
     </item>
     <item>
@@ -36,8 +36,8 @@ This is the first release Lectern can install from GitHub.
 - The draft pass uses Cohere Transcribe 2.0 Nano, and the overnight pass uses Cohere Transcribe 2.0.
 - The update prompt shows that version's release notes.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.5.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.5.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.5/Lectern-0.0.5.zip" sparkle:edSignature="SxzKjE7zuRBG5FUhTvNnr7EbywlmxhRW6lzGo+fXIT5SPnfjgwl/Og/l4Dm/TG/0jimXoDNWRSiSXMmJj2iVAw==" length="14470020" type="application/octet-stream" />
     </item>
     <item>
@@ -52,8 +52,8 @@ This is the first release Lectern can install from GitHub.
 - Models is a marketplace that recommends a draft and an accurate model for this Mac.
 - Importing a timetable opens the lecture schedule directly, where the last day of classes can be set.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.6.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.6.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.6/Lectern-0.0.6.zip" sparkle:edSignature="lInzIo+Ngl5ogvVPfIGXFEOKappqGqnCoDBzF3HLINxkYL8+3QpNwKFbX8JAtPCO/3K6qOv5GSsoVnAJMjHpCw==" length="14487657" type="application/octet-stream" />
     </item>
     <item>
@@ -70,8 +70,8 @@ This is the first release Lectern can install from GitHub.
 - The Lectures search field stays clear of the window title.
 - The landing page is redesigned.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.7.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.7.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.7/Lectern-0.0.7.zip" sparkle:edSignature="mKDWdJ2a2qyGiRvu+l+mZ+XLRaLqGszpbtcTleEjH8RNZPzTodUiNHzOrsUOxI7yVEWSs4fJuxQBbMxbnJsuAA==" length="16065849" type="application/octet-stream" />
     </item>
     <item>
@@ -85,8 +85,8 @@ This is the first release Lectern can install from GitHub.
 - A timetable screenshot is read from the coloured cells and hour rows, so a full week of lectures is kept.
 - Settings can choose the microphone. Automatic still uses this Mac's microphone, or a desk mic, while AirPods are connected.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.8.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.8.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.8/Lectern-0.0.8.zip" sparkle:edSignature="B1zKyDEw3cRSINcCdXMuikl+057qbbOqcYa7gE2eg8CVPE3SOiJN6tvknm8ztkL7it6gfyYXXCU//oBROfRjCw==" length="16101872" type="application/octet-stream" />
     </item>
     <item>
@@ -104,8 +104,8 @@ This is the first release Lectern can install from GitHub.
 - Overview shows a running accurate pass and the result when it finishes.
 - The landing page matches the current app.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.9.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.9.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.9/Lectern-0.0.9.zip" sparkle:edSignature="fjejUrHqPwm/GP2nlj4o49hNiVBTKDZBNs60YTJKH5u3g4Ulx7o7FBdCm6QgSxYdlSYzaO8flocUBbWeQvsSCA==" length="16151933" type="application/octet-stream" />
     </item>
     <item>
@@ -124,8 +124,8 @@ This is the first release Lectern can install from GitHub.
 - The transcript JSON names the format, whether the lecture is finished, and the current lectures in Transcripts/index.json.
 - A recording keeps the matched class, how it was captured, and marks made during class.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.10.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.10.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.10/Lectern-0.0.10.zip" sparkle:edSignature="s82qY3HAWIoJyqUmEXe576byiXExcqmOcslBYG0Aq+H2s6yiGQvO/RRv8ip5REbhh/YqcGYY6+CA4oPTz2XlDA==" length="16306404" type="application/octet-stream" />
     </item>
     <item>
@@ -147,8 +147,8 @@ This is the first release Lectern can install from GitHub.
 - Closing the lid always stops a microphone recording. Silence always shows a warning.
 - Overview, Lectures, Schedule, and the menu bar keep long titles, class names, and warnings readable.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.11.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.11.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.11/Lectern-0.0.11.zip" sparkle:edSignature="+Z2MJGqm5P1E+EqZX8ZjGsGyc0x1bPnlyCK80deSjvEjTzPqbUazAL+WEy/MbyfdND591JdQJa5u8v7cikbzAQ==" length="16456613" type="application/octet-stream" />
     </item>
     <item>
@@ -161,8 +161,8 @@ This is the first release Lectern can install from GitHub.
 
 - Settings → Rerun onboarding… plays the first-launch walkthrough again, even after setup is finished.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.12.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.12.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.12/Lectern-0.0.12.zip" sparkle:edSignature="W5kI7aBJGtbFSEHRZ61wccCnsYvYYKT9ixFkEGrQXTPFHJVf7kbanHpvQ+lEc2hJYKFeuPP6loLtGYZtfd3lAw==" length="16457352" type="application/octet-stream" />
     </item>
     <item>
@@ -180,8 +180,8 @@ This is the first release Lectern can install from GitHub.
 - The first-launch tour starts with adding a timetable. The recording waveform moves more slowly.
 - The imported schedule window uses system colours, system fonts, and a Calendar-style week grid.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.13.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.13.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.13/Lectern-0.0.13.zip" sparkle:edSignature="tRgk7E2JnBeJ5QgkKWmW9+Ujaso2Wu1B8NwXhgFUUffDwqqz0RZbpJMqR08sJ5eAbZgCk4w7IgEh2dKqHUIEDA==" length="16494100" type="application/octet-stream" />
     </item>
     <item>
@@ -200,8 +200,8 @@ This is the first release Lectern can install from GitHub.
 - The Canvas class list on Integrations can collapse.
 - Lectures search builds spoken text only when a search needs it, so opening the window stays quicker on a full library.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.14.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.14.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.14/Lectern-0.0.14.zip" sparkle:edSignature="Mdl7xffVQoaApJpwGrhhKntcnnxQJ9K8q3/PR+4N+Zo/kAE9W4Rk+v/o7R0xLjIXRnI4nignoHBKA67AjrvMCw==" length="16632922" type="application/octet-stream" />
     </item>
     <item>
@@ -216,8 +216,8 @@ This is the first release Lectern can install from GitHub.
 - The first launch keeps Python and ffmpeg in Lectern's own folder. It does not install Homebrew packages or change the system Python.
 - If Lectern is opened from the disk image or Downloads, it offers to move itself to Applications.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.15.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.15.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.15/Lectern-0.0.15.zip" sparkle:edSignature="QdlfYwqQk3yLf84l7JAn0j6iA414dzfGQECLlkIdKYARSAqzAm1u3GRfUjtKw9t5Kiz1h+tl6uGbbPmzbgOOBw==" length="16644026" type="application/octet-stream" />
     </item>
     <item>
@@ -231,8 +231,8 @@ This is the first release Lectern can install from GitHub.
 - Lectern runs on macOS 14 and later. The app is built for that minimum, matching the speech models.
 - The README badge and the docs say macOS 14+.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.16.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.16.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.16/Lectern-0.0.16.zip" sparkle:edSignature="LW+ue9Vnwilu3Y5pSFdf4JD1nd6jP96EXvXdPyntt/MMXhWWT9EcE22r1bbzuVEyV740o1k/8ke9d+DCbdFBBQ==" length="16651139" type="application/octet-stream" />
     </item>
     <item>
@@ -245,8 +245,8 @@ This is the first release Lectern can install from GitHub.
 
 - Settings → Factory reset… asks first, then puts every setting back to how Lectern shipped. Recordings, transcripts, word lists, downloaded models, and the recordings folder stay.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.17.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.17.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.17/Lectern-0.0.17.zip" sparkle:edSignature="tgUMeTudgS3Ke6TEhOLZsNFSE9y6T+t9doNG8R/k9A+VlUAz146N4X2QIMUlcKXB6a9+vGH0e4DIYOWpBH8VDQ==" length="16726012" type="application/octet-stream" />
     </item>
     <item>
@@ -267,8 +267,8 @@ This is the first release Lectern can install from GitHub.
 - Models and Settings open faster. A timetable photo is read once and remembered.
 - In a timetable photo, a class directly below another one is no longer read as starting an hour late.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.18.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.18.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.18/Lectern-0.0.18.zip" sparkle:edSignature="7GaTfPXkPHyBAmA5y9qhoohNrybdLxIiBeqjXNqTOpO7p1gCFP5pALpnlI4Hw+wqczNHeyC3pc166TBcrcesCg==" length="16978760" type="application/octet-stream" />
     </item>
     <item>
@@ -354,8 +354,8 @@ After the update
 - Lectern downloads an update by itself and installs it when you choose Quit. Closing the window is not enough. Open Lectern again to see the new window.
 - macOS can ask for the microphone again. Before your next class, press Record, click Allow, then stop the recording.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.19.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.19.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.19/Lectern-0.0.19.zip" sparkle:edSignature="mtQRmgSL+v1okg1gVhP7YY1R9YJyTTPqCDUdmWHTH2WwewQvPfPI68SHxjsnOeRvb4SQD6M2jxguVMom5TAgBg==" length="17859103" type="application/octet-stream" />
     </item>
     <item>
@@ -406,8 +406,8 @@ After the update
 - Lectern downloads an update by itself and installs it when you choose Quit. Closing the window is not enough.
 - macOS can ask for the microphone again. Before your next class, press Record, click Allow, then stop the recording.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.20.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.20.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.20/Lectern-0.0.20.zip" sparkle:edSignature="VcwFWPm8Vs2AGvwFbIAtyiUofM0lymndskrxlS/eZwTnOEuDtRcXlKPOrSBkYHYsCK1S0PdpsgHWijYtP8uwAA==" length="17834110" type="application/octet-stream" />
     </item>
     <item>
@@ -448,8 +448,8 @@ After the update
 - Lectern downloads an update by itself and installs it when you choose Quit. Closing the window is not enough.
 - macOS can ask for the microphone again. Before your next class, press Record, click Allow, then stop the recording.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.21.html</sparkle:releaseNotesLink>
-      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.21.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.21/Lectern-0.0.21.zip" sparkle:edSignature="klGG+2hzzuUWifhjQUSCSIMWJNN65DpFHeuHOWMhamopnJlqgJfX5oofmpKA50snUqgE4hdE53UFhvsXKEkDBQ==" length="18334726" type="application/octet-stream" />
     </item>
   </channel>

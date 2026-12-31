@@ -86,7 +86,7 @@ Text you import without a recording has `engine` set to `import`, and it is fini
 
 ## Fields and schema
 
-`schema_version` is the version of this format, a whole number. This version writes `1`. The same format is written down as a JSON Schema in [`docs/schema/transcript-v1.schema.json`](../schema/transcript-v1.schema.json), published at `https://julian-schwabecher.github.io/lectern/schema/transcript-v1.schema.json`. One schema covers the draft, `.fast.json`, and the accurate file.
+`schema_version` is the version of this format, a whole number. This version writes `1`. The same format is written down as a JSON Schema in [`docs/schema/transcript-v1.schema.json`](../schema/transcript-v1.schema.json), published at `https://lecternrecord.app/schema/transcript-v1.schema.json`. One schema covers the draft, `.fast.json`, and the accurate file.
 
 - The number goes up when a field is removed or renamed, or when its type or meaning changes. Each number has its own schema file.
 - A new field does not raise the number, and neither does a new `engine` name. Both are added to the current schema file and to the tables below. The schema lets fields it does not list through, so read the fields you know and ignore the rest, and tell a draft from a finished transcript by `status` and `ready`, not by `engine`.
