@@ -19,9 +19,15 @@ public sealed partial class Library : ILibrary, IDisposable
         public (DateTime, long, DateTime) Stamp { get; } = stamp;
         public TranscriptHead Head { get; } = head;
         public volatile TranscriptSearch? Search;
+        /// <summary>Read it again, whatever its stamp says.</summary>
+        public volatile bool Stale;
+        /// <summary>Another one each time the file is read, so that a read is a change.</summary>
+        public long Read { get; } = Interlocked.Increment(ref _reads);
     }
 
-    sealed record Entry(Content Content, Lecture Lecture, string Stem, string FoldedTitle, DateTime Notes)
+    static long _reads;
+
+    sealed record Entry(Content Content, Lecture Lecture, string Stem, string FoldedTitle, Heading Heading, DateTime Notes)
     {
         public string Path => Content.Path;
         public TranscriptHead Head => Content.Head;
@@ -212,7 +218,7 @@ public sealed partial class Library : ILibrary, IDisposable
             try
             {
                 var stamp = (file.LastWriteTimeUtc, file.Length, file.CreationTimeUtc);
-                if (had != null && had.Stamp == stamp) read.Add((had, file, parts));
+                if (had is { Stale: false } && had.Stamp == stamp) read.Add((had, file, parts));
                 else if (TranscriptReader.Head(TranscriptReader.Bytes(file.FullName)) is { } head)
                     read.Add((new(file.FullName, stamp, head), file, parts));
             }
@@ -254,9 +260,12 @@ public sealed partial class Library : ILibrary, IDisposable
                 started = new[] { head.ScheduledStart, head.StartedAt }.Select(s => Stated(s, started.Value)).FirstOrDefault(s => s != null) ?? started;
             var title = LibraryNames.Nfc(LibraryNames.Title(stem, cls, lists));
             var lecture = new Lecture(id, title, cls, started, TimeSpan.FromSeconds(head.Duration),
-                head.IsFinal ? LectureState.Final : LectureState.Draft, content.Path, Audio(head, cls, processed));
+                head.IsFinal ? LectureState.Final : LectureState.Draft, content.Path, Audio(head, cls, processed))
+            {
+                Second = head.AlternateOf != null, Imported = head.Engine == "import", Quality = head.Quality,
+            };
             var notes = new FileInfo(Notes(content.Path));
-            entries.Add(new(content, lecture, stem, TranscriptSearch.Fold(title), notes.Exists ? notes.LastWriteTimeUtc : default));
+            entries.Add(new(content, lecture, stem, TranscriptSearch.Fold(title), Heading.Of(lecture), notes.Exists ? notes.LastWriteTimeUtc : default));
         }
         entries = [.. entries.OrderByDescending(e => e.Lecture.StartedAt ?? DateTime.MinValue)
             .ThenByDescending(e => e.Stem, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Path, StringComparer.Ordinal)];
@@ -264,7 +273,7 @@ public sealed partial class Library : ILibrary, IDisposable
         var classes = folders.Concat(lists.Classes).Select(LibraryNames.Nfc)
             .DistinctBy(LibraryNames.Key).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         var signature = string.Join('\n', entries.Select(e =>
-            $"{e.Lecture} {e.Content.Stamp.Item1.Ticks} {e.Content.Stamp.Item2} {e.Notes.Ticks}").Concat(classes));
+            $"{e.Lecture} {e.Content.Read} {e.Notes.Ticks}").Concat(classes));
         var changed = signature != before.Signature;
         _state = new(entries, changed ? entries.Select(e => e.Lecture).ToList() : before.Lectures, classes, lists, signature);
         return changed;
@@ -278,7 +287,8 @@ public sealed partial class Library : ILibrary, IDisposable
 
     // MARK: recordings
 
-    static readonly HashSet<string> RecordingExts = new(StringComparer.OrdinalIgnoreCase)
+    /// <summary>What is a recording: AUDIO_EXTS in transcribe_meetings.py.</summary>
+    public static readonly IReadOnlySet<string> RecordingExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         ".m4a", ".mp3", ".wav", ".caf", ".aac", ".aiff", ".aif", ".flac", ".ogg",
         ".opus", ".webm", ".mp4", ".mov", ".3gp", ".amr", ".wma", ".mka", ".qta",
@@ -340,11 +350,11 @@ public sealed partial class Library : ILibrary, IDisposable
         {
             try
             {
-                var (turns, marks, chapters, slides) = TranscriptReader.Body(TranscriptReader.Bytes(path));
+                var read = TranscriptReader.Body(TranscriptReader.Bytes(path), entry?.Lecture ?? lecture);
                 string? notes = null;
                 try { if (File.Exists(Notes(path))) notes = Files.ReadText(Notes(path)); }
                 catch (Exception e) when (Files.IsBusy(e)) { }
-                return new(entry?.Lecture ?? lecture, turns, marks, chapters, slides, notes);
+                return read with { NotesMarkdown = notes, Decks = SlideDecks.Names(entry != null ? Anchor(entry) : lecture.AudioPath ?? path) };
             }
             catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
             {
@@ -359,6 +369,29 @@ public sealed partial class Library : ILibrary, IDisposable
     }
 
     // MARK: search
+
+    /// <summary>What else a lecture is found by, folded: its class, its day and time, and that it is a second recording.
+    /// The words stand between spaces.</summary>
+    readonly record struct Heading(string Names, string Date)
+    {
+        public static Heading Of(Lecture lecture)
+        {
+            var date = "";
+            if (lecture.StartedAt is { } at)
+            {
+                var english = System.Globalization.CultureInfo.InvariantCulture;
+                date = at.ToString("dddd MMMM d yyyy yyyy-MM-dd", english) + (at.TimeOfDay > TimeSpan.Zero ? at.ToString(" HH:mm", english) : "");
+            }
+            var names = lecture.Class + (lecture.Second ? " second recording" : "");
+            return new($" {TranscriptSearch.Fold(names)} ", $" {TranscriptSearch.Fold(date)} ");
+        }
+
+        /// <summary>By the beginning of a word, so that "phys" and "dec" do. A bare number of the date has to be all
+        /// of one: "1" is not to find every lecture of the afternoon.</summary>
+        public bool Has(string term) =>
+            Names.Contains(" " + term, StringComparison.Ordinal)
+            || Date.Contains(term.All(char.IsAsciiDigit) ? $" {term} " : " " + term, StringComparison.Ordinal);
+    }
 
     static void Load(Content content)
     {
@@ -406,10 +439,12 @@ public sealed partial class Library : ILibrary, IDisposable
             var text = entry.Content.Search;
             var all = true;
             for (var i = 0; all && i < terms.Count; i++)
-                all = entry.FoldedTitle.Contains(terms[i], StringComparison.Ordinal) || text?.Has(bytes[i]) == true;
+                all = entry.FoldedTitle.Contains(terms[i], StringComparison.Ordinal) || entry.Heading.Has(terms[i]) || text?.Has(bytes[i]) == true;
             if (!all) continue;
+            var before = hits.Count;
             if (terms.Any(t => entry.FoldedTitle.Contains(t, StringComparison.Ordinal))) hits.Add(new(entry.Lecture, null, entry.Lecture.Title));
             if (text != null) hits.AddRange(text.Hits(terms, bytes).Select(h => new SearchHit(entry.Lecture, h.Time, h.Snippet)));
+            if (hits.Count == before) hits.Add(new(entry.Lecture, null, entry.Lecture.Title));   // found by its heading alone
         }
         return hits;
     }

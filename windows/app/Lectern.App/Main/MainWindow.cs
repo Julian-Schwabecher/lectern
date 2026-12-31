@@ -87,18 +87,20 @@ public sealed partial class MainWindow : Window, IShell
         drop.SetResourceReference(Border.BorderBrushProperty, "AccentFillColorDefaultBrush");
         Grid.SetColumnSpan(drop, 2);
         root.Children.Add(drop);
+        Grid.SetColumnSpan(sheet, 2);
+        root.Children.Add(sheet);
         Grid.SetColumnSpan(dialogs, 2);
         root.Children.Add(dialogs);
         Content = root;
 
         AllowDrop = true;
-        DragOver += (_, e) => { var files = Dropped(e); e.Effects = files.Count > 0 ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; drop.Visibility = files.Count > 0 && !dialogs.IsOpen ? Visibility.Visible : Visibility.Collapsed; };
+        DragOver += (_, e) => { var files = Dropped(e); e.Effects = files.Count > 0 ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; drop.Visibility = files.Count > 0 && !Covered ? Visibility.Visible : Visibility.Collapsed; };
         DragLeave += (_, _) => drop.Visibility = Visibility.Collapsed;
         Drop += (_, e) =>
         {
             drop.Visibility = Visibility.Collapsed;
             // The program the files come from waits until this returns.
-            if (Dropped(e) is { Count: > 0 } files && !dialogs.IsOpen) Dispatcher.BeginInvoke(() => _ = Import(files));
+            if (Dropped(e) is { Count: > 0 } files && !Covered) Dispatcher.BeginInvoke(() => _ = Import(files));
         };
         search.Typed += Search;
         SizeChanged += (_, _) => Fit();
@@ -108,7 +110,7 @@ public sealed partial class MainWindow : Window, IShell
         S.Recorder.Changed += OnRecorder;
         ClassColours.Changed += Again;
         Theme.Changed += Again;
-        tick.Tick += (_, _) => { if (IsVisible && Current is PageKey.Today or PageKey.Schedule) (host.Content as ITicks)?.Tick(); };
+        tick.Tick += (_, _) => { if (IsVisible && Current is PageKey.Today or PageKey.Schedule or PageKey.Activity) (host.Content as ITicks)?.Tick(); };
         tick.Start();
         Go(PageKey.Today);
         FolderBar();
@@ -163,6 +165,7 @@ public sealed partial class MainWindow : Window, IShell
             PageKey.Schedule => () => new SchedulePage(this),
             PageKey.Activity => () => new ActivityPage(this),
             PageKey.Classes => () => new ClassesPage(this),
+            PageKey.Models => () => new ModelsPage(this),
             _ => () => new SettingsPage(this),
         });
         Head(page switch { PageKey.Classes => "Classes and word lists", _ => page.ToString() }, "");
@@ -369,7 +372,8 @@ public sealed partial class MainWindow : Window, IShell
 
     // MARK: files
 
-    private static IReadOnlyList<string> Dropped(DragEventArgs e) => e.Data.GetData(DataFormats.FileDrop) as string[] ?? [];
+    // Not what Lectern itself is dragging out.
+    private static IReadOnlyList<string> Dropped(DragEventArgs e) => e.Data.GetDataPresent("LecternOwn") ? [] : e.Data.GetData(DataFormats.FileDrop) as string[] ?? [];
 
     public IReadOnlyList<string> PickFiles(string title, bool timetable, bool several = true)
     {
@@ -377,7 +381,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             Title = title, Multiselect = several,
             Filter = timetable ? TimetableFilter
-                : "Recordings and exports|*.m4a;*.mp3;*.wav;*.flac;*.ogg;*.opus;*.aac;*.wma;*.caf;*.aiff;*.mp4;*.mov;*.mkv;*.webm;*.srt;*.vtt;*.txt;*.docx;*.json|All files|*.*",
+                : ImportFilter,
         };
         return dialog.ShowDialog(this) == true ? dialog.FileNames : [];
     }
@@ -393,8 +397,8 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (FolderWaits()) return;
         var plans = files.Where(IsTimetable).ToList();
-        var recordings = files.Where(f => !IsTimetable(f)).ToList();
         if (plans.Count > 0) await AddTimetable(plans);
+        var recordings = Recordings([.. files.Where(f => !IsTimetable(f))], cls);
         if (recordings.Count == 0) return;
         if (cls is null)
         {
@@ -414,7 +418,7 @@ public sealed partial class MainWindow : Window, IShell
         try
         {
             await S.Library.ImportAsync(recordings, cls);
-            Say($"{(recordings.Count == 1 ? "Added. Its transcript is" : $"Added {recordings.Count}. Their transcripts are")} written next.", Tone.Good, "Activity", () => Go(PageKey.Activity));
+            SayAdded(recordings.Count);
         }
         catch (Exception e)
         {
@@ -428,7 +432,7 @@ public sealed partial class MainWindow : Window, IShell
 
     private void OnKey(object sender, KeyEventArgs e)
     {
-        if (dialogs.IsOpen || setup is not null || tour is not null) return;
+        if (Covered || setup is not null || tour is not null) return;
         var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
         var both = Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift);
         e.Handled = true;
@@ -439,6 +443,9 @@ public sealed partial class MainWindow : Window, IShell
             case Key.E when ctrl: search.Take(); break;
             case Key.F when ctrl: if (Current == PageKey.Lectures && Library.Find()) break; search.Take(); break;
             case Key.OemComma when ctrl: Go(PageKey.Settings); break;
+            case Key.W when ctrl: Close(); break;   // hides it, as its close button does
+            case Key.T when both: Open.Folder(S.Paths.Transcripts); break;
+            case Key.I when both: Open.Folder(S.Paths.Inbox); break;
             case Key.D1 when ctrl: Go(PageKey.Today); break;
             case Key.D2 when ctrl: Go(PageKey.Schedule); break;
             case Key.D3 when ctrl: Go(PageKey.Activity); break;

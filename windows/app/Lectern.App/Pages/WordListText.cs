@@ -1,16 +1,16 @@
 // A word list as the engine reads it (transcribe_meetings.py), changed one line at a time. Lines it does not
 // understand, comments, blank lines and their order stay as they are.
 using System.IO;
-using System.Text;
+using Lectern.Core;
 
 namespace Lectern.App.Pages;
 
-/// <summary>One line of words: how it is written, and how it was misheard.</summary>
-public sealed record WordEntry(string Word, IReadOnlyList<string> Heard);
+/// <summary>One line of words: how it is written, how it was misheard, and where it is from.</summary>
+public sealed record WordEntry(string Word, IReadOnlyList<string> Heard, TermSource Source = TermSource.Hand);
 
 public sealed class WordListText
 {
-    private static readonly string[] directives = ["@match:", "@about:", "@folder:"];
+    private static readonly string[] directives = ["@match:", "@about:", "@language:", "@folder:", "@sources:", "@remind:"];
     private readonly List<(string Text, string End)> lines = [];
 
     public WordListText(string text)
@@ -29,14 +29,7 @@ public sealed class WordListText
     public override string ToString() => string.Concat(lines.Select(l => l.Text + l.End));
 
     /// <summary>The engine's reading of a file: UTF-8, else what Windows writes.</summary>
-    public static string Decode(byte[] raw)
-    {
-        if (raw is [0xFF, 0xFE, ..]) return Encoding.Unicode.GetString(raw, 2, raw.Length - 2);
-        if (raw is [0xFE, 0xFF, ..]) return Encoding.BigEndianUnicode.GetString(raw, 2, raw.Length - 2);
-        var bom = raw is [0xEF, 0xBB, 0xBF, ..] ? 3 : 0;
-        try { return new UTF8Encoding(false, true).GetString(raw, bom, raw.Length - bom); }
-        catch (DecoderFallbackException) { return CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString(raw); }
-    }
+    public static string Decode(byte[] raw) => ListText.Decode(raw);
 
     /// <summary>The text of a list, or why it can't be read. Neither: there is no such file.</summary>
     public static (string? Text, string? Error) Read(string file)
@@ -58,7 +51,34 @@ public sealed class WordListText
 
     public void SetMatch(string value) => Set(0, Match, value);
     public void SetAbout(string value) => Set(1, About, value);
-    public void SetFolder(string value) => Set(2, Folder, value);
+    public void SetFolder(string value) => Set(3, Folder, value);
+
+    /// <summary>A code such as "fr". English is the list without the line.</summary>
+    public string Language => ClassLanguage.Code(First("@language:"));
+    public void SetLanguage(string code)
+    {
+        if (code != Language) Set(2, First("@language:"), code == ClassLanguage.English ? "" : code);
+    }
+
+    /// <summary>The folder with the class's course files, read for new words.</summary>
+    public string Sources => First("@sources:");
+    public void SetSources(string value) => Set(4, Sources, value);
+
+    /// <summary>Whether tutorials count as the class's, and not only its lectures.</summary>
+    public bool Tutorials => lines.Any(l => Is(l.Text, "@remind:") && l.Text.Contains("tutorial", StringComparison.OrdinalIgnoreCase));
+    public void SetTutorials(bool on)
+    {
+        if (on != Tutorials) Set(5, First("@remind:"), on ? "lectures, tutorials" : "");
+    }
+
+    /// <summary>A folder of recordings that is no course, such as a career fair.</summary>
+    public bool NoClass => lines.Any(l => IsNoClass(l.Text));
+    private static bool IsNoClass(string line) => line.Trim().Equals("@noclass", StringComparison.OrdinalIgnoreCase);
+    public void SetNoClass(bool on)
+    {
+        if (on == NoClass) return;
+        if (on) Insert(0, "@noclass"); else lines.RemoveAll(l => IsNoClass(l.Text));
+    }
 
     private void Set(int which, string now, string value)
     {
@@ -100,11 +120,22 @@ public sealed class WordListText
     private static bool IsWord(string line) => line.Trim() is { Length: > 0 } t && t[0] is not ('#' or '@' or ':');
     private List<int> At => [.. Enumerable.Range(0, lines.Count).Where(i => IsWord(lines[i].Text))];
 
-    public IReadOnlyList<WordEntry> Words => [.. At.Select(i =>
+    public IReadOnlyList<WordEntry> Words
     {
-        var parts = lines[i].Text.Trim().Split(':', 2);
-        return new WordEntry(parts[0].Trim(), parts.Length > 1 ? Heard(parts[1]) : []);
-    })];
+        get
+        {
+            var all = new List<WordEntry>();
+            var source = TermSource.Hand;   // until a comment says something else
+            foreach (var (text, _) in lines)
+            {
+                if (ListText.SourceOf(text) is { } said) source = said;
+                if (!IsWord(text)) continue;
+                var parts = text.Trim().Split(':', 2);
+                all.Add(new(parts[0].Trim(), parts.Length > 1 ? Heard(parts[1]) : [], source));
+            }
+            return all;
+        }
+    }
 
     public static IReadOnlyList<string> Heard(string commas) => commas.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
@@ -119,8 +150,14 @@ public sealed class WordListText
         : Words.Where((_, i) => i != but).Any(x => x.Word.Equals(w, StringComparison.OrdinalIgnoreCase)) ? "This word is on the list already."
         : null;
 
-    /// <summary>After the last word, so it is part of the list and not of what follows.</summary>
-    public void Add(string word, string heard) => Insert(At is { Count: > 0 } at ? at[^1] + 1 : lines.Count, Line(word, heard));
+    /// <summary>After the last word that was typed by hand, so it is part of the list and not of what follows, and does
+    /// not count as one from the documents. Without such a word: above those.</summary>
+    public void Add(string word, string heard)
+    {
+        var last = Words.ToList().FindLastIndex(w => w.Source == TermSource.Hand);
+        var gathered = lines.FindIndex(l => ListText.SourceOf(l.Text) is not null);
+        Insert(last >= 0 ? At[last] + 1 : gathered >= 0 ? gathered : lines.Count, Line(word, heard));
+    }
 
     public void Change(int word, string to, string heard)
     {

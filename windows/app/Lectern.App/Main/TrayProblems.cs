@@ -16,6 +16,7 @@ public sealed partial class Tray
         if (unsaved > 0) yield return (unsaved == 1 ? "1 recording could not be saved" : $"{unsaved} recordings could not be saved", PageKey.Today);
         var failed = s.Engine.Jobs.Count(j => j.Stage == JobStage.Failed);
         if (failed > 0) yield return (failed == 1 ? "1 recording failed" : $"{failed} recordings failed", PageKey.Activity);
+        if (s.Health?.Problems.Count > 0) yield return ("Lectern needs attention", PageKey.Activity);
         if (MicrophoneAccess.State == Microphone.Denied) yield return ("Windows blocks the microphone", PageKey.Settings);
         if (s.Engine.Download is { Running: false, Error: not null }) yield return ("A download failed", PageKey.Settings);
         if (s.Settings.ShortcutProblem is not null) yield return ("The shortcut to record does not work", PageKey.Settings);

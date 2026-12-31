@@ -77,6 +77,7 @@ public static class MicrophoneAccess
 public sealed class WindowState
 {
     public Dictionary<string, int> ClassColours { get; set; } = [];
+    public Dictionary<string, string> ClassIcons { get; set; } = [];
     public double Width { get; set; } = 1360;
     public double Height { get; set; } = 840;
     public double? Left { get; set; }
@@ -88,6 +89,8 @@ public sealed class WindowState
     public double Speed { get; set; } = 1;
     /// <summary>Said once: that the app stays in the notification area.</summary>
     public bool SaidItStays { get; set; }
+    /// <summary>Said once: that the study tools run in the cloud.</summary>
+    public bool HandOverNoted { get; set; }
 
     private string? file;
 
@@ -98,6 +101,8 @@ public sealed class WindowState
         try { if (File.Exists(file)) state = JsonSerializer.Deserialize<WindowState>(File.ReadAllText(file)); }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
         state ??= new();
+        state.ClassColours ??= [];
+        state.ClassIcons ??= [];
         state.file = file;
         return state;
     }

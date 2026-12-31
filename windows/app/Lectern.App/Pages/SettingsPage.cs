@@ -46,6 +46,7 @@ public sealed partial class SettingsPage : ContentControl
         Action<Settings>? saved = null;
         this.Live(a => { saved = _ => a(); s.Settings.Changed += saved; }, _ => s.Settings.Changed -= saved, Fill);
         this.Live(a => s.Engine.Changed += a, a => s.Engine.Changed -= a, () => Run(engineFills));
+        if (s.Cloud is { } cloud) this.Live(a => cloud.Changed += a, a => cloud.Changed -= a, Fill);
         // The microphone can be allowed, or another plugged in, while Lectern is in the background.
         EventHandler back = (_, _) => Fill();
         Loaded += (_, _) => { window = Window.GetWindow(this); if (window is not null) window.Activated += back; };
@@ -197,10 +198,12 @@ public sealed partial class SettingsPage : ContentControl
         var draftRow = new Row(Icons.Document, "Quick draft", "", draft);
         var accurate = new ComboBox { Width = 220 };
         var accurateRow = new Row(Icons.Model, "Accurate version", "", accurate);
-        draft.SelectionChanged += (_, _) => { if (!filling && draft.SelectedItem is ComboBoxItem { Tag: string id }) Save(x => x with { DraftModel = id }); };
+        draft.SelectionChanged += (_, _) => { if (!filling && draft.SelectedItem is ComboBoxItem { Tag: string id }) { Save(x => x with { DraftModel = id }); _ = engine.DownloadSoonAsync(); } };
         accurate.SelectionChanged += (_, _) =>
         {
-            if (!filling && accurate.SelectedItem is ComboBoxItem { Tag: string id }) Save(x => x with { AccurateModel = id, WakeAtNight = id != "off" && x.WakeAtNight });
+            if (filling || accurate.SelectedItem is not ComboBoxItem { Tag: string id }) return;
+            Save(x => Passes.WithAccurate(x, id));
+            _ = engine.DownloadAsync();   // picked just now, so also over a metered network
         };
         engineFills.Add(() =>
         {
@@ -215,12 +218,11 @@ public sealed partial class SettingsPage : ContentControl
         engineFills.Add(() =>
         {
             var now = engine.Download;
-            var missing = engine.DraftModels().Where(m => m.Id == Now.DraftModel).Concat(engine.AccurateModels().Where(m => m.Id == Now.AccurateModel))
-                .Where(m => !m.Ready).Sum(m => m.DownloadBytes);
-            download.About = now.Running ? $"{now.What ?? "Downloading what transcripts need"}: {Math.Round(now.Progress * 100)}%"
+            var missing = engine.Needed.Where(m => !m.Ready && m.FitsThisPc).Sum(m => m.DownloadBytes);
+            download.About = now.Running && now.Error is null ? Format.Join($"{now.What ?? "Downloading what transcripts need"}: {Math.Round(now.Progress * 100)}%", now.Left)
                 : now.Error ?? (missing > 0 ? $"{Format.Bytes(missing)} still to download." : "What this choice needs is on this PC.");
             bar.Value = now.Progress;
-            var words = now.Error is null ? "Download" : "Try again";
+            var words = now.Trouble == DownloadTrouble.Metered ? "Download now" : now.Error is null ? "Download" : "Try again";
             fetch.Content = words;
             object? control = now.Running ? bar : now.Error is not null || missing > 0 ? fetch : null;
             if (download.Content != control) download.Content = control;
@@ -233,22 +235,43 @@ public sealed partial class SettingsPage : ContentControl
         word.VerticalAlignment = VerticalAlignment.Center;
         var hours = new Row(Icons.Night, "Night hours", "", Ui.Across(8, from, word, to));
         var wake = Switch(x => x.WakeAtNight, on => Save(x => x with { WakeAtNight = on }));
-        var waking = new Row(Icons.Deadline, "Wake this PC at 1:30 am", "The accurate version is made only while this PC is awake and plugged in.", wake);
+        var waking = new Row(Icons.Deadline, "Wake this PC at 1:30 am", "", wake);
+        string[] whens = ["Soon after a recording", "Only when plugged in", "Overnight"];
+        var when = new ComboBox { Width = 220, ItemsSource = whens };
+        var whenRow = new Row("\uE945", "When the draft is written", "", when);
+        when.SelectionChanged += (_, _) =>
+        {
+            if (filling || when.SelectedIndex < 0) return;
+            var picked = (DraftWhen)when.SelectedIndex;
+            Save(x => Passes.WithAccurate(x with { OnlyOnPower = picked == DraftWhen.Plugged, DraftAtNight = picked == DraftWhen.Overnight }, x.AccurateModel));
+        };
         fills.Add(() =>
         {
-            var night = Now.AccurateModel != "off";
+            when.SelectedIndex = (int)Now.Draft;
+            var hoursNow = AgentFiles.DraftNight(Now);
+            whenRow.About = Now.Draft switch
+            {
+                DraftWhen.Overnight => $"Between {hoursNow.From}:00 and {hoursNow.To}:00, and only on power.",
+                DraftWhen.Plugged => "The draft waits until this PC is on power.",
+                _ => "Within a few minutes of a recording, whenever this PC is awake.",
+            };
+            var away = Passes.AccurateAway(shell.S);
+            var local = Now.AccurateModel != "off" && away is null;   // the accurate version is made here, at night
+            var night = local || Now.DraftAtNight;
+            waking.About = night ? $"{(!local ? "The draft is" : Now.DraftAtNight ? "Both are" : "The accurate version is")} made only while this PC is awake and plugged in."
+                : away is not null ? $"{away} makes the accurate version by day too, so nothing has to run at night." : "Nothing has to run at night.";
             from.SelectedIndex = Math.Clamp(Now.NightStart, 0, 23);
             to.SelectedIndex = Math.Clamp(Now.NightEnd, 0, 23);
             from.IsEnabled = to.IsEnabled = night;
-            hours.About = !night ? "Nothing runs at night with Draft only."
+            hours.About = !night ? away is not null ? $"{away} makes the accurate version as soon as a draft is ready." : "Nothing runs at night with Draft only."
+                : !local ? "The draft is written between these hours."
                 : Now.NightStart == Now.NightEnd ? "The same hour twice: no accurate version until you press Run now on Activity."
                 : "The accurate version is written between these hours.";
             wake.IsEnabled = night || Now.WakeAtNight;
         });
 
         Section("Transcription", draftRow, accurateRow, download,
-            new Row("\uE945", "Only when plugged in", "On battery, transcripts wait until this PC is on power.", Switch(x => x.OnlyOnPower, on => Save(x => x with { OnlyOnPower = on }))),
-            hours, waking);
+            whenRow, hours, waking);
     }
 
     private ComboBox Hours(string name, Action<int> pick)
@@ -299,8 +322,18 @@ public sealed partial class SettingsPage : ContentControl
     {
         var sort = Switch(x => x.ClaudeSorts, on => _ = Claude(on, "Turn on sorting with Claude?", Sorting, (x, yes) => x with { ClaudeSorts = yes }));
         var notes = Switch(x => x.ClaudeNotes, on => _ = Claude(on, "Turn on study notes from Claude?", Notes, (x, yes) => x with { ClaudeNotes = yes }));
+        var here = new Row(Icons.Lock, "On this PC");
+        fills.Add(() =>
+        {
+            // Not so any more once a pass was given to somebody else.
+            var draft = Passes.Client(shell.S, CloudRole.Draft)?.Name;
+            var accurate = Now.AccurateModel == "off" && Passes.Client(shell.S, CloudRole.Accurate) is null ? null : Passes.AccurateAway(shell.S);
+            here.About = draft is null && accurate is null ? "Recording, transcription, speaker labels and sorting happen on this PC."
+                : "Recording, speaker labels and sorting happen on this PC. The sound of your lectures goes to "
+                + (draft == accurate ? $"{draft} for both passes." : string.Join(" and to ", new[] { draft is null ? null : $"{draft} for the draft", accurate is null ? null : $"{accurate} for the accurate version" }.OfType<string>()) + ".");
+        });
         Section("Privacy",
-            new Row(Icons.Lock, "On this PC", "Recording, transcription, speaker labels and sorting happen on this PC."),
+            here,
             new Row(Icons.Cloud, "Sort recordings with Claude", $"Sends to Claude: {Lower(Sorting)}.", sort),
             new Row(Icons.Notes, "Study notes from Claude", $"Sends to Claude: {Lower(Notes)}.", notes));
         Under("Both are off until you turn them on, and both need Claude Code on this PC.");
@@ -316,9 +349,13 @@ public sealed partial class SettingsPage : ContentControl
         _ = Dispatcher.BeginInvoke(Fill);
         if (asking) return;
         asking = true;
+        // Said before the switch is on, or nothing would come of it and nobody would know why.
+        var here = shell.S.ClaudeCode() is not null;
         var yes = await shell.Ask(title,
-            $"What will be sent to Claude: {Lower(sent)}.\n\nSome courses forbid uploading course material to AI services. Check your course's rules first.\n\nThis needs Claude Code on this PC.",
-            "Turn on");
+            (here ? "" : "Claude Code isn't on this PC yet. Get it from claude.com/claude-code and sign in. Until then sorting uses the timetable and word lists, and no notes are written.\n\n")
+            + $"What will be sent to Claude: {Lower(sent)}.\n\nSome courses forbid uploading course material to AI services. Check your course's rules first."
+            + (here ? "\n\nThis needs Claude Code on this PC." : ""),
+            here ? "Turn on" : "Turn on anyway");
         asking = false;
         if (yes) Save(x => set(x, true));
     }

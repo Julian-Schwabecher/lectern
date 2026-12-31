@@ -17,6 +17,9 @@ public interface IReaderState
     int SaidIn(ReaderRow row);
     IEnumerable<(int At, int Length, bool Current)> FoundIn(ReaderRow row);
     void Hear(double time);
+    /// <summary>The field in which this paragraph is being corrected, or null.</summary>
+    FrameworkElement? EditorIn(ReaderRow row);
+    void NameSpeaker(ReaderRow row);
 }
 
 /// <summary>A paragraph. The word that is said and what a search found are drawn behind it, and a click on a word plays it.</summary>
@@ -166,9 +169,28 @@ public sealed class ReaderRowView : ContentControl
         {
             var stack = new StackPanel();
             if (row.NewSpeaker || row.Student) stack.Children.Add(Ui.Text(row.Speaker, "Strong", row.Student ? "StudentBrush" : "TextFillColorSecondaryBrush").With(new(0, 0, 0, 0)));
-            if (stack.Children.Count > 0) ((TextBlock)stack.Children[0]).FontSize = 13;
-            words = new WordText(reader, row);
-            stack.Children.Add(words);
+            if (stack.Children.Count > 0)
+            {
+                var name = (TextBlock)stack.Children[0];
+                name.FontSize = 13;
+                name.HorizontalAlignment = HorizontalAlignment.Left;
+                name.Cursor = Cursors.Hand;
+                name.ToolTip = "Change this name";
+                name.MouseEnter += (_, _) => name.TextDecorations = TextDecorations.Underline;
+                name.MouseLeave += (_, _) => name.TextDecorations = null;
+                name.MouseLeftButtonUp += (_, e) => { e.Handled = true; reader.NameSpeaker(row); };
+            }
+            if (reader.EditorIn(row) is { } editor)
+            {
+                // The list can give the paragraph to another control, and the field with what is typed goes along.
+                (editor.Parent as Panel)?.Children.Remove(editor);
+                stack.Children.Add(editor);
+            }
+            else
+            {
+                words = new WordText(reader, row);
+                stack.Children.Add(words);
+            }
             var top = row.NewSpeaker || row.Student ? 18.0 : 0;
             // On the first line of the words, whatever their size.
             time.Margin = new(0, top + Math.Max(0, reader.TextSize * 0.8 - 8), 0, 0);

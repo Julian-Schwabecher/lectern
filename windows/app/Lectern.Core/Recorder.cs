@@ -28,6 +28,7 @@ public sealed partial class Recorder : IRecorder, IDisposable
         public string? InputId;
         public bool Automatic;
         public ImmutableList<TimedNote> Marks = [];
+        public IReadOnlyList<string> Slides = [];
         public List<SilentSpan> Silent = [];
         public double? SilentFrom;
         public bool HadFault;
@@ -87,6 +88,7 @@ public sealed partial class Recorder : IRecorder, IDisposable
     public bool IsRecording { get { lock (_gate) return _now is not null || _starting; } }
     public IReadOnlyList<TimedNote> Marks { get { lock (_gate) return _now?.Marks ?? []; } }
     public IReadOnlyList<UnsavedRecording> Unsaved { get { lock (_gate) return _unsaved; } }
+    public IReadOnlyList<string> Slides { get { lock (_gate) return _now?.Slides ?? []; } }
 
     public IReadOnlyList<AudioSource> Microphones() =>
         [.. Microphone.Ranked(_devices.Microphones(), null).Select(m => new AudioSource(m.Id, m.Name, false))];
@@ -350,6 +352,26 @@ public sealed partial class Recorder : IRecorder, IDisposable
         }
     }
 
+    /// <summary>Beside the sound in the work folder, and with it into the Inbox.</summary>
+    public Task AddSlidesAsync(IReadOnlyList<string> decks) => Task.Run(() =>
+    {
+        Running? run;
+        lock (_gate) run = _now;
+        const string ended = "The recording has ended. Add the slides to the lecture instead.";
+        if (run is null) throw new InvalidOperationException(ended);
+        SlideDecks.Add(run.Wav, decks, place =>
+        {
+            lock (_files.SlideGate)
+            {
+                lock (_gate) if (_now != run) throw new InvalidOperationException(ended);
+                place();
+                var names = SlideDecks.Names(run.Wav);
+                lock (_gate) run.Slides = names;
+            }
+        });
+        Changed?.Invoke(Status);
+    });
+
     CaptureInfo Capture(Running run) => new(run.App, run.App ? null : run.Capture.Name, run.InputId, run.Automatic, run.Silent, BitRate())
         { Volume = run.Volume, Softened = run.Softened };
 
@@ -422,7 +444,9 @@ public sealed partial class Recorder : IRecorder, IDisposable
             var dest = _files.Save(wav, ticket, convert, _quit.Token, run?.Softened is { } copy ? sound => taken = Softened!.Take(sound, copy) : null);
             if (taken) Softened!.Make(run!.Softened!, run.Typed);
             Log.Write($"record: saved {Path.GetFileName(dest)}");
-            lock (_gate) { _saving.Remove(wav); _message = why; }
+            var left = File.Exists(SlideDecks.ListOf(wav)) ? $"There was no room for its slides: they are still in {_paths.Work()}." : null;
+            var said = string.Join(" ", new[] { why, left }.Where(s => s != null));
+            lock (_gate) { _saving.Remove(wav); _message = said.Length > 0 ? said : null; }
             ReadUnsaved();
             ShowIdle();
             Saved?.Invoke(wav, dest);

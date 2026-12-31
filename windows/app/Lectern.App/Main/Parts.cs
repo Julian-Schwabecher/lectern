@@ -90,11 +90,12 @@ public sealed class NavigationPane : ContentControl
         foreach (var cls in library.Classes)
         {
             var item = Item(top, PageKey.Lectures, cls, Ui.Dot(cls), cls, $"{library.Lectures.Count(l => l.Class == cls)}");
-            item.ContextMenu = ColourMenu(cls);
+            item.ContextMenu = ClassMenu.Of(shell, cls);
         }
         var unsorted = library.Lectures.Count(l => string.IsNullOrEmpty(l.Class));
         if (unsorted > 0) Item(top, PageKey.Lectures, "", Ui.Dot(null), "Unsorted", $"{unsorted}");
         Item(bottom, PageKey.Classes, null, Ui.Icon(Icons.Words), "Classes and words");
+        Item(bottom, PageKey.Models, null, Ui.Icon(Icons.Model), "Models");
         Item(bottom, PageKey.Settings, null, Ui.Icon(Icons.Settings), "Settings");
         picking = false;
         Pick(picked.PageKey, picked.Class);
@@ -125,26 +126,6 @@ public sealed class NavigationPane : ContentControl
         AutomationProperties.SetName(item, count == "" ? name : cls is null && page != PageKey.Lectures ? $"{name}, {count}" : $"{name}, {count} lectures");
         list.Items.Add(item);
         return item;
-    }
-
-    private ContextMenu ColourMenu(string cls)
-    {
-        var menu = new ContextMenu();
-        for (var i = 0; i < ClassColours.Palette.Length; i++)
-        {
-            var (name, light, dark) = ClassColours.Palette[i];
-            var n = i;
-            var dot = Ui.Dot(null, 12);
-            dot.Fill = Theme.Brush(Theme.Rgb(Theme.Dark ? dark : light));
-            var item = new MenuItem { Header = name, Icon = dot, IsCheckable = false };
-            item.Click += (_, _) => ClassColours.Set(cls, n);
-            menu.Items.Add(item);
-        }
-        menu.Items.Add(new Separator());
-        var words = new MenuItem { Header = "Word list…" };
-        words.Click += (_, _) => { shell.ShowClass(cls); };
-        menu.Items.Add(words);
-        return menu;
     }
 }
 

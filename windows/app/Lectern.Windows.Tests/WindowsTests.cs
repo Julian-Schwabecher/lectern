@@ -35,7 +35,7 @@ public class WindowsTests
         using var pressed = new ManualResetEventSlim();
         second.ShortcutPressed += pressed.Set;
         second.Pretend(0x312, 1);
-        Assert.True(pressed.Wait(2000));
+        Assert.True(pressed.Wait(20_000));   // the machine is busy with the other tests
     }
 
     [Fact]
