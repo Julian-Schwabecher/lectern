@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 ROOT = os.path.dirname(os.path.abspath(__file__))
 TOKEN = "test-token"
 HOST = "127.0.0.1"
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+PORT = int(sys.argv[1]) if __name__ == "__main__" and len(sys.argv) > 1 else 8765
 BASE = f"http://{HOST}:{PORT}"
 
 
@@ -23,7 +23,7 @@ def pdf_escape(text):
 
 
 def make_pdf(pages):
-    """A tiny two-page PDF whose text pdftotext can read."""
+    """A tiny two-page PDF with text in it."""
     objs = ["<< /Type /Catalog /Pages 2 0 R >>"]
     kids = []
     next_id = 3

@@ -63,7 +63,7 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
 - **Record in one click**, from the menu bar or with a keyboard shortcut you set. Your notes stay in front.
 - **Get a reminder if you forget.** Ten minutes into a class, a silent banner offers to record it.
 - **Mark the moment** as *Didn't follow*, *This matters* or *Deadline*, and find it again later.
-- **Add the slides**, and the transcript shows which page each part was about. (PDFs need `brew install poppler`; PowerPoint works without it.)
+- **Add the slides**, and the transcript shows which page each part was about. PDF and PowerPoint both work.
 - **Take class online.** Record the sound of one app, such as your browser or a call, instead of the microphone.
 - **Keep what you recorded.** Lectern warns you when no sound arrives or the disk is filling up. If you close the lid, it saves, and offers to record the rest if class is still on when you open it.
 

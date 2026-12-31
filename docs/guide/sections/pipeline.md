@@ -98,7 +98,7 @@ In a class with an `@folder:` line ([Classes and word lists](classes.html#copies
 
 The header also gets an audio-quality line: `good`, `fair`, or `poor`, with the words per minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a minute; very noisy ones come out near 70. *Poor* is under 85 words a minute, or more than 12% of turns failed. In a class with an `@folder:` line, a poor lecture of 10 minutes or longer also sends a notification.
 
-If you attached a PDF or PowerPoint deck to that recording, Lectern matches the lecture against those pages first. Otherwise it can match the lecture against the course's PDFs. Either way it puts slide markers in the transcript. PDFs need `pdftotext` from Homebrew's `poppler`; PowerPoint decks do not. Chapter breaks are cut at a long pause, about every few minutes, with no language model. Study notes stay off unless you turn them on; that extra sends the transcript to Claude, and the class needs an `@folder:` line. See [Privacy](privacy.html) and [Transcripts](transcripts.html).
+If you attached a PDF or PowerPoint deck to that recording, Lectern matches the lecture against those pages first. Otherwise it can match the lecture against the course's PDFs. Either way it puts slide markers in the transcript. Chapter breaks are cut at a long pause, about every few minutes, with no language model. Study notes stay off unless you turn them on; that extra sends the transcript to Claude, and the class needs an `@folder:` line. See [Privacy](privacy.html) and [Transcripts](transcripts.html).
 
 ## A GPU machine
 
