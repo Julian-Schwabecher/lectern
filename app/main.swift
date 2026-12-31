@@ -592,10 +592,12 @@ struct ModelOption: Decodable {
     let mlx: String?
     let cuda: String?
     let minMacOS: Int?
+    /// The set in ModelCatalog.languages that this model writes. A model without one was made for English.
+    let languages: String?
     /// Which machine this option is for, shown on the menu.
     let forHardware: String?
     enum CodingKeys: String, CodingKey {
-        case id, menu, name, blurb, mlx, cuda
+        case id, menu, name, blurb, mlx, cuda, languages
         case ramGB = "ram_gb"
         case vramGB = "vram_gb"
         case diskMB = "disk_mb"
@@ -623,12 +625,14 @@ struct ModelCatalog: Decodable {
     let accurate: [ModelOption]
     let levels: [HardwareLevel]
     let text: [ModelOption]?
+    /// Language codes, in the sets that `ModelOption.languages` names.
+    var languages: [String: [String]]? = nil
     /// The models of an Intel Mac, which has another engine and one pass.
     var intel: IntelModels? = nil
     enum CodingKeys: String, CodingKey {
         case defaultFast = "default_fast"
         case defaultAccurate = "default_accurate"
-        case fast, accurate, levels, text, intel
+        case fast, accurate, levels, text, languages, intel
     }
 
     struct IntelModels: Decodable {
@@ -644,7 +648,7 @@ struct ModelCatalog: Decodable {
     func forIntel(host: String) -> ModelCatalog {
         let models = intel?.fast ?? fast.filter { ["cohere-nano", "v2"].contains($0.id) }
         return ModelCatalog(defaultFast: intel?.defaultFast ?? defaultFast, defaultAccurate: host.isEmpty ? "off" : defaultAccurate,
-                            fast: models, accurate: accurate, levels: levels.filter { $0.memoryGB == nil }, text: text, intel: intel)
+                            fast: models, accurate: accurate, levels: levels.filter { $0.memoryGB == nil }, text: text, languages: languages, intel: intel)
     }
 }
 
@@ -2811,6 +2815,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             selftestTranscript(URL(fileURLWithPath: args[i + 1]), URL(fileURLWithPath: args[i + 2]))
             exit(0)
         }
+        // `--selftest-languages <out>`: the language in a class's word list, and which languages the models have together.
+        if let i = args.firstIndex(of: "--selftest-languages"), i + 1 < args.count {
+            selftestLanguages(URL(fileURLWithPath: args[i + 1]))
+            exit(0)
+        }
         // `--selftest-downloads <out>`: the order of the downloads, and what happens when one fails. Nothing is fetched.
         if let i = args.firstIndex(of: "--selftest-downloads"), i + 1 < args.count {
             runDownloadsSelftest(URL(fileURLWithPath: args[i + 1]))
@@ -3579,7 +3588,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if modified != liveRead.modified, let data = try? Data(contentsOf: cache),
            let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             let words = (obj["words"] as? [[String: Any]] ?? []).suffix(60).compactMap { $0["text"] as? String }
-            let text = words.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+            let text = joinedWords(words.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }, obj["language"] as? String ?? englishCode)
             liveRead = (cache, modified, (obj["committed"] as? NSNumber)?.doubleValue ?? 0, (words.count == 60 ? "… " : "") + text)
         }
         return (liveRead.committed, liveRead.words)

@@ -1557,7 +1557,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         if turn.mathSpans.isEmpty, let speech = speech(of: turn), place >= speech.location, let storage = textView.textStorage {
             let before = storage.attributedSubstring(from: NSRange(location: speech.location, length: place - speech.location)).string
             let extra = turn.text.hasPrefix("[unclear]") && !turn.stored.hasPrefix("[unclear]") ? 1 : 0
-            editor?.select(word: max(0, wordRanges(before + "x").count - 1 - extra))
+            editor?.select(word: max(0, wordRanges(before + (writesWithoutSpaces(turn.language) ? "字" : "x"), turn.language).count - 1 - extra))
         }
     }
 
@@ -1695,7 +1695,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
                 self.window?.undoManager?.setActionName("Correction")
             }
             let card = CorrectionCard(undoing ? "Put back in the transcript, the subtitles and the JSON." : "Corrected in the transcript, the subtitles and the JSON.",
-                                      canUndo: now != nil && !undoing, offers: undoing ? [] : wordOffers(from: old, to: text, cls: lecture.cls))
+                                      canUndo: now != nil && !undoing, offers: undoing || turn.language != englishCode ? [] : wordOffers(from: old, to: text, cls: lecture.cls))
             card.onUndo = { [weak self] in if let now { self?.window?.undoManager?.removeAllActions(withTarget: self as Any); self?.change(now, to: old, undoing: true) } }
             self.show(card)
         }

@@ -64,6 +64,11 @@
       "description": "Class name. null when the recording stayed unsorted.",
       "type": ["string", "null"]
     },
+    "language": {
+      "description": "The language it was transcribed in, as a code such as fr. Omitted when that is English.",
+      "type": "string",
+      "minLength": 2
+    },
     "audio": {
       "description": "Path to the recording after processing. null if no path was stored.",
       "type": ["string", "null"]

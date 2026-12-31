@@ -6,6 +6,7 @@ Pipeline per file:
   measure peak, loudness, clipping, and rumble into the transcript JSON
   FluidAudio `cohere-transcribe` (Cohere Transcribe 2.0 Nano, word timestamps)
   or FluidAudio `transcribe` (Parakeet TDT, word timestamps)
+  (both in the language of the lecture's class: languages.py)
   FluidAudio diarizer (`process` = pyannote community-1, or `nemotron3-diarize`)
   (a Mac with an Intel processor does both with intel_engine.py, and only at night)
   merge words with speaker turns, then split sentences into paragraphs
@@ -26,6 +27,7 @@ import contextlib
 import difflib
 import errno
 import filecmp
+import functools
 import glob
 import hashlib
 import importlib.util
@@ -49,6 +51,7 @@ import unicodedata
 import uuid
 import wave
 from bisect import bisect_left, bisect_right
+from collections import Counter
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from itertools import accumulate
@@ -63,6 +66,7 @@ if __name__ == "__main__":
     osdep.begin()
 import edits
 import import_transfer
+import languages
 from edits import hms, speaker_order
 from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name, intel_mac, onnx_engine, own_program
 
@@ -1151,14 +1155,28 @@ HOLE_S, HOLE_PAD_S = 10.0, 10.0
 
 def cohere_args(kind: str) -> list[str | Path]:
     """Options for FluidAudio's cohere-transcribe."""
-    return ["--model", kind, "--model-dir", cohere_model_dir(kind), "--language", "en",
+    return ["--model", kind, "--model-dir", cohere_model_dir(kind), "--language", languages.now,
             "--transcript-mode", "verbatim", "--timestamps"]
 
 
 def cohere_words(printed: str) -> list[Word]:
     """The words cohere-transcribe printed, one "[start - end] word" per line."""
-    lines = (_COHERE_WORD.match(line) for line in printed.splitlines())
-    return [Word(m.group(3), float(m.group(1)), float(m.group(2))) for m in lines if m]
+    words, text = [], ""
+    for line in printed.splitlines():
+        if m := _COHERE_WORD.match(line):
+            words.append(Word(m.group(3), float(m.group(1)), float(m.group(2))))
+        elif not words and line.strip():
+            text = line.strip()   # what it prints right before them is the text, in Japanese and Chinese at least
+    return whole_words(words, text) if languages.no_spaces() else words
+
+
+def whole_words(words: list[Word], text: str = "") -> list[Word]:
+    """In Japanese and Chinese, the words a model timed are parts of words, of one letter or several. As Lectern has them
+    each letter is one, and only the model's `text` says where the words in Latin letters begin and end."""
+    heard, wrote = (Counter(c for c in said if c.isalnum()) for said in ("".join(w.text for w in words), text))
+    if sum((heard & wrote).values()) < 0.6 * sum(heard.values()):
+        text = ""   # something else that was printed
+    return [Word(*w) for w in languages.on_times(text, [(w.text, w.start, w.end) for w in words])]
 
 
 def middle(w: Word) -> float:
@@ -1237,16 +1255,17 @@ def loop_copies(words: list[Word]) -> set[int]:
     """Which words are a stuck model's: all but the first copy of a phrase of up to 30 words that
     comes 8 times in a row, or 4 times when the copies add 12 words or more."""
     said = [bare(w) for w in words]
+    longest, much, many = (int(languages.per_word(n)) for n in (30, 12, 7))
     extra: set[int] = set()
     i = 0
     while i < len(said):
         size, copies = 1, 0
-        for n in range(1, 31):
+        for n in range(1, longest + 1):
             times = 1
             while said[i + times * n:i + (times + 1) * n] == said[i:i + n]:
                 times += 1
             more = (times - 1) * n
-            if more > copies and (times >= 8 or (times >= 4 and more >= 12)):
+            if more > copies and (times >= 8 and more >= many or (times >= 4 and more >= much)):
                 size, copies = n, more
         while copies and said[i + size + copies:i + size + copies + 1] == [said[i + copies]]:
             copies += 1  # the window ended in the middle of a copy
@@ -1302,7 +1321,7 @@ def transcribe_cohere(wav: Path, vocab: Path | None = None) -> list[Word]:
     if not words:
         raise RuntimeError("Cohere Transcribe returned no word timestamps")
     if vocab:
-        words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
+        words = realign(words, apply_aliases(_join_words(words), vocab))
     return words
 
 
@@ -1429,7 +1448,8 @@ class OnnxSession:
 
     def __init__(self) -> None:
         import models
-        self.args = "serve", "--model", onnx_folder(models.FAST_DIRS[ASR_MODEL])
+        self.args = ("serve", "--model", onnx_folder(models.FAST_DIRS[ASR_MODEL]),
+                     *(() if languages.now == languages.ENGLISH else ("--language", languages.now)))
         self.engine = OnnxEngine(*self.args)
 
     def transcribe(self, wav: Path, _out_json: Path | None = None) -> list[Word]:
@@ -1450,6 +1470,8 @@ class OnnxSession:
         if "error" in said:
             raise RuntimeError(f"the speech engine failed: {said['error']}")
         words = [Word(text, start, end, confidence=word_confidence(sure)) for text, start, end, sure in said["words"]]
+        if languages.no_spaces():
+            words = whole_words(words, said.get("text") or "")
         return CutOff(words) if said.get("cut_off") else words
 
     def close(self) -> None:
@@ -1473,7 +1495,7 @@ def transcribe_onnx(wav: Path, vocab: Path | None = None) -> list[Word]:
     finally:
         session.close()
     if vocab:
-        words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
+        words = realign(words, apply_aliases(_join_words(words), vocab))
     return words
 
 
@@ -1547,7 +1569,7 @@ def pieces(words: list[Word], duration: float, most: float) -> list[tuple[float,
 
 def lay_on(words: list[Word], text: str, start: float, end: float) -> list[Word]:
     """The text a client gave for the piece from `start` to `end`, at the times of the words this Mac heard there."""
-    said = text.split()
+    said = languages.split(text)
     if not said:
         return []
     if not words:
@@ -1561,20 +1583,21 @@ LOST_AGAIN = 10    # and so many when it is asked again, about a piece it is kno
 TEXT_CHUNK_S = 300.0  # a text without times can stop at the model's longest answer, which ten minutes of fast speech can reach
 
 
-def lost(words: list[Word], text: str, least: int = LOST_WORDS) -> list[tuple[int, int, int]]:
-    """Where a client's text lacks much of what this Mac heard: words[a:b] belong before text.split()[c]. A text as long
+def lost(words: list[Word], text: str, least: float = LOST_WORDS) -> list[tuple[int, int, int]]:
+    """Where a client's text lacks much of what this Mac heard: words[a:b] belong before languages.split(text)[c]. A text as long
     as what was heard lacks nothing, however little of it matches: this Mac can have misheard, or not know the language."""
     def length(said: str) -> int:   # a Chinese or Japanese letter says as much as three of ours
         return sum(3 if "\u3040" <= ch <= "\u9fff" or "\uac00" <= ch <= "\ud7a3" else 1 for ch in said if ch.isalnum())
 
-    heard = length(" ".join(w.text for w in words))
+    least = languages.per_word(least)
+    heard = length(_join_words(words))
     short = heard - length(text)
-    sm = difflib.SequenceMatcher(None, [_norm(w.text) for w in words], [_norm(t) for t in text.split()], autojunk=False)
+    sm = difflib.SequenceMatcher(None, [_norm(w.text) for w in words], [_norm(t) for t in languages.split(text)], autojunk=False)
     # What the client did write there stays, and stands for as many words of this Mac's. It can also be all that was said
     # there, so then more of the text has to be missing.
     gaps = [(a + d - c, b, d) for op, a, b, c, d in sm.get_opcodes()
             if op != "equal" and (b - a) - (d - c) >= least and (c == d or short >= 0.15 * heard)]
-    return [(a, b, c) for a, b, c in gaps if length(" ".join(w.text for w in words[a:b])) <= 1.25 * short]
+    return [(a, b, c) for a, b, c in gaps if length(_join_words(words[a:b])) <= 1.25 * short]
 
 
 def transcribe_text_only(wav: Path, client: dict, prompt: str | None, vocab: Path | None, live: list[Word] | None) -> list[Word]:
@@ -1589,7 +1612,8 @@ def transcribe_text_only(wav: Path, client: dict, prompt: str | None, vocab: Pat
     else:
         log(f"draft: {cloud_clients.client_label(client)} gives no times, so they come from {'the live draft' if live else ASR_MODEL}")
         try:
-            here = in_order(live or transcribe(wav, wav.with_name("asr.json"), here=True), duration)
+            with languages.spoken(languages.now if model_knows(languages.now) else None):   # only for the times
+                here = in_order(live or transcribe(wav, wav.with_name("asr.json"), here=True), duration)
         except RuntimeError as e:
             if not re.search("noSpeechDetected|returned no word timestamps", str(e)):
                 raise
@@ -1627,13 +1651,13 @@ def transcribe_text_only(wav: Path, client: dict, prompt: str | None, vocab: Pat
         if not any(text.strip() for *_, text, _ in parts):
             return []
         for start, end, heard, text, least in parts:
-            said = text.split()
+            said = languages.split(text)
             for a, b, c in reversed(lost(heard, text, least)):  # what is still missing stays as this Mac heard it
                 log(f"draft: {cloud_clients.client_label(client)} left out {b - a} words from {heard[a].start:.0f} s on, "
                     "so those are this Mac's own")
                 said[c:c] = [w.text for w in heard[a:b]]
-            laid = lay_on(heard, " ".join(said), start, end)
-            words += realign(laid, apply_aliases(" ".join(w.text for w in laid), vocab)) if vocab and laid else laid
+            laid = lay_on(heard, languages.join(said), start, end)
+            words += realign(laid, apply_aliases(_join_words(laid), vocab)) if vocab and laid else laid
     return words
 
 
@@ -1648,12 +1672,14 @@ def transcribe_cloud(wav: Path, vocab: Path | None = None, live: list[Word] | No
     if timed:
         raw = cloud_clients.transcribe_words(wav, client, prompt, kept=cloud_kept(wav))
         words = [Word(text, start, end) for text, start, end in raw if text]
+        if languages.no_spaces():
+            words = whole_words(words)
     else:
         words = transcribe_text_only(wav, client, prompt, vocab, live)
     if not words:
         raise RuntimeError(f"{cloud_clients.client_label(client)} returned no speech")
     if vocab and timed:
-        words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
+        words = realign(words, apply_aliases(_join_words(words), vocab))
     return words
 
 
@@ -1680,7 +1706,10 @@ def transcribe(wav: Path, out_json: Path, vocab: Path | None = None, here: bool 
         return transcribe_cohere(wav, vocab)
     cmd = [FLUIDAUDIO, "transcribe", wav, "--model-version", ASR_MODEL,
            "--word-timestamps", "--output-json", out_json]
-    if vocab:
+    boosts = vocab and languages.now == languages.ENGLISH   # the model that finds the listed words by their sound is an English one
+    if languages.now != languages.ENGLISH:
+        cmd += ["--language", languages.now]
+    if boosts:
         cmd += ["--custom-vocab", vocab, "--vocab-min-similarity", VOCAB_MIN_SIM]
     run_parakeet(cmd, out_json, bool(vocab))
     data = json.loads(out_json.read_text())
@@ -1690,12 +1719,13 @@ def transcribe(wav: Path, out_json: Path, vocab: Path | None = None, here: bool 
         for w in data.get("wordTimings", [])
         if w["word"].strip()
     ]
-    if vocab:
+    if boosts:
         # FluidAudio applies vocabulary boosting to `text` but not to the word
         # timings, so carry the corrected text back onto the timed words, then
         # apply hard alias replacements from the vocab file.
         words = realign(words, data.get("text", ""))
-        words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
+    if vocab:
+        words = realign(words, apply_aliases(_join_words(words), vocab))
     return words
 
 
@@ -1951,6 +1981,7 @@ def write_draft_cache(path: Path, words: list[Word], committed: float, complete:
         "model": ASR_MODEL,
         "committed": committed,
         "complete": complete,
+        **other_language(),
         "words": [asdict(w) for w in words],
     }))
 
@@ -1963,7 +1994,7 @@ def load_draft_cache(audio: Path, duration: float) -> list[Word] | None:
         data = json.loads(path.read_text())
     except (OSError, ValueError):
         return None
-    if data.get("model") != ASR_MODEL or not data.get("complete"):
+    if data.get("model") != ASR_MODEL or not data.get("complete") or language_of(data) != languages.now:
         return None
     words = [Word(w["text"], float(w["start"]), float(w["end"]),
                   guessed=bool(w.get("guessed")),
@@ -2008,6 +2039,7 @@ def live_publish_payload(audio: Path, words: list[Word], committed: float, durat
         "engine": draft_engine(here=True),
         "asr_model": ASR_MODEL,
         "class": cls,
+        **other_language(),
         "words": [asdict(w) for w in words],
     }
 
@@ -2059,6 +2091,22 @@ def second_name(audio: Path, folder: Path) -> Path:
 def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None = None,
                title: str | None = None, cls: str | None = None,
                started_at: str | None = None) -> int:
+    """_live_draft() in the language of the class the app was told. Without a class it can turn out to be another one, and
+    then the recording is heard again."""
+    try:
+        language = class_language(class_called(cls))
+    except ListClosed as e:
+        log(f"live draft: not now. {e}")
+        return 0
+    if not model_knows(language):
+        log(f"live draft: {ASR_MODEL} does not know {languages.name(language)}")
+        return 0
+    with languages.spoken(language):
+        return _live_draft(audio, cache, stop_file, publish, title, cls, started_at)
+
+
+def _live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None, title: str | None, cls: str | None,
+                started_at: str | None) -> int:
     """Transcribe finished chunks at full speed, then sleep until more audio arrives. It ends with the
     app that started it: after a crash nobody writes the stop file, and the speech model would stay loaded."""
     app = osdep.Parent()
@@ -2672,6 +2720,114 @@ _ONE_DIGIT_CODE = re.compile(r"[A-Z]{2,8} ?[1-9][A-Z]{0,2}")
 _NUMBER_CODE = re.compile(r"[1-9]\d?[A-Z]{0,3}\.(?:\d{2,4}|[A-Z]{1,2}\d{2,3})[A-Z]{0,2}|\d{2}-\d{3}[A-Z]?")
 
 
+# ---------------------------------------------------------------- languages
+
+def class_language(cls: str | None) -> str:
+    """The language of a class: "@language: fr" in its word list, English without that line. Of a recording that has no
+    class, the one that all classes are in, or English. ListClosed if that is in a list that can't be read just now:
+    taken for English, a lecture would be heard in the wrong language, and nothing would hear it again."""
+    if cls:
+        if list_closed(cls):
+            raise ListClosed(cls)
+        vocab_file = VOCAB / f"{cls}.txt"
+        return languages.of_list(read_list(vocab_file)) if vocab_file.is_file() else languages.ENGLISH
+    lists = class_files()
+    closed = [f for f in lists if list_closed(f.stem)]
+    all_of_them = {languages.of_list(read_list(f)) for f in lists if f not in closed}
+    if closed and languages.ENGLISH not in all_of_them and len(all_of_them) < 2:   # else it is English whatever they say
+        raise ListClosed(closed[0].stem)
+    return all_of_them.pop() if len(all_of_them) == 1 else languages.ENGLISH
+
+
+def class_called(name: str | None) -> str | None:
+    """The class with this name, or with this @match name."""
+    wanted = nfc(name or "").strip().lower()
+    return next((f.stem for f in class_files() + noclass_files() if wanted in [p.lower() for p in class_patterns(f)]), None) if wanted else None
+
+
+def language_of(d: dict) -> str:
+    """The language a transcript was heard in. English ones don't say."""
+    return d["language"] if isinstance(d.get("language"), str) and d["language"] else languages.ENGLISH
+
+
+def other_language() -> dict:
+    """What the JSON of the lecture at hand says of its language."""
+    return {} if languages.now == languages.ENGLISH else {"language": languages.now}
+
+
+def in_its_language(work):
+    """For a function whose first argument is a transcript: it runs in the language of that."""
+    @functools.wraps(work)
+    def run_it(j: Path, *args, **more):
+        with languages.spoken(language_of(read_lecture(j) or {})):
+            return work(j, *args, **more)
+    return run_it
+
+
+def model_knows(language: str) -> bool:
+    """Whether the draft model on this Mac writes this language."""
+    import models
+    return language == languages.ENGLISH or language in models.draft_languages(ASR_MODEL)
+
+
+class LanguageUnknown(Exception):
+    """The draft model does not know the language of this recording's class. It waits in the Inbox, and the others go on."""
+
+
+class ListClosed(LanguageUnknown):
+    """Nobody can say now which language a class is in: its word list is there, but can't be read."""
+
+    def __init__(self, cls: str) -> None:
+        super().__init__(f"The word list Vocab/{cls}.txt can't be read just now, and it says which language {cls} is in.")
+
+
+def check_language(cls: str | None) -> None:
+    """LanguageUnknown if this recording's draft would be made by a model that does not know languages.now."""
+    import cloud_clients
+    import models
+    if model_knows(languages.now) or cloud_clients.active("draft"):
+        return
+    whose = f"recordings of {cls} wait" if cls else "recordings wait"
+    raise LanguageUnknown(f"{models.fast_name() or ASR_MODEL} does not know {languages.name(languages.now)}, so {whose} in the Inbox. "
+                          "Choose another draft model in Settings → Models.")
+
+
+HEARD_AS = CACHES / "meeting-transcriber-language.json"   # {recording in the Inbox: [its size, its class]}, where only its words told the class
+
+
+def heard_as(src: Path, cls: str | None = None) -> str | None:
+    """The class an earlier run heard this recording to be of, one in another language than it was heard in. It waits, or
+    was stopped, and the next run need not hear it in the wrong language again. With `cls`, note that down."""
+    try:
+        known = {k: v for k, v in json.loads(HEARD_AS.read_text()).items() if (INBOX / k).exists()}
+    except (OSError, ValueError, AttributeError):
+        known = {}
+    if INBOX not in src.parents:
+        return None
+    name, size = src.relative_to(INBOX).as_posix(), src.stat().st_size
+    if cls:
+        _write_cache_json(HEARD_AS, {**known, name: [size, cls]})
+        return cls
+    was = known.get(name)
+    return was[1] if isinstance(was, list) and was[:1] == [size] and (VOCAB / f"{was[1]}.txt").is_file() else None
+
+
+def language_waits() -> str:
+    """Why recordings of one class stay in the Inbox while others are transcribed: the first reason there is."""
+    for src in inbox_entries():
+        if src.suffix.lower() in AUDIO_EXTS and not src.name.startswith("."):
+            with contextlib.suppress(OSError):
+                cls = detect_class(src) or heard_as(src)
+                try:
+                    with languages.spoken(class_language(cls)):
+                        check_language(cls)
+                except ListClosed as e:
+                    return f"{e} Until it can, recordings wait in the Inbox."
+                except LanguageUnknown as e:
+                    return str(e)
+    return ""
+
+
 def names_class(pat: str, stem: str) -> bool:
     """Whether a class name or @match name starts a word in a file name. MATH1 is not in "MATH101" or "MATH1A", nor 18.06 in
     "18.06.2026", and MATH 1A is also written MATH1A. The app has the same rule (textNamesClass)."""
@@ -2780,7 +2936,7 @@ def classify_text(text: str) -> tuple[str | None, str]:
     and beat the runner-up by CLASSIFY_MARGIN.
     """
     low = text.lower()
-    words = max(1, len(low.split()))
+    words = max(1, languages.amount(low))
     scores: dict[str, float] = {}
     for vf in class_files():
         terms = _class_terms(vf)
@@ -2977,13 +3133,13 @@ def class_about(vocab_file: Path) -> str:
 
 def excerpts(text: str) -> list[tuple[str, str]]:
     """Up to three windows of the transcript: near the start, the middle and late on."""
-    words = text.split()
-    if len(words) <= 3 * EXCERPT_WORDS:
-        return [("whole recording", " ".join(words))]
+    words, most = languages.split(text), int(languages.per_word(EXCERPT_WORDS))
+    if len(words) <= 3 * most:
+        return [("whole recording", languages.join(words))]
     out = []
     for label, frac in (("near the start", 0.08), ("middle", 0.45), ("late", 0.8)):
-        i = min(int(len(words) * frac), len(words) - EXCERPT_WORDS)
-        out.append((label, " ".join(words[i:i + EXCERPT_WORDS])))
+        i = min(int(len(words) * frac), len(words) - most)
+        out.append((label, languages.join(words[i:i + most])))
     return out
 
 
@@ -3139,6 +3295,8 @@ def semantic_class(text: str) -> tuple[str | None, str]:
     files = class_files()
     if not files:
         return None, "no classes"
+    if languages.now != languages.ENGLISH:   # tools/embed.swift
+        return None, "only for English"
     sample = " ".join(body for _, body in excerpts(text))
     abouts, terms, names = [], [], []
     for vf in files:
@@ -3477,7 +3635,7 @@ def apply_aliases(text: str, vocab: Path) -> str:
         term, aliases = line.split(":", 1)
         pairs += [(a.strip(), term.strip()) for a in aliases.split(",") if a.strip()]
     for alias, term in sorted(pairs, key=lambda p: -len(p[0])):  # longest first
-        text = re.sub(rf"(?<!\w){re.escape(alias)}(?!\w)", term, text, flags=re.I)
+        text = re.sub(languages.alone(alias), term, text, flags=re.I)
     return text
 
 
@@ -3521,7 +3679,7 @@ def realign(words: list[Word], text: str, edges: tuple[float, float] | None = No
     """Map a corrected transcript back onto timed words (changed spans share the old timing).
     With `edges`, the stretch that `text` was said in, the words may miss some of it. So where more was
     said than fits in the old timing, it reaches into the silence beside it, up to MISSED_S a word."""
-    new = text.split()
+    new = languages.split(text)
     if not new or [w.text for w in words] == new:
         return words
     sm = difflib.SequenceMatcher(None, [_norm(w.text) for w in words], [_norm(t) for t in new],
@@ -3634,7 +3792,7 @@ def build_turns(words: list[Word], labels: list[str], max_gap: float = 3.0) -> l
     for w, lab in zip(words, labels):
         spk = names[lab]
         if turns and turns[-1].speaker == spk and w.start - turns[-1].end <= max_gap:
-            turns[-1].text += " " + w.text
+            turns[-1].text = languages.glue(turns[-1].text, w.text)
             turns[-1].end = w.end
             turns[-1].words.append(w)
         else:
@@ -3667,7 +3825,7 @@ PARA_CUES = {"okay", "ok", "so", "now", "next", "alright", "all", "well", "right
 
 
 def _join_words(words: list[Word]) -> str:
-    return " ".join(w.text for w in words)
+    return languages.join(w.text for w in words)
 
 
 def _turn_from_words(speaker: str, words: list[Word], like: Turn | None = None) -> Turn:
@@ -3678,6 +3836,8 @@ def _turn_from_words(speaker: str, words: list[Word], like: Turn | None = None) 
 
 def _sentence_end(word: str) -> bool:
     text = word.strip()
+    if languages.now != languages.ENGLISH:
+        return languages.ends_sentence(text)
     if not re.search(r'[.?!]["\')\]]*$', text):
         return False
     core = re.sub(r'["\')\]]+$', "", text)
@@ -3690,7 +3850,7 @@ def _sentence_end(word: str) -> bool:
 def _words_or_guess(turn: Turn) -> list[Word]:
     if turn.words:
         return list(turn.words)
-    bits = turn.text.split()
+    bits = languages.split(turn.text)
     if not bits:
         return []
     span = max(turn.end - turn.start, 0.01)
@@ -3705,12 +3865,12 @@ def _best_cut(words: list[Word]) -> int:
     lo, hi = max(3, len(words) // 5), min(len(words) - 3, (4 * len(words)) // 5)
     for i in range(lo, max(lo + 1, hi)):
         gap = words[i].start - words[i - 1].end
-        score = gap
-        prev = words[i - 1].text.rstrip("\"')]")
-        if prev.endswith((",", ";", ":")):
+        score = gap + languages.seam(words[i - 1].text, words[i].text)
+        prev = words[i - 1].text.rstrip("\"')]»”’」』）")
+        if prev.endswith((",", ";", ":", "،", "؛", "、", "，", "；", "：")):
             score += 1.5
         nxt = re.sub(r"[^a-z]", "", words[i].text.lower())
-        if nxt in CLAUSE_START:
+        if nxt in CLAUSE_START and languages.now == languages.ENGLISH:
             score += 0.8
         if score > best:
             best, best_i = score, i
@@ -3734,20 +3894,21 @@ def split_sentences(turn: Turn) -> list[Turn]:
         return [turn]
     groups: list[list[Word]] = []
     cur: list[Word] = []
+    most = int(languages.per_word(SENTENCE_MAX_WORDS))
     punctuated = any(_sentence_end(w.text) for w in words)
     for i, w in enumerate(words):
         cur.append(w)
         gap = words[i + 1].start - w.end if i + 1 < len(words) else 99.0
         ended = _sentence_end(w.text)
         long_pause = (not punctuated) and gap >= 0.8
-        if ended or long_pause or len(cur) >= SENTENCE_MAX_WORDS:
+        if ended or long_pause or len(cur) >= most:
             groups.append(cur)
             cur = []
     if cur:
         groups.append(cur)
     out: list[Turn] = []
     for group in groups:
-        for piece in split_long_words(group, SENTENCE_MAX_S, SENTENCE_MAX_WORDS):
+        for piece in split_long_words(group, SENTENCE_MAX_S, most):
             out.append(_turn_from_words(turn.speaker, piece, turn))
     return out or [turn]
 
@@ -3818,7 +3979,7 @@ def group_paragraphs(sentences: list[Turn]) -> list[Turn]:
         gap = s.start - buf[-1].end
         dur = buf[-1].end - buf[0].start
         would = s.end - buf[0].start
-        first = re.sub(r"[^a-z]", "", s.text.split()[0].lower()) if s.text.split() else ""
+        first = re.sub(r"[^a-z]", "", s.text.split()[0].lower()) if s.text.split() and languages.now == languages.ENGLISH else ""
         new_para = (
             s.speaker != buf[-1].speaker
             or gap >= PARA_GAP_S
@@ -3843,27 +4004,32 @@ def shape_turns(turns: list[Turn]) -> list[Turn]:
     return group_paragraphs(sentences)
 
 
-def _wrap_cue(text: str) -> str:
-    if len(text) <= CUE_LINE_CHARS:
+def _wrap_cue(text: str, prefix: str = "") -> str:
+    text = prefix + text
+    if languages.width(text) <= CUE_LINE_CHARS:
         return text
     words = text.split()
+    if languages.no_spaces():
+        words = languages.split(text[len(prefix):])
+        words[:1] = [prefix + word for word in words[:1]]
     if len(words) < 2:
         return text
     best_i, best = 1, 10**9
     for i in range(1, len(words)):
-        left, right = " ".join(words[:i]), " ".join(words[i:])
-        if len(left) > CUE_LINE_CHARS or len(right) > CUE_LINE_CHARS:
+        left, right = languages.join(words[:i]), languages.join(words[i:])
+        if languages.width(left) > CUE_LINE_CHARS or languages.width(right) > CUE_LINE_CHARS:
             continue
-        score = abs(len(left) - len(right))
-        if words[i - 1][-1:] in ",;:":
+        score = abs(languages.width(left) - languages.width(right))
+        if words[i - 1][-1:] in ",;:،؛、，；：。":
             score -= 8
+        score -= 8 * languages.seam(words[i - 1], words[i])
         if score < best:
             best, best_i = score, i
-    left, right = " ".join(words[:best_i]), " ".join(words[best_i:])
-    if len(left) > CUE_LINE_CHARS or len(right) > CUE_LINE_CHARS:
+    left, right = languages.join(words[:best_i]), languages.join(words[best_i:])
+    if languages.width(left) > CUE_LINE_CHARS or languages.width(right) > CUE_LINE_CHARS:
         # Still too long for two lines: keep the cue, the 7 s split should have prevented this.
         mid = max(1, len(words) // 2)
-        left, right = " ".join(words[:mid]), " ".join(words[mid:])
+        left, right = languages.join(words[:mid]), languages.join(words[mid:])
     return f"{left}\n{right}" if right else left
 
 
@@ -3872,15 +4038,14 @@ def split_cue_words(words: list[Word], prefix: str) -> list[tuple[float, float, 
         return []
     text = _join_words(words)
     dur = words[-1].end - words[0].start
-    labeled = f"{prefix}{text}"
-    if dur <= CUE_MAX_S and len(labeled) <= CUE_MAX_CHARS:
-        return [(words[0].start, words[-1].end, _wrap_cue(labeled))]
+    if dur <= CUE_MAX_S and languages.width(prefix + text) <= CUE_MAX_CHARS:
+        return [(words[0].start, words[-1].end, _wrap_cue(text, prefix))]
     if len(words) == 1:
-        return [(words[0].start, words[-1].end, _wrap_cue(labeled))]
+        return [(words[0].start, words[-1].end, _wrap_cue(text, prefix))]
     cut = _best_cut(words) if len(words) >= 4 else max(1, len(words) // 2)
     # A pause inside a short phrase can still run past 7 s; cut at the largest gap.
     if dur > CUE_MAX_S:
-        gaps = [(words[i].start - words[i - 1].end, i) for i in range(1, len(words))]
+        gaps = [(words[i].start - words[i - 1].end + 0.5 * languages.seam(words[i - 1].text, words[i].text), i) for i in range(1, len(words))]
         cut = max(gaps)[1]
     return split_cue_words(words[:cut], prefix) + split_cue_words(words[cut:], prefix)
 
@@ -4255,7 +4420,8 @@ def refresh_slides(paths: list[Path] | None = None, dry_run: bool = False) -> in
                 turns = turns_from_json(d)
                 cls = draft_class(j, d)
                 audio = lecture_audio(j, d)
-                markers = slide_markers(turns, cls, j, audio=audio)
+                with languages.spoken(language_of(d)):
+                    markers = slide_markers(turns, cls, j, audio=audio)
                 deck = deck_names(audio, transcript=j)
                 md = md_path.read_text()
                 new_md = replace_slide_markers(md, len(turns), markers)
@@ -4368,7 +4534,7 @@ def backfill_math(dry_run: bool) -> int:
     n = 0
     for j, head in lecture_heads():
         version = head.get("math_version")
-        if isinstance(version, int) and version >= math_latex.KEPT_VERSION:
+        if isinstance(version, int) and version >= math_latex.KEPT_VERSION or language_of(head) != languages.ENGLISH:
             continue
         try:
             with changing():
@@ -4405,6 +4571,7 @@ def markdown_edited(md: str, d: dict) -> bool:
 
 
 @changing()
+@in_its_language
 def rewrite_lecture_questions(j: Path, dry_run: bool) -> bool:
     """Drop non-question speech from other speakers on one lecture already on disk.
 
@@ -4416,7 +4583,7 @@ def rewrite_lecture_questions(j: Path, dry_run: bool) -> bool:
         old_md = md_path.read_text()
     except (OSError, ValueError):
         return False
-    if d is None or d.get("engine") == "import" or d.get("alternate_of"):
+    if d is None or d.get("engine") == "import" or d.get("alternate_of") or languages.now != languages.ENGLISH:
         return False
     cls = draft_class(j, d)
     source = d["all_turns"] if isinstance(d.get("all_turns"), list) and d["all_turns"] else d["turns"]
@@ -4531,7 +4698,7 @@ def transcript_status(engine: str) -> tuple[str, bool]:
     import models
     import cloud_clients
     models.activate()
-    if models.accurate_id == "off" and not cloud_clients.active("accurate"):
+    if models.accurate_id == "off" and not cloud_clients.active("accurate") or not accurate_knows(languages.now):
         return "draft-only", True
     return "draft", False
 
@@ -4562,6 +4729,9 @@ def transcript_note(engine: str) -> str:
             "Cohere Transcribe 2.0 Nano" if engine == "cohere" else "Parakeet")
         if models.accurate_id == "off" and not cloud_clients.active("accurate"):
             return f"Fast draft ({name or fallback}); the accurate pass is off, so this is the transcript"
+        if not accurate_knows(languages.now):
+            return (f"Fast draft ({name or fallback}); {models.accurate_name() or 'the accurate model'} does not know "
+                    f"{languages.name(languages.now)}, so this is the transcript")
         if setup_unanswered() and not ACCURATE_HOST and not cloud_clients.active("accurate"):
             return f"Fast draft ({name or fallback}); finish setting up Lectern in the menu bar for an accurate version overnight"
         if drafts_only() and not ACCURATE_HOST and not cloud_clients.active("accurate"):
@@ -5046,6 +5216,7 @@ def edited_files(j: Path, before: dict, after: dict, md: Path, srt: Path) -> lis
     return steps
 
 
+@in_its_language
 def edit_lecture(j: Path, edit: dict) -> dict:
     """Make one edit from the app: {"do": "name", "id": the lecture's, "turn": 3, "seen": {"start", "speaker", "text"},
     "name": "Alex"}. Returns {"ok": True, "path"}, or why nothing was changed: "changed" when the transcript is no
@@ -5139,8 +5310,10 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
     md.append(f"- {note}")
     if quality:
         md.append(f"- Audio quality: {quality['rating']} ({quality['why']})")
+    if languages.now != languages.ENGLISH:
+        md.append(f"- Language: {languages.name(languages.now)}")
     if all_turns is not None:
-        said = sum(len(x.text.split()) for x in all_turns) - sum(len(x.text.split()) for x in turns)
+        said = sum(languages.count(x.text) for x in all_turns) - sum(languages.count(x.text) for x in turns)
         md.append(f"- Left out: {said} words from other speakers that were not questions "
                   "(kept in the JSON as `all_turns`)")
     md += [edits.SPEAKERS_LINE.format(len(speakers)), *edits.speaker_lines(records)]
@@ -5169,6 +5342,7 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
     data = {"source": src.name, "duration": duration, "engine": engine, "asr_model": asr_model,
             "class": cls, "audio": stored_audio_path(audio), "speakers": speakers}
     data.update(identity_fields(stem, cls, previous))
+    data.update(other_language())
     origin = origin_of(previous.get("origin")) or origin
     if origin:
         data["origin"] = origin
@@ -5215,8 +5389,9 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
         data["all_turns"] = [_turn_record(t) for t in all_turns]
     # Spoken words stay in turns[].text, the Markdown, and the SRT. math / math_spans
     # are the same turns with formulas as LaTeX, for Lectures and other tools.
-    import math_latex
-    math_latex.annotate_transcript(data)
+    if languages.now == languages.ENGLISH:   # it reads "x squared", and would find formulas in other languages' words
+        import math_latex
+        math_latex.annotate_transcript(data)
     return "\n".join(md), subtitles(turns, marks), data
 
 
@@ -5484,7 +5659,8 @@ def local_topic(text: str) -> str | None:
     fetches = venv_ready() and not on_limited_network()
     try:
         proc = subprocess.run(
-            [str(py), str(script), "--topic"] + (["--download-if-missing"] if fetches else []),
+            [str(py), str(script), "--topic"] + (["--download-if-missing"] if fetches else [])
+            + ([] if languages.now == languages.ENGLISH else ["--language", languages.name(languages.now)]),
             input=spoken, capture_output=True, text=True, timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
@@ -5498,8 +5674,9 @@ def local_topic(text: str) -> str | None:
         return None
     lines = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip()]
     topic = clean_topic(lines[-1]) if lines else ""
-    longest = max(6, naming.word_count(naming.clip_words(topic, 6)))   # in Japanese it can end one letter later
-    return topic if 2 <= naming.word_count(topic) <= longest else None
+    least, most = (2, 6) if languages.now == languages.ENGLISH else (1, 8)   # as in namer.parse_topic()
+    longest = max(most, naming.word_count(naming.clip_words(topic, most)))   # in Japanese it can end one letter later
+    return topic if least <= naming.word_count(topic) <= longest else None
 
 
 def owed_name(j: Path) -> Path:
@@ -5532,6 +5709,7 @@ def apply_local_name(j: Path) -> Path:
     return named
 
 
+@in_its_language
 def _local_name(j: Path) -> Path:
     import naming
     try:
@@ -5541,7 +5719,7 @@ def _local_name(j: Path) -> Path:
     cls = draft_class(j, data)
     if typed_title(j.stem, cls):
         return j
-    spoken = " ".join(str(t.get("text") or "") for t in data.get("turns") or [])
+    spoken = languages.join(str(t.get("text") or "") for t in data.get("turns") or [])
     topic = local_topic(spoken) if naming.needs_content() else None
     if not topic and not wants_topic(j.stem, cls) and naming.load()["preset"] == "current":
         return j
@@ -5722,21 +5900,42 @@ def process_file(src: Path) -> Path:
               stages=["preparing", "transcribing", "naming", "labeling", "writing"],
               stage="preparing")
     try:
-        return _process_file(src)
+        with languages.spoken(None):   # _process_file() says which one it is, as soon as it knows
+            return _process_file(src)
     finally:
         clear_job()
+
+
+def transcriber_name() -> str:
+    """What makes the drafts now: a cloud client, or a model on this Mac."""
+    import cloud_clients
+    return cloud_clients.client_label(cloud_clients.active("draft")) or ASR_MODEL
+
+
+def draft_of(src: Path, wav: Path, tmp: Path, duration: float, vocab: Path | None) -> list[Word]:
+    """The draft of a recording: the live one if that is whole, or a new one."""
+    import cloud_clients
+    words = load_draft_cache(src, duration)
+    if not words or cloud_clients.active("draft"):
+        return transcribe(wav, tmp / "asr.json", vocab, live=words)
+    log(f"using the live draft cache for {src.name} ({len(words)} words)")
+    job_stage("transcribing", "Using the live draft")
+    return realign(words, apply_aliases(_join_words(words), vocab)) if vocab else words
 
 
 def _process_file(src: Path) -> Path:
     take_back(src)
     hint = speaker_hint(src.stem)
-    cls = detect_class(src)
+    cls = detect_class(src) or heard_as(src)
     companions = find_companions(src)
     otter = read_otter(companions)
     marks = load_marks(src)
     named = import_transfer.tidy_stem(src.stem)  # Zoom, Teams and Google Meet put the start in the name
-    import cloud_clients
-    draft_name = cloud_clients.client_label(cloud_clients.active("draft")) or ASR_MODEL
+    # Without a class, the one that usually has this hour tells the language. What was said decides the class later on.
+    start = stem_start(named) if cls is None and load_slot(src).get("kind") != "none" else None
+    languages.now = class_language(cls or start and timetable_class(start)[0])
+    check_language(cls)
+    draft_name = transcriber_name()
     log(f"processing {src.name} (class: {cls or 'to be worked out'}, speaker hint: {hint or 'auto'}, "
         f"draft: {draft_name}, diarizer: {DIARIZER}, companion files: {len(companions)})")
     stages = ["preparing", "transcribing"]
@@ -5761,15 +5960,7 @@ def _process_file(src: Path) -> Path:
         segs = None if models.diarizer_ready(DIARIZER) else diarize(wav, tmp, hint)
         job_stage("transcribing")
         wait_for_draft_cache(src)
-        import cloud_clients
-        words = load_draft_cache(src, duration)
-        if words and not cloud_clients.active("draft"):
-            log(f"using the live draft cache for {src.name} ({len(words)} words)")
-            job_stage("transcribing", "Using the live draft")
-            if vocab:
-                words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
-        else:
-            words = transcribe(wav, tmp / "asr.json", vocab, live=words)
+        words = draft_of(src, wav, tmp, duration, vocab)
         if not words:
             raise RuntimeError("no speech recognised")
         if cls is None:
@@ -5777,7 +5968,7 @@ def _process_file(src: Path) -> Path:
             # (vocabulary hits, then semantic similarity to each class), then apply that
             # class's alias fixes to the words we already have.
             job_stage("sorting")
-            text = " ".join(w.text for w in words) + " " + " ".join(otter.keywords or [])
+            text = _join_words(words) + " " + " ".join(otter.keywords or [])
             when = stem_start(named)
             if load_slot(src).get("kind") == "none":
                 when = None  # recorded as New recording while a class was on, so the weekly slot says nothing
@@ -5788,8 +5979,22 @@ def _process_file(src: Path) -> Path:
             log(f"class: {cls or 'unsorted'} ({why})")
             if cls:
                 vocab = build_vocab(cls, tmp / "vocab.txt", otter.keywords or [])
-                if vocab:
-                    words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
+                try:
+                    language = class_language(cls)
+                except ListClosed:
+                    heard_as(src, cls)   # the next run then waits for the list without hearing it once more
+                    raise
+                if language != languages.now:
+                    languages.now = language
+                    log(f"{cls} is in {languages.name(languages.now)}, so {src.name} is heard again")
+                    heard_as(src, cls)
+                    check_language(cls)
+                    job_stage("transcribing")
+                    words = draft_of(src, wav, tmp, duration, vocab)
+                    if not words:
+                        raise RuntimeError("no speech recognised")
+                elif vocab:
+                    words = realign(words, apply_aliases(_join_words(words), vocab))
         out_dir = TRANSCRIPTS / cls if cls else TRANSCRIPTS
         if re.match(r"\d{4}-\d{2}-\d{2}\b", named):
             stem = split_title(named)[0] if companions else named
@@ -5797,7 +6002,7 @@ def _process_file(src: Path) -> Path:
             stem = f"{otter.date:%Y-%m-%d} {split_title(src.stem)[0]}"
         else:
             stem = src.stem
-        text_for_name = " ".join(w.text for w in words)
+        text_for_name = _join_words(words)
         job_stage("naming")
         topic = local_topic(text_for_name) if wants_topic(stem, cls) else None
         stem = unique_stem(out_dir, auto_name(stem, cls, text_for_name, topic))  # "2026-10-19 15.28 Physics"
@@ -5845,6 +6050,173 @@ def _process_file(src: Path) -> Path:
 
 
 # ---------------------------------------------------------------- nightly accurate pass
+
+
+def accurate_knows(language: str) -> bool:
+    """Whether the accurate pass can do a lecture in this language. A cloud client is taken at its word."""
+    import cloud_clients
+    import models
+    if language == languages.ENGLISH or cloud_clients.active("accurate"):
+        return True
+    known = models.accurate_languages("cuda" if ACCURATE_HOST else models.local_backend())
+    return known is None or language in known
+
+
+def language_problem(j: Path, d: dict) -> str:
+    """Why the accurate pass leaves this draft alone, as far as its language goes."""
+    language, cls = language_of(d), draft_class(j, d)
+    if wrong_language(j, d):
+        return f"it was heard in {languages.name(language)}, and {cls} is in {languages.name(text_language(cls))} now"
+    return "" if accurate_knows(language) else f"the accurate model does not know {languages.name(language)}"
+
+
+# ---------------------------------------------------------------- a class that got another language
+
+
+def wrong_language(j: Path, d: dict) -> bool:
+    """Whether this draft was heard in another language than its class has now. A finished transcript stays as it is:
+    --in-language does those. While the word list can't be read nobody knows, and the draft stays too."""
+    cls = draft_class(j, d)
+    if list_closed(cls):
+        return False
+    return bool(cls and d.get("status", "draft") == "draft" and is_draft(d) and not made_elsewhere(d)
+                and (VOCAB / f"{cls}.txt").is_file() and class_language(cls) != language_of(d))
+
+
+def hear_again(j: Path, audio: Path) -> bool:
+    """A new draft of a lecture in the language its class has now. Its name, and what somebody changed in it, stay, and the
+    files it had go to Replaced/language/."""
+    d = read_lecture(j)
+    if d is None:
+        return False
+    cls, was = draft_class(j, d), language_of(d)
+    write_job("draft", audio.name, stages=["preparing", "transcribing", "labeling", "writing"], stage="preparing")
+    try:
+        with languages.spoken(class_language(cls)), tempfile.TemporaryDirectory(prefix="meeting-") as tmp:
+            check_language(cls)
+            log(f"{j.stem} was heard in {languages.name(was)}, and {cls} is in {languages.name(languages.now)} now: it is heard again")
+            tmp = Path(tmp)
+            wav = tmp / "audio.wav"
+            to_wav(audio, wav)
+            duration = wav.stat().st_size / (16000 * 2)
+            job_stage("transcribing")
+            words = transcribe(wav, tmp / "asr.json", build_vocab(cls, tmp / "vocab.txt", draft_otter(j).keywords or []))
+            if not words:
+                raise RuntimeError("no speech recognised")
+            job_stage("labeling")
+            turns = shape_turns(build_turns(words, assign_speakers(words, diarize(wav, tmp, speaker_hint(audio.stem)))))
+            job_stage("writing")
+            with changing():
+                d = read_lecture(j)
+                if d is None or not is_draft(d) or language_of(d) != was or draft_class(j, d) != cls:
+                    return False   # finished, moved or deleted meanwhile
+                slot = slot_fields(d, load_slot(audio))
+                shown, full = lecture_turns(turns, cls, j.stem, slot.get("meeting"))
+                dest = REPLACED / "language" / j.parent.relative_to(TRANSCRIPTS)
+                old = [(unique_dest(dest, f.name), f.read_bytes(), f) for ext in (".md", ".srt", ".json") if (f := j.with_suffix(ext)).exists()]
+                write_outputs(j.stem, Path(d["source"]), shown, duration, j.parent, old, was=d, engine=draft_engine(), audio=audio,
+                              cls=cls, marks=d.get("marks") or load_marks(audio), slot=slot,
+                              acoustics=d.get("acoustics") if isinstance(d.get("acoustics"), dict) else acoustics_of_wav(wav),
+                              capture=d.get("capture") if isinstance(d.get("capture"), dict) else load_capture(audio),
+                              markers=slide_markers(shown, cls, j, audio=audio) if attached_deck(j, d, audio) else None,
+                              all_turns=full)
+        share(j, cls)
+        forget_cloud_kept()
+        return True
+    finally:
+        clear_job()
+
+
+AGAIN = CACHES / "meeting-transcriber-again.json"   # {draft: [the language and the model it could not be heard again with, when]}
+
+
+def hear_drafts_again() -> int:
+    """A new draft for each one that is in another language than its class. One that can't be done is tried once a day."""
+    try:
+        tried = {k: v for k, v in json.loads(AGAIN.read_text()).items() if Path(k).exists()}
+    except (OSError, ValueError, AttributeError):
+        tried = {}
+    done = 0
+    for j, head in list(lecture_heads()):
+        if not wrong_language(j, head):
+            continue
+        try:
+            language = class_language(draft_class(j, head))
+        except ListClosed:   # since the line above
+            continue
+        this = [language, transcriber_name()]
+        before = tried.get(str(j))
+        if isinstance(before, list) and before[:2] == this and time.time() - before[2] < RETRY_HOURS * 3600:
+            continue
+        why = ""
+        try:
+            audio = find_audio(head, [])
+            if audio:
+                done += hear_again(j, audio)
+            else:
+                why = "its recording is not on this computer"
+        except ListClosed:   # the next run looks again
+            continue
+        except Exception as e:  # keep going with the other lectures
+            why = str(e)
+        if why:
+            log(f"{j.stem} could not be heard again in {languages.name(language)}: {why}")
+            _write_cache_json(AGAIN, tried := {**tried, str(j): [*this, time.time()]})
+    return done
+
+
+def in_language_cli(name: str, dry_run: bool) -> int:
+    """`--in-language CLASS`: every lecture of a class that is in another language than the class has now is heard again, the
+    finished ones too. The accurate pass does those again afterwards."""
+    cls = class_called(name)
+    if not cls:
+        log(f"no class is called {name}; looked in {VOCAB}")
+        return 1
+    done = left = 0
+    try:
+        language = class_language(cls)
+    except ListClosed as e:
+        log(f"nothing was heard again. {e}")
+        return 1
+    if not dry_run:
+        with languages.spoken(language):
+            try:
+                check_language(cls)
+            except LanguageUnknown as e:
+                log(str(e))
+                return 1
+    for j, d in list(all_lectures()):
+        if draft_class(j, d) != cls or language_of(d) == language or d.get("engine") == "import" or made_elsewhere(d):
+            continue
+        rel = j.relative_to(TRANSCRIPTS)
+        try:
+            audio = find_audio(d, [], sure=True)
+            if not audio:
+                log(f"kept {rel}: its recording is gone, can't be read or has another length")
+                left += 1
+                continue
+            if dry_run:
+                log(f"would hear {rel} again in {languages.name(language)}")
+                done += 1
+                continue
+            fast = fast_json_path(j)
+            if is_accurate(d) and not (fast.exists() and back_to_draft(fast, accurate_version(d), audio, REPLACED / "language" / rel.parent)):
+                log(f"kept {rel}: its draft is gone, or it was changed meanwhile")
+                left += 1
+                continue
+            done += hear_again(j, audio)
+        except Exception as e:  # keep going with the other lectures
+            log(f"could not hear {rel} again: {e}")
+            left += 1
+    log(f"{done} lecture(s) of {cls} {'would be' if dry_run else 'were'} heard again in {languages.name(language)}"
+        + (f"; {left} stay as they are" if left else "") + (f", the old files are in {REPLACED / 'language'}" if done and not dry_run else ""))
+    if done and not dry_run:
+        write_index()
+        kick_accurate_pass()
+    return 0
+
+
+# ---------------------------------------------------------------- when the passes run
 
 
 def in_night_window() -> bool:
@@ -5909,9 +6281,9 @@ def check_heard(turns: list[dict], duration: float) -> None:
     of a silent room, though, there is nothing to hear: the draft's few words are made up. And what the draft
     has after the end of a recording that was cut off later can't be heard any more."""
     turns = [t for t in turns if t["start"] < duration]
-    said = sum(len(t["text"].split()) for t in turns)
-    kept = sum(len(t["text"].split()) for t in turns if t.get("kept_draft"))
-    if kept >= max(36, 10 * duration / 60) and 2 * kept > said:  # with fewer words it can be one mumbled sentence
+    said = sum(languages.count(t["text"]) for t in turns)
+    kept = sum(languages.count(t["text"]) for t in turns if t.get("kept_draft"))
+    if kept >= languages.per_word(max(36, 10 * duration / 60)) and 2 * kept > said:  # with fewer words it can be one mumbled sentence
         raise RuntimeError(f"the accurate model heard next to nothing: {kept} of {said} words would be the draft's")
 
 
@@ -5965,7 +6337,7 @@ def _sentence_segments(t: dict) -> list[list]:
     loop, which drafts before 0.0.19 kept, only the first copy counts: the accurate model gets stuck
     there too, and next to such a draft its own loop would look right."""
     turn = _draft_turn(t)
-    said = turn.words or [Word(w, 0.0, 0.0) for w in turn.text.split()]
+    said = turn.words or [Word(w, 0.0, 0.0) for w in languages.split(turn.text)]
     extra = loop_copies(said)
     if extra:
         said = [w for i, w in enumerate(said) if i not in extra]
@@ -6109,9 +6481,18 @@ def process_text_import(transcript: Path, summary: Path | None = None, title: st
     """A lecture from imported text when the export has no audio to re-transcribe."""
     write_job("draft", transcript.name, stages=["reading", "naming", "writing"], stage="reading")
     try:
-        return _process_text_import(transcript, summary, title, source, extras, job)
+        with languages.spoken(None):
+            return _process_text_import(transcript, summary, title, source, extras, job)
     finally:
         clear_job()
+
+
+def text_language(cls: str | None) -> str:
+    """class_language() for text that is there already. No model hears it, so it need not wait for a closed word list."""
+    try:
+        return class_language(cls)
+    except ListClosed:
+        return languages.ENGLISH
 
 
 def _process_text_import(transcript: Path, summary: Path | None = None, title: str | None = None,
@@ -6132,6 +6513,7 @@ def _process_text_import(transcript: Path, summary: Path | None = None, title: s
         stages.append("sorting")
     stages += ["naming", "writing"]
     job_plan(stages, "reading")
+    languages.now = text_language(cls)
     turns = turns_from_import(words.said)
     duration = max(t.end for t in turns)
     if cls is None:
@@ -6140,6 +6522,7 @@ def _process_text_import(transcript: Path, summary: Path | None = None, title: s
         cls, why = classify(text + " " + " ".join(info.keywords or []), when, duration / 60,
                             _STEM_TIME.sub("", title).strip())
         log(f"class: {cls or 'unsorted'} ({why})")
+        languages.now = text_language(cls)
     out_dir = TRANSCRIPTS / cls if cls else TRANSCRIPTS
     dated = info.date and not re.match(r"\d{4}-\d{2}-\d{2}\b", title)
     stem = f"{info.date:%Y-%m-%d} {title}" if dated else title
@@ -6330,6 +6713,8 @@ def lecture_audio(j: Path | None, d: dict | None = None, audio: Path | None = No
 
 
 def slide_markers(turns: list[Turn], cls: str | None, j: Path, audio: Path | None = None) -> dict[int, str]:
+    if languages.now != languages.ENGLISH:   # it finds the slide by the English words that both have
+        return {}
     try:
         import slides
         d = None
@@ -6389,9 +6774,9 @@ def prepare(j: Path, audio: Path, tmp: Path) -> float:
     vocab = build_vocab(draft_class(j, d), tmp / "vocab.txt", draft_otter(j).keywords or [])
     # An attached deck is this lecture's slides, so its terms always hint the accurate model.
     # Course-folder terms stay behind SLIDE_TERMS until the reference clips show they help.
-    hotwords = vocab_terms(vocab) + (slide_terms(j, heard) if SLIDE_TERMS or attached_deck(j, d, audio) else [])
+    hotwords = vocab_terms(vocab) + (slide_terms(j, heard) if languages.now == languages.ENGLISH and SLIDE_TERMS or attached_deck(j, d, audio) else [])
     (tmp / "segments.json").write_text(json.dumps({"segments": accurate_segments(heard, segs),
-                                                   "hotwords": list(dict.fromkeys(hotwords))}))
+                                                   "hotwords": list(dict.fromkeys(hotwords)), **other_language()}))
     return wav.stat().st_size / (16000 * 2)
 
 
@@ -6400,8 +6785,12 @@ def rate_quality(turns: list[Turn], duration: float, kept: int) -> dict:
     Thresholds from the first 41 lectures (2026-10-21): lectures run 100-190 words a minute
     when the audio is clear; the very noisy Praxis 09-22 and Calculus 10-08 came out near 70,
     and more than ~10% of turns keeping the draft's text means the model kept failing."""
-    wpm = sum(len(t.text.split()) for t in turns) / max(duration / 60, 1)
+    wpm = sum(languages.amount(t.text) for t in turns) / max(duration / 60, 1)
     share = kept / max(len(turns), 1)
+    if languages.now != languages.ENGLISH:   # nobody has measured how fast lectures are in other languages
+        rating = "poor" if share > 0.12 else "fair" if share > 0.06 else "good"
+        return {"rating": rating, "words_per_min": round(wpm), "draft_share": round(share, 3),
+                "why": f"the accurate model failed on {kept} of {len(turns)} turns"}
     rating = "poor" if wpm < 85 or share > 0.12 else "fair" if wpm < 110 or share > 0.06 else "good"
     return {"rating": rating, "words_per_min": round(wpm), "draft_share": round(share, 3),
             "why": f"{wpm:.0f} words a minute; the accurate model failed on {kept} of {len(turns)} turns"}
@@ -6630,7 +7019,10 @@ def keep_lecture_questions(turns: list[Turn], cls: str | None, stem: str,
 
 def lecture_turns(turns: list[Turn], cls: str | None, stem: str,
                   meeting: str | None) -> tuple[list[Turn], list[Turn] | None]:
-    """Shown turns, and the unfiltered turns when a lecture dropped any speech."""
+    """Shown turns, and the unfiltered turns when a lecture dropped any speech. Questions are known by English words, so in
+    another language everybody stays."""
+    if languages.now != languages.ENGLISH:
+        return turns, None
     shown = keep_lecture_questions(turns, cls, stem, meeting)
     if shown is turns or _same_turns(shown, turns):
         return turns, None
@@ -6677,7 +7069,7 @@ def read_per_min(d: dict) -> float:
     """Words a minute that the accurate model read, without what is still the draft's. By words,
     since every sentence it failed on is a turn of its own, and what it read makes long ones."""
     turns = draft_turns_for_accurate(d)
-    said, read = (sum(len(t["text"].split()) for t in turns if every or not t.get("kept_draft")) for every in (True, False))
+    said, read = (sum(languages.count(t["text"]) for t in turns if every or not t.get("kept_draft")) for every in (True, False))
     return d["quality"]["words_per_min"] * (read / said if said else 1)
 
 
@@ -6773,6 +7165,8 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
         raise RuntimeError("accurate pass produced no text")
     adopt(j, json.loads(j.read_text()))   # moved since the pass began
     d = json.loads(j.read_text())
+    if language_of(d) != languages.now:
+        raise RuntimeError(f"it was heard in {languages.name(languages.now)}, and its draft is in {languages.name(language_of(d))} now")
     stem, out_dir, cls = j.stem, j.parent, draft_class(j, d)
     draft_turns = draft_turns_for_accurate(d)
     with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
@@ -6784,7 +7178,7 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
             # mark, and also notes a turn whose words an alias rewrote.
             kept_draft = bool(r["kept_draft"])
             if kept_draft:
-                text, aliased = f"[unclear] {r['text']}", False
+                text, aliased = f"[unclear] {r['text']}", False   # the same in every language
             else:
                 raw_text = r["text"]
                 text = apply_aliases(raw_text, vocab) if vocab else raw_text
@@ -6859,6 +7253,7 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
     return md
 
 
+@in_its_language
 def upgrade(j: Path, audio: Path) -> Path:
     """Re-transcribe one draft on this Mac with the accurate model; keep the draft as .fast.*"""
     write_job("accurate", j.name,
@@ -6901,6 +7296,7 @@ def upgrade(j: Path, audio: Path) -> Path:
         clear_job()
 
 
+@in_its_language
 def upgrade_cloud(j: Path, audio: Path) -> Path:
     """Re-transcribe one draft with the assigned cloud client."""
     write_job("accurate", j.name,
@@ -6922,14 +7318,17 @@ def client_rests(j: Path, client: dict) -> bool:
     such answers are paid for as well."""
     try:
         rest = json.loads(answers_file(j).read_text()).get("rest") or {}
-        return rest.get("client") == _who(client) and rest["until"] > time.time()
+        with languages.spoken(language_of(lecture_head(j) or {})):
+            who = _who(client)
+        return rest.get("client") == who and rest["until"] > time.time()
     except (OSError, ValueError, AttributeError, KeyError, TypeError):
         return False
 
 
 def _who(client: dict) -> list:
     """What an answer depends on besides the sound."""
-    return [client.get(k) for k in ("kind", "base_url", "model", "language")]
+    import cloud_clients
+    return cloud_clients.who(client)
 
 
 def _upgrade_cloud(j: Path, audio: Path) -> Path:
@@ -6973,8 +7372,8 @@ def _upgrade_cloud(j: Path, audio: Path) -> Path:
             words = prompt if hotwords else None
             # Not which words: a new lecture can change the ones that come from a slide deck.
             asked = [*_who(client), bool(words)]
-            there = [said(" ".join(row[3] or "" for row in inside(segments, *span))) for span in spans]
-            clear = [i for i, count in enumerate(there) if count >= 12] if whole else []
+            there = [said(languages.join(row[3] or "" for row in inside(segments, *span))) for span in spans]
+            clear = [i for i, count in enumerate(there) if count >= languages.per_word(12)] if whole else []
             clear = clear if len(clear) > 2 else []
             tries = [clear[(2 * k + 1) * len(clear) // 20] for k in range(10)] if clear else []
             texts: list[tuple] = [(None, None)] * len(spans)
@@ -7005,7 +7404,7 @@ def _upgrade_cloud(j: Path, audio: Path) -> Path:
                     missed += 1
                 elif i in clear:
                     answered += 1
-                    useless += [key] if said(answers[key]) <= max(3, there[i] / 10) else []
+                    useless += [key] if said(answers[key]) <= max(languages.per_word(3), there[i] / 10) else []
                 lost = 2 * (missed + len(useless)) > len(clear)
                 if len(useless) == answered == 10 or lost and len(useless) > missed:
                     rest = answers.get("rest") or {}
@@ -7060,6 +7459,9 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
             continue
         try:
             d = json.loads(j.read_text())
+            if why := language_problem(j, d):
+                log(f"accurate pass: {j.stem} waits: {why}")
+                continue
             audio = find_audio(d, audio_dirs)
             if not audio:
                 log(f"accurate pass: no audio for {j.stem} ({d.get('source')}), skipping")
@@ -7146,6 +7548,7 @@ def runner_script() -> str:
     return RUNNER.replace("ACCURATE_BACKEND=cuda", f"ACCURATE_BACKEND=cuda ACCURATE_MODEL={repo} ACCURATE_REVISION={models.revision(repo) or ''}", 1)
 
 
+@in_its_language
 def submit(j: Path, audio: Path) -> None:
     """Send one draft to ACCURATE_HOST and start its job there."""
     import models
@@ -7157,7 +7560,7 @@ def submit(j: Path, audio: Path) -> None:
         (tmp / "run.sh").write_bytes(runner_script().encode())   # a shell there reads it
         ssh("mkdir", "-p", on_host(rdir))
         try:
-            scp(HERE / "accurate_worker.py", tmp / "segments.json", tmp / "run.sh", f"{ACCURATE_HOST}:{rdir}/")
+            scp(HERE / "accurate_worker.py", HERE / "languages.py", tmp / "segments.json", tmp / "run.sh", f"{ACCURATE_HOST}:{rdir}/")
             scp(audio, f"{ACCURATE_HOST}:{rdir}/input{audio.suffix.lower()}")
             ssh(f"setsid -f sh {on_host(rdir)}/run.sh {on_host(REMOTE_DIR)} > /dev/null 2>&1 < /dev/null")
         except Exception:
@@ -7165,7 +7568,7 @@ def submit(j: Path, audio: Path) -> None:
             raise
     write_json(REMOTE_JOBS / f"{job}.json",
                {"job": job, "draft": str(j), "audio": str(audio), "duration": duration, "sent": time.time(),
-                "version": ACCURATE_VERSION, "id": (read_lecture(j) or {}).get("id")})
+                "version": ACCURATE_VERSION, "id": (read_lecture(j) or {}).get("id"), **other_language()})
     log(f"accurate pass: sent {j.stem} to {ACCURATE_HOST} "
         f"({models.accurate_repo('cuda') or 'CohereLabs/cohere-transcribe-2.0'}, {hms(duration)} audio, job {job})")
 
@@ -7234,8 +7637,8 @@ def collect_job(f: Path, job: dict) -> bool:
     d = read_lecture(j)
     if d is None and (j.exists() or away()):  # iCloud is still fetching it, or its disk was just unplugged
         return False
-    if d is None or not is_draft(d) or job.get("version") != ACCURATE_VERSION or job.get("id", d.get("id")) != d.get("id"):
-        # Finished some other way, deleted, or another lecture has its name now
+    if d is None or not is_draft(d) or job.get("version") != ACCURATE_VERSION or job.get("id", d.get("id")) != d.get("id") or language_of(job) != language_of(d):
+        # Finished some other way, deleted, heard again in another language, or another lecture has its name now
         ssh("rm", "-rf", on_host(rdir), check=False)
         f.unlink()
         return False
@@ -7259,10 +7662,11 @@ def collect_job(f: Path, job: dict) -> bool:
     with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
         scp(f"{ACCURATE_HOST}:{rdir}/acc.json", Path(tmp) / "acc.json")
         payload = json.loads((Path(tmp) / "acc.json").read_text())
-    check_heard(payload["turns"], job["duration"])
-    md = finish(j, Path(job["audio"]), payload["turns"], job["duration"],
-                f"on {ACCURATE_HOST}, sent {datetime.fromtimestamp(job['sent']):%m-%d %H:%M}",
-                payload.get("model"))
+    with languages.spoken(language_of(job)):
+        check_heard(payload["turns"], job["duration"])
+        md = finish(j, Path(job["audio"]), payload["turns"], job["duration"],
+                    f"on {ACCURATE_HOST}, sent {datetime.fromtimestamp(job['sent']):%m-%d %H:%M}",
+                    payload.get("model"))
     apply_local_name(md.with_suffix(".json"))
     ssh("rm", "-rf", on_host(rdir), check=False)
     f.unlink()
@@ -7281,6 +7685,10 @@ def send_drafts(audio_dirs: list[Path], limit: int | None, skip: set[str]) -> in
             continue
         try:
             d = json.loads(j.read_text())
+            if why := language_problem(j, d):
+                log(f"accurate pass: {j.stem} waits: {why}")
+                skip.add(str(j))
+                continue
             audio = find_audio(d, audio_dirs)
             if not audio:
                 log(f"accurate pass: no audio for {j.stem} ({d.get('source')}), skipping")
@@ -7353,6 +7761,7 @@ def accurate_version(acc: dict) -> int:
 
 
 @changing()
+@in_its_language
 def back_to_draft(fj: Path, version: int, audio: Path | None, dest: Path) -> bool:
     """Put the draft kept as fj in the place of its accurate transcript, whose files go to dest. False, and nothing
     changed, when that is no longer the one that this version of the pass made."""
@@ -7758,6 +8167,9 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
         d = read_lecture(j)
         if d is None:  # renamed, moved or deleted since the run began
             continue
+        if why := language_problem(j, d):
+            log(f"accurate pass: {j.stem} waits: {why}")
+            continue
         try:
             audio = find_audio(d, audio_dirs)
         except Exception as e:
@@ -7790,7 +8202,7 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
 
 def spoken_tokens(text: str) -> list[str]:
     """Turn text as click-a-word reads it: a leading [unclear] mark is not a spoken word."""
-    bits = (text or "").split()
+    bits = languages.split(text or "")
     if bits and bits[0] == "[unclear]":
         return bits[1:]
     return bits
@@ -7887,7 +8299,7 @@ def fill_turn_words(turn: dict, source: list[Word] | None) -> list[dict] | None:
         picked = words_overlapping(source, float(turn.get("start") or 0), float(turn.get("end") or 0)) if source else []
         if not picked and existing:
             picked = existing
-        aligned = realign(picked, " ".join(tokens)) if picked else []
+        aligned = realign(picked, languages.join(tokens)) if picked else []
         words = aligned if len(aligned) == len(tokens) else guess_turn_words(turn)
     out = []
     for w in words:
@@ -7936,6 +8348,7 @@ def fast_json_path(j: Path) -> Path:
     return j.with_name(f"{j.stem}.fast.json")
 
 
+@in_its_language
 def backfill_lecture(j: Path, dry_run: bool, hear: bool) -> str:
     """Write word times into one lecture JSON, and into its .fast.json when that file is there.
     Returns kept, filled, or skipped."""
@@ -9404,6 +9817,8 @@ def index_lectures() -> list[dict]:
             "alternate_of": d.get("alternate_of"),
             "updated": updated,
         }
+        if language_of(d) != languages.ENGLISH:
+            entry["language"] = d["language"]
         if isinstance(d.get("id"), str) and d["id"].strip():
             entry["id"] = d["id"]
         lectures.append(entry)
@@ -9483,6 +9898,8 @@ def write_status(blocked: str = "", closed: bool = False) -> None:
         if closed:
             folder = str(MEETINGS_DIR).replace(str(ICLOUD), "iCloud Drive").replace(str(Path.home()), "~")
             blocked = f"macOS does not let the transcriber open {folder}. {how_to_allow()}"
+        if not blocked and not closed:
+            blocked = language_waits()
         if blocked:
             lines.append(f"blocked {osdep.said_here(blocked)}")
         if TRANSCRIBE_WHEN == "overnight":
@@ -9499,6 +9916,8 @@ def write_status(blocked: str = "", closed: bool = False) -> None:
         # In a closed folder even a look at one file can raise, and then the reason would not be written.
         waiting, heads = ([], {}) if closed else (drafts(), dict(lecture_heads()))
         for j in waiting:
+            if heads.get(j, {}).get("status") == "draft-only" and language_of(heads[j]) != languages.ENGLISH:
+                continue   # no accurate model that knows its language is chosen, so it waits for nothing
             duration = heads.get(j, {}).get("duration") or 0
             lines.append(f"draft {j.stat().st_mtime:.0f} {duration:.0f} {j.relative_to(TRANSCRIPTS).as_posix()}")
         import models
@@ -10363,6 +10782,8 @@ def main() -> int:
     #   transcribe_meetings.py --redo-damaged [--dry-run]    accurate transcripts worse than the draft
     #   transcribe_meetings.py --redo-all [--dry-run] [--audio-dir DIR]...
     #                                                        every one from an older accurate pass
+    #   transcribe_meetings.py --in-language CLASS [--dry-run]
+    #                                                        lectures of a class whose language was changed: heard again in it
     #   transcribe_meetings.py --bring-back [--dry-run] [NAME]...
     #                                                        lectures of which only the .fast.* files are left
     #   transcribe_meetings.py --notes [--limit N]           study notes for lectures without them
@@ -10391,7 +10812,7 @@ def main() -> int:
     is_nightly, force, audio_dirs, limit, do_publish = False, False, [], None, False
     redo, redo_all, dry_run, do_notes, do_rename, do_chapters = False, False, False, False, False, False
     do_backfill, guess_only, do_math, do_slides, do_questions = False, False, False, False, False
-    do_bring_back = False
+    do_bring_back, in_language = False, None
     live_audio = live_cache = live_stop = live_publish = None
     live_title = live_class = live_started = None
     global IMPORT_SOURCE
@@ -10435,6 +10856,8 @@ def main() -> int:
             redo = redo_all = True
         elif a == "--bring-back":
             do_bring_back = True
+        elif a == "--in-language" and args:
+            in_language = args.pop(0)
         elif a == "--dry-run":
             dry_run = True
         elif a == "--notes":
@@ -10474,7 +10897,7 @@ def main() -> int:
         if rewrites:
             log("the accurate pass is running; try again when it has finished")
             return 1
-        if do_backfill:
+        if do_backfill or in_language is not None:
             log("transcription is running; try again when it has finished")
             return 1
         return 0  # another run is in progress
@@ -10487,6 +10910,15 @@ def main() -> int:
     finish_saves()
     share_owed()
 
+    if in_language is not None:
+        if files:
+            log(f"--in-language takes one class, in quotes if its name has a space, and --dry-run. It does not know {files[0].name}: nothing was changed")
+            return 1
+        night = open(NIGHT_LOCK_PATH, "w")
+        if not take_lock(night):
+            log("the accurate pass is running; try again when it has finished")
+            return 1
+        return in_language_cli(in_language, dry_run)
     if do_bring_back:
         unknown = [f.name for f in files if f.name.startswith("--")]
         if unknown:  # a mistyped --dry-run
@@ -10538,6 +10970,7 @@ def main() -> int:
     stuck: set[Path] = set()  # failed, and could not be moved away: they wait for the next run
     made: list[Path] = []
     no_model: list[Exception] = []
+    redone = 0   # drafts heard again, in another language
     waits_for: list[str] = []  # why the rest of the Inbox waits, when that is not a model
 
     def handle(src: Path) -> None:
@@ -10559,6 +10992,10 @@ def main() -> int:
             if isinstance(e, ModelUnavailable) and INBOX in src.parents:
                 log(f"{src.name} stays in the Inbox: {e}")
                 no_model.append(e)
+                return
+            if isinstance(e, LanguageUnknown) and INBOX in src.parents:
+                log(f"{src.name} stays in the Inbox: {e}")   # write_status() says so in the app
+                stuck.add(src)
                 return
             if INBOX in src.parents and src.exists() and (why := why_it_waits(e)):
                 log(f"{src.name} stays in the Inbox: {e}")
@@ -10597,10 +11034,10 @@ def main() -> int:
 
     def hand_over() -> None:
         """This run is done. New drafts wake the accurate pass, and this Mac stays up until that has started."""
-        if made:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night
+        if made or redone:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night
             kick_accurate_pass()
         here = models.accurate_id != "off" and not NEVER_AT_NIGHT and not setup_unanswered()
-        awake.release(AWAKE_HANDOVER if made and (cloud_clients.active("accurate") or here) else 0)
+        awake.release(AWAKE_HANDOVER if (made or redone) and (cloud_clients.active("accurate") or here) else 0)
 
     if files:
         audio_files, text_rows, jobs = expand_import_paths(files, IMPORT_SOURCE)
@@ -10673,6 +11110,7 @@ def main() -> int:
                 hand_over()
                 return 0
         if not targets and tried.issuperset(pending_import_jobs()) and (wait <= 0 or time.time() + wait > deadline):
+            redone += hear_drafts_again()
             hand_over()
             write_status()
             write_index()

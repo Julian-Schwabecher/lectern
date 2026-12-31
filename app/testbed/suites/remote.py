@@ -96,7 +96,7 @@ def what_is_sent(box: Box):
     same(night(box), [f"accurate pass: sent {ONE} to me@gpu-box (CohereLabs/cohere-transcribe-2.0, 00:03 audio)",
                       "accurate pass on me@gpu-box: 0 finished, 1 sent, 1 waiting there, 1 draft(s) left"], "the log")
     job, = folders(box)
-    same(box.files(job), ["accurate_worker.py", "input.m4a", "run.sh", "segments.json"], "the job's files")
+    same(box.files(job), ["accurate_worker.py", "input.m4a", "languages.py", "run.sh", "segments.json"], "the job's files")
     same((job / "input.m4a").read_bytes() == (box.meetings / f"Processed/Calculus/{ONE}.m4a").read_bytes(), True, "the recording")
     same((job / "accurate_worker.py").read_bytes() == (REPO / "accurate_worker.py").read_bytes(), True, "the worker")
     spec = load_json(job / "segments.json")
@@ -284,7 +284,7 @@ def copy_breaks(box: Box):
     same((len(said), said[0].startswith(f"accurate pass: could not send {ONE} to me@gpu-box: ")), (3, True), "the log")
     both = {ONE: "draft", TWO: "draft"}
     same(state(box), (both, [TWO], 1), "after the broken copy")
-    same(box.files(folders(box)[0]), ["accurate_worker.py", "input.wav", "run.sh", "segments.json"], "the other lecture's job")
+    same(box.files(folders(box)[0]), ["accurate_worker.py", "input.wav", "languages.py", "run.sh", "segments.json"], "the other lecture's job")
     box.plan("scp", {})
     night(box)
     same(state(box), (both, [TWO, ONE], 2), "after the next run")
@@ -595,7 +595,7 @@ def hostile_names(box: Box):
     names = ["-rf notes", "Bob's \"maths\" $(touch pwned) `touch pwned`; touch pwned", "a & b * [1] ~ # %", "講義 é ½"]
     draft(box, *[f"{n}.m4a" for n in names])
     night(box)
-    same([box.files(f) for f in folders(box)], [["accurate_worker.py", "input.m4a", "run.sh", "segments.json"]] * 4, "the files of each job")
+    same([box.files(f) for f in folders(box)], [["accurate_worker.py", "input.m4a", "languages.py", "run.sh", "segments.json"]] * 4, "the files of each job")
     same([Path(j["audio"]).name for j in jobs(box).values() if recording(box, j) != Path(j["audio"]).read_bytes()], [], "jobs with another recording")
     gpu(box)
     night(box)
@@ -656,7 +656,7 @@ def job_script(box: Box):
     same((box.root / "host/steps").read_text().splitlines(),
          ["flock ../gpu.lock", "sleep 60", "sleep 60", "python accurate_worker.py audio.wav segments.json acc.json"], "the steps")
     same(box.files(job.parent), sorted(["gpu.lock", *(f"{job.name}/{f}" for f in (
-        "acc.json", "accurate_worker.py", "audio.wav", "exit", "input.m4a", "run.sh", "segments.json", "worker.log"))]), "the files")
+        "acc.json", "accurate_worker.py", "audio.wav", "exit", "input.m4a", "languages.py", "run.sh", "segments.json", "worker.log"))]), "the files")
     same((job / "exit").read_text(), "0\n", "the exit code")
     with wave.open(str(job / "audio.wav")) as w:
         same((w.getnchannels(), w.getframerate(), round(w.getnframes() / 16000)), (1, 16000, 3), "the sound")

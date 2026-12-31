@@ -51,6 +51,7 @@ from pathlib import Path
 # Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
 # the app's signature, and macOS checks it when an update is first opened, after the agents have already run from it.
 sys.dont_write_bytecode = True
+import languages
 import osdep
 from runtime import onnx_engine
 
@@ -260,6 +261,33 @@ def accurate_name() -> str | None:
     if not accurate_id or accurate_id == "off":
         return None
     return (_table("accurate").get(accurate_id) or {}).get("name")
+
+
+# ---------------------------------------------------------------- languages
+
+def languages_of(kind: str, model_id: str | None) -> set[str]:
+    """The languages one model of the catalogue writes. One that names none was made for English alone."""
+    known = (load_catalog() or {}).get("languages") or {}
+    return set(known.get((_table(kind).get(model_id or "") or {}).get("languages"), ())) or {languages.ENGLISH}
+
+
+def draft_languages(model_id: str | None = None) -> set[str]:
+    """What the draft model of this run writes. `model_id` is the one the pipeline uses where no choice was saved."""
+    return languages_of("fast", running_fast or resolve_fast(model_id or "")[0])
+
+
+def accurate_languages(backend: str) -> set[str] | None:
+    """What the accurate model writes, or None where there is no such pass to say no."""
+    if accurate_id == "off":
+        return None
+    if accurate_id:
+        return languages_of("accurate", accurate_id)
+    repo = accurate_repo(backend) or ""   # ACCURATE_MODEL can name one that is not in the catalogue
+    for model_id, spec in _table("accurate").items():
+        if repo in (spec.get("mlx"), spec.get("cuda"), spec.get("cpu")):
+            return languages_of("accurate", model_id)
+    known = (load_catalog() or {}).get("languages") or {}
+    return set(known.get("qwen" if "qwen" in repo.lower() else "cohere" if "cohere" in repo.lower() else "", ())) or {languages.ENGLISH}
 
 
 # Folders FluidAudio uses for Lectern's draft models. The 110M draft is the
