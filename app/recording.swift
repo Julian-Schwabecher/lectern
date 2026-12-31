@@ -26,6 +26,7 @@ struct TranscriptTurn {
     var stored = ""
     /// What Lectern heard, when somebody corrected it.
     var was: String?
+    var language = englishCode
 
     var own: String { label.isEmpty ? speaker : label }
 }
@@ -67,16 +68,16 @@ func loadWords(_ raw: Any?) -> [TranscriptWord] {
 /// Only the words without one share the room between their neighbours, or the whole turn when it has no times.
 func wordStarts(_ turn: TranscriptTurn, count: Int, unclear: Bool) -> [Double] {
     // Nearly every turn is its words with a space between them. Then there is nothing to match, or to split.
-    if !unclear, turn.words.count == count, turn.text == turn.words.lazy.map(\.text).joined(separator: " ") { return turn.words.map(\.start) }
-    let body = turn.text.split(whereSeparator: \.isWhitespace).dropFirst(unclear ? 1 : 0).map(String.init)
+    if !unclear, !writesWithoutSpaces(turn.language), turn.words.count == count, turn.text == turn.words.lazy.map(\.text).joined(separator: " ") { return turn.words.map(\.start) }
+    let body = Array(spokenWords(turn.text, turn.language).dropFirst(unclear ? 1 : 0))
     var out: [Double] = unclear ? [turn.start] : []
     guard !body.isEmpty else { return out }
     // One entry can hold two words, "New York". Older JSON counted the mark as a word.
     var said: [TranscriptWord] = []
     for w in turn.words where w.text != "[unclear]" {
-        let parts = w.text.split(whereSeparator: \.isWhitespace), step = (w.end - w.start) / Double(max(1, parts.count))
+        let parts = spokenWords(w.text, turn.language), step = (w.end - w.start) / Double(max(1, parts.count))
         for (i, part) in parts.enumerated() {
-            said.append(.init(text: String(part), start: w.start + Double(i) * step, end: w.start + Double(i + 1) * step))
+            said.append(.init(text: part, start: w.start + Double(i) * step, end: w.start + Double(i + 1) * step))
         }
     }
     func plain(_ word: String) -> String {
@@ -114,12 +115,13 @@ func wordStarts(_ turn: TranscriptTurn, count: Int, unclear: Bool) -> [Double] {
 
 /// The words of a turn, each with its start.
 func timedWords(_ turn: TranscriptTurn) -> [(text: String, start: Double)] {
-    let tokens = turn.text.split(whereSeparator: \.isWhitespace).map(String.init)
+    let tokens = spokenWords(turn.text, turn.language)
     return Array(zip(tokens, wordStarts(turn, count: tokens.count, unclear: tokens.first == "[unclear]"))).map { (text: $0.0, start: $0.1) }
 }
 
-/// Where the words of a text are, as `split(whereSeparator: \.isWhitespace)` finds them.
-func wordRanges(_ text: String) -> [NSRange] {
+/// Where the words of a text are, as `spokenWords` finds them.
+func wordRanges(_ text: String, _ language: String = englishCode) -> [NSRange] {
+    if writesWithoutSpaces(language) { return spacelessRanges(text) }
     var ranges: [NSRange] = []
     var at = 0, from: Int?
     func endWord() {
@@ -716,7 +718,7 @@ func lectureSpokenText(_ d: [String: Any], markdown: URL) -> String {
         if !math.isEmpty {
             latex.append(math)
             notation.append(renderMathInText(math))
-        } else if !text.isEmpty {
+        } else if !text.isEmpty, d["language"] == nil {   // spoken maths is read in English only
             let converted = convertSpokenMath(text)
             if !converted.spans.isEmpty {
                 latex.append(converted.text)
@@ -746,6 +748,7 @@ func lectureMatchesSearch(_ lecture: PipelineStatus.Lecture, query: String, read
 func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
     let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: lecture.json))) as? [String: Any] ?? [:]
     var turns: [TranscriptTurn] = []
+    let language = d["language"] as? String ?? englishCode
     for (index, raw) in (d["turns"] as? [[String: Any]] ?? []).enumerated() {
         var text = (raw["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { continue }
@@ -758,7 +761,7 @@ func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
         let mathVersion = (d["math_version"] as? Int) ?? (d["math_version"] as? NSNumber)?.intValue ?? 0
         var math = keptDraft || mathVersion < spokenMathVersion ? "" : (raw["math"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var spans = keptDraft || mathVersion < spokenMathVersion ? [] : loadMathSpans(raw["math_spans"])
-        if math.isEmpty {
+        if math.isEmpty, language == englishCode {
             let converted = convertSpokenMath(text)
             if !converted.spans.isEmpty {
                 math = converted.text
@@ -769,7 +772,7 @@ func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
                            start: start, end: jsonSeconds(raw["end"]) ?? start, text: text,
                            words: loadWords(raw["words"]), math: math, mathSpans: spans,
                            label: raw["label"] as? String ?? "", index: index, stored: raw["text"] as? String ?? "",
-                           was: (raw["was"] as? [String: Any])?["text"] as? String))
+                           was: (raw["was"] as? [String: Any])?["text"] as? String, language: language))
     }
     var marks: [TranscriptMark] = []
     for raw in d["marks"] as? [[String: Any]] ?? [] {
@@ -901,7 +904,7 @@ func addTurnSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
     // Added whole, with the times set on it after: adding every word by itself takes three times as long.
     let said = NSMutableAttributedString(string: turn.text, attributes: speech)
     if timed {
-        let words = wordRanges(turn.text)
+        let words = wordRanges(turn.text, turn.language)
         let unclear = words.first?.length == 9 && turn.text.drop(while: \.isWhitespace).hasPrefix("[unclear]")
         for (word, start) in zip(words, wordStarts(turn, count: words.count, unclear: unclear)) {
             said.addAttribute(transcriptTimeKey, value: NSNumber(value: start), range: word)
@@ -1224,7 +1227,7 @@ func renderTranscript(_ doc: TranscriptDoc, showingNotes: Bool, size: CGFloat = 
         if isStudent(turn.own) {
             out.addAttribute(transcriptBlockKey, value: TranscriptBlock(studentColor.withAlphaComponent(0.09)),
                              range: NSRange(location: start, length: out.length - start))
-            if asksSomething(turn.text) { anchors.append(.init(kind: .question, title: turn.text, time: turn.start, location: start)) }
+            if turn.language == englishCode ? asksSomething(turn.text) : turn.text.contains(where: { "?？؟".contains($0) }) { anchors.append(.init(kind: .question, title: turn.text, time: turn.start, location: start)) }
         }
         add("\n", body.merging(turnAttributes(turn, kind: "speech")) { _, new in new })
     }

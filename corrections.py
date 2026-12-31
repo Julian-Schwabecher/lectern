@@ -20,6 +20,8 @@ import difflib
 import re
 import sys
 
+import languages
+
 UNCLEAR = "[unclear]"
 KEPT = ("text", "words", "kept_draft")   # what `was` holds of a turn
 WINDOW = 2.0         # seconds around a paragraph in which another version may have its words
@@ -31,13 +33,13 @@ SMALL_GAP = 0.12     # seconds: a word needs this much, or it takes a part of it
 
 def tokens(text: str) -> list[str]:
     """The spoken words of a turn: the mark at its start is none."""
-    bits = (text or "").split()
+    bits = languages.split(text or "")
     return bits[1:] if bits and bits[0] == UNCLEAR else bits
 
 
 def with_mark(like: str, words: list[str]) -> str:
     marked = (like or "").split()[:1] == [UNCLEAR]
-    return " ".join(([UNCLEAR] if marked else []) + words)
+    return languages.join(([UNCLEAR] if marked else []) + words)
 
 
 def plain(word: str) -> str:
@@ -70,7 +72,7 @@ def heard_words(turn: dict) -> list[dict] | None:
     for w in turn.get("words") or []:
         if not isinstance(w, dict) or not str(w.get("text") or "").strip() or w["text"] == UNCLEAR:
             continue
-        parts, start = str(w["text"]).split(), float(w.get("start") or 0)
+        parts, start = languages.split(str(w["text"])), float(w.get("start") or 0)
         end = float(w["end"]) if w.get("end") is not None else start
         said += spread(parts, start, end) if len(parts) > 1 else [{**w, "text": parts[0], "start": start, "end": end}]
     if not said:

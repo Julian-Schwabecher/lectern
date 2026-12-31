@@ -37,6 +37,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import sys
 sys.dont_write_bytecode = True  # a compiled copy beside it would break the Mac app's signature
+import languages
 import osdep
 from runtime import ffmpeg_bin
 
@@ -313,7 +314,7 @@ def extract_wav(src: Path, dest: Path, start: float, end: float) -> None:
 
 
 def spread_words(text: str, start: float, end: float) -> list[tuple[str, float, float]]:
-    tokens = [t for t in (text or "").split() if t]
+    tokens = [t for t in languages.split(text or "") if t]
     if not tokens:
         return []
     dur = max(end - start, 0.01)
@@ -327,7 +328,7 @@ def punctuated(words: list[tuple[str, float, float]], text: str) -> list[tuple[s
     def plain(token: str) -> str:
         return re.sub(r"\W", "", token).lower()
 
-    written, out = text.split(), list(words)
+    written, out = languages.split(text), list(words)
     match = difflib.SequenceMatcher(None, [plain(w[0]) for w in words], [plain(t) for t in written], autojunk=False)
     for i, j, n in match.get_matching_blocks():
         for k in range(n):
@@ -342,6 +343,8 @@ def words_from_openai(payload: dict, duration: float) -> list[tuple[str, float, 
         if not text:
             continue
         words.append((text, float(item.get("start") or 0), float(item.get("end") or 0)))
+    if words and languages.no_spaces():   # parts of words, which only the text puts together
+        return [w[:3] for w in languages.on_times(str(payload.get("text") or ""), words)]
     if words:
         return punctuated(words, str(payload.get("text") or ""))
     for seg in payload.get("segments") or []:
@@ -402,6 +405,19 @@ def merge_chunk_words(chunks: list[tuple[float, float, list[tuple[str, float, fl
 # ---------------------------------------------------------------- providers
 
 
+def language_for(client: dict) -> str:
+    """The language a client is asked for: that of the lecture's class, or in an English one what the client itself says."""
+    if languages.now != languages.ENGLISH:
+        return languages.now
+    return (client.get("language") or "en").strip() or "en"
+
+
+def who(client: dict) -> list:
+    """The client, as far as its answers depend on it."""
+    return [*(client.get(k) for k in ("kind", "base_url", "model")),
+            client.get("language") if languages.now == languages.ENGLISH else languages.now]
+
+
 def _openai_url(client: dict) -> str:
     base = (client.get("base_url") or PRESETS["openai"]["base_url"]).rstrip("/")
     if base.endswith("/audio/transcriptions"):
@@ -412,7 +428,7 @@ def _openai_url(client: dict) -> str:
 def transcribe_openai(wav: Path, client: dict, prompt: str | None = None,
                       timed: bool = True) -> list[tuple[str, float, float]]:
     audio = wav.read_bytes()
-    language = (client.get("language") or "en").strip() or "en"
+    language = language_for(client)
     model = (client.get("model") or "whisper-1").strip() or "whisper-1"
     lists = not has_times(client) and not model.lower().rpartition("/")[2].startswith("gpt-4o")
 
@@ -457,7 +473,7 @@ def transcribe_openai(wav: Path, client: dict, prompt: str | None = None,
 def transcribe_deepgram(wav: Path, client: dict, prompt: str | None = None) -> list[tuple[str, float, float]]:
     base = (client.get("base_url") or PRESETS["deepgram"]["base_url"]).rstrip("/")
     model = (client.get("model") or "nova-3").strip() or "nova-3"
-    language = (client.get("language") or "en").strip() or "en"
+    language = language_for(client)
     query = f"model={quote(model)}&language={quote(language)}&punctuate=true&smart_format=true"
     # Nova-3 and Flux take "keyterm", one for every term. The models before them take "keywords",
     # which are single words.
@@ -485,7 +501,7 @@ def transcribe_assemblyai(wav: Path, client: dict, prompt: str | None = None) ->
     audio_url = upload.get("upload_url")
     if not audio_url:
         raise RuntimeError("AssemblyAI upload returned no upload_url")
-    body = {"audio_url": audio_url, "language_code": (client.get("language") or "en")}
+    body = {"audio_url": audio_url, "language_code": language_for(client)}
     model = (client.get("model") or "best").strip()
     if model:
         body["speech_model"] = model
@@ -540,7 +556,7 @@ def write_kept(kept: Path | None, data: dict) -> None:
 
 def asked_for(client: dict, prompt: str | None) -> str:
     """What an answer depends on besides the sound. With another model or other words the old answers are void."""
-    return json.dumps([client.get(k) for k in ("kind", "base_url", "model", "language")] + [prompt])
+    return json.dumps([*who(client), prompt])
 
 
 def transcribe_words(wav: Path, client: dict, prompt: str | None = None, kept: Path | None = None) -> list[tuple[str, float, float]]:
@@ -579,7 +595,7 @@ def transcribe_text(wav: Path, client: dict, prompt: str | None = None) -> str:
         words = transcribe_openai(wav, client, prompt, timed=False)
     else:
         words = transcribe_words(wav, client, prompt)
-    return " ".join(t for t, _s, _e in words).strip()
+    return languages.join(t for t, _s, _e in words).strip()
 
 
 def check_url(client: dict) -> str:

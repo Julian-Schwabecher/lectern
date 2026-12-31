@@ -27,6 +27,7 @@ enum DownloadTrouble: Equatable {
     case network        // nothing answers
     case metered        // a phone's hotspot or Low Data Mode: the overnight part is gigabytes, so it waits
     case disk(Int64)    // the free space it needs, in bytes
+    case gone           // Hugging Face no longer has the version of a model that this Lectern uses
     case other          // the log says what
 }
 
@@ -392,11 +393,13 @@ final class Downloads {
         keepAwake()
     }
 
-    /// The installers and models.py end with 75 when nothing answers and 28 when the disk is full.
+    /// The installers and models.py end with 75 when nothing answers and 28 when the disk is full, and models.py with 69 when
+    /// the version of a model that it wants is gone.
     private func reason(_ step: DownloadStep, _ p: Process) -> DownloadTrouble {
         if let plan, let short = missingSpace(step, plan) { return .disk(short) }
         if p.terminationReason == .exit, p.terminationStatus == 28, let plan { return .disk(missing(step, plan) + spare) }
         if p.terminationReason == .exit, p.terminationStatus == 75 { return .network }
+        if p.terminationReason == .exit, p.terminationStatus == 69 { return .gone }
         return isOnline() ? .other : .network
     }
 
@@ -551,6 +554,7 @@ func downloadSentence(night: Bool, _ trouble: DownloadTrouble?, free: Int64 = 0,
     case .metered: return "The overnight model waits, because this Mac is on a hotspot or in Low Data Mode."
     case .disk(let needed):
         return "\(night ? "The overnight model needs" : "Transcripts need") \(formatDownloadBytes(roundedRoom(needed, .up))) of free space, and this Mac has \(formatDownloadBytes(roundedRoom(free, .down)))."
+    case .gone: return "Lectern could not download \(what), because Hugging Face no longer has the version that this Lectern uses. An update of Lectern can bring another one."
     case .other: return "Lectern could not download \(what), and tries again by itself. Details are in the log."
     case nil: return "Downloading \(what)" + (how.isEmpty ? "." : ": \(how.joined(separator: ", ")).")
     }

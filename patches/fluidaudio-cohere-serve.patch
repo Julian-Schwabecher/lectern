@@ -1,5 +1,5 @@
 diff --git a/Sources/FluidAudioCLI/Commands/ASR/Cohere/CohereTranscribeCommand.swift b/Sources/FluidAudioCLI/Commands/ASR/Cohere/CohereTranscribeCommand.swift
-index 68f42f2..beb8df8 100644
+index 68f42f2..a26d536 100644
 --- a/Sources/FluidAudioCLI/Commands/ASR/Cohere/CohereTranscribeCommand.swift
 +++ b/Sources/FluidAudioCLI/Commands/ASR/Cohere/CohereTranscribeCommand.swift
 @@ -15,7 +15,8 @@ enum CohereTranscribeCommand {
@@ -39,7 +39,7 @@ index 68f42f2..beb8df8 100644
          await transcribe(
              audioFile: audioFile,
              encoderDir: URL(fileURLWithPath: encDir),
-@@ -212,6 +233,75 @@ enum CohereTranscribeCommand {
+@@ -212,6 +233,77 @@ enum CohereTranscribeCommand {
          )
      }
  
@@ -95,6 +95,8 @@ index 68f42f2..beb8df8 100644
 +                        chunking: chunking,
 +                        skipSilentWindows: skipSilentWindows,
 +                        maxConcurrency: maxConcurrency)
++                    // The pieces of a Japanese or Chinese word have no spaces to tell "deep learning" by.
++                    if language?.writesWithoutSpaces == true { print(result.text) }
 +                    if let words = result.wordTimings {
 +                        for word in words {
 +                            print(String(format: "[%8.2f - %8.2f] %@", word.startTime, word.endTime, word.word))

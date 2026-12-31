@@ -847,10 +847,9 @@ After the accurate pass, two more things change:
   - Words that every lecture of the class uses ("notes", "example") don't count, and a
     lecture needs two strong matches before it gets any markers. So a lecture whose slides
     aren't in its course folder gets none, rather than wrong ones.
-  - PDF pages need `pdftotext`, which is part of poppler, a free tool: with
-    [Homebrew](https://brew.sh) installed, run `brew install poppler` in Terminal once.
-    PowerPoint decks are read from the slide XML, so they work without it. The extracted text is cached in
-    `~/Library/Caches/meeting-transcriber-slides/`.
+  - PDF pages are read with PDFKit, which is part of macOS, and PowerPoint decks from the slide XML.
+    Nothing has to be installed. The extracted text is cached in `~/Library/Caches/meeting-transcriber-slides/`.
+    A PDF that is damaged, needs a password, or holds only pictures (a scan) gives no markers.
   - When the accurate model is Qwen3-ASR or a cloud client, it also gets the distinctive words of
     an attached deck as hints. Cohere takes none. A cloud client gets 40 terms in all, and the
     class's word list comes first. `SLIDE_TERMS=1` does the same for matched
@@ -1041,6 +1040,7 @@ those wait for the full recording.
 | `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model runs. This Mac makes the live draft, also when a cloud client writes the one after Stop |
 | `asr_model` | Draft model id that runs |
 | `class` | Class or recording name passed at start. `null` when none was given |
+| `language` | The language it is heard in, as a code such as `fr`. Omitted when that is English |
 | `words` | Words drafted so far, each with `text`, `start`, `end`, `guessed` (`true` when the time was filled in, not measured), and `confidence` (`null` when the model gave none) |
 
 ```json
@@ -1111,7 +1111,7 @@ One schema covers the draft, `.fast.json`, and the accurate file.
 read this file instead of walking folders. Lectern replaces it atomically whenever
 it writes or renames a transcript. It holds `updated`, the time of that write in
 seconds since 1970, and `lectures`, newest first. Each entry has `stem`, `id`,
-`class`, and `unsorted`; the `json`, `md` and `srt` paths relative to
+`class`, `language` when it is not English, and `unsorted`; the `json`, `md` and `srt` paths relative to
 `Transcripts/`; `pass`, which is `accurate` after the accurate pass and `draft`
 for everything else, also when that pass is off; `quality`, the audio-quality
 rating, `null` on a draft; `alternate_of`, `null` except on the second recording
@@ -1146,6 +1146,7 @@ fields:
 | `asr_model` | Draft model id that ran: `cohere-nano`, `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](#models)). Below macOS 14, a Nano choice writes `v2`. Below macOS 15, a Redux choice writes `v3`. A cloud draft writes the client's name and model |
 | `accurate_model` | Accurate-pass choice: a catalogue id such as `cohere2`, `off` when that pass is off, or a cloud client's name and model. On a draft this is the pass that will run |
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
+| `language` | The language it was transcribed in, as a code such as `fr`. Omitted when that is English |
 | `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
 | `speakers` | The names used in `turns`: `Instructor` first when there is one, then the others by number. A name somebody gave stands where Lectern's own label would |
 | `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, only the questions students ask are kept, and a co-lecturer or guest who speaks at length is kept in full |
@@ -1550,7 +1551,7 @@ Linux distributions have them):
 curl -LsSf https://astral.sh/uv/install.sh | sh
 uv venv --python 3.12 ~/meeting-asr/venv
 uv pip install --python ~/meeting-asr/venv/bin/python 'transformers[torch,audio]>=5.27.0' soundfile numpy
-~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('CohereLabs/cohere-transcribe-2.0')"
+~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('CohereLabs/cohere-transcribe-2.0', revision='e7a14c47621a0b2f905fe22e42f601ac0e218201')"
 ```
 Then authorize the Mac's key on it (`ssh-copy-id me@gpu-box`) and name it in Settings → General →
 **Accurate pass** → Another machine (`me@gpu-box`). That writes `ACCURATE_HOST` into
@@ -1659,6 +1660,11 @@ every download the current choice does not need. Models in use stay, except lect
 which can be removed. A removed model downloads again the next time it is needed. Draft and speaker-label files live in
 `~/Library/Application Support/FluidAudio/Models/`. Accurate-pass and lecture-naming weights live in the
 Hugging Face cache (`~/.cache/huggingface/hub/`).
+`models.json` names one exact version (a commit on Hugging Face) for every model, under `revisions`, so two Macs with the same
+Lectern download the same files and a newer version comes only with an update. The pyannote speaker labels are the exception: the
+version of FluidAudio inside the app names theirs. A model that is already here stays in use, whichever version it is,
+and is not downloaded again. If Hugging Face no longer has a version, Lectern says so and the recording waits in the Inbox, or its
+draft stays. A model of your own in `ACCURATE_MODEL` or `NAMER_MODEL` comes in its newest version.
 `MODEL_FAST` and `MODEL_ACCURATE` override the file for one run (`110m`, `qwen06`, `off`, …).
 With no file, `ASR_MODEL` / `ACCURATE_MODEL` still apply, which is how an existing install
 behaves until the window is used.
@@ -1742,24 +1748,38 @@ Cohere Transcribe 2.0 overnight.
 
 ### Languages
 
-Lectern is made for lectures in English. There is no language setting. Both Cohere Transcribe passes
-(Nano and 2.0, on this Mac and on a GPU host) and Qwen3-ASR are told the language is English, and so
-is a cloud client unless its entry in `cloud-clients.json` sets another `language`. The check that
-decides which student turns a lecture keeps also looks for English words.
+Each class has a language, and it is English until you choose another one under **Settings → Dictionary**. The menu there offers only the languages that the draft model and the accurate model you chose both know. Both passes and the live draft are then told that language, on this Mac and on a GPU host. So is a cloud client, unless its entry in `cloud-clients.json` names a language of its own.
 
-For another European language, choose a 25-language Parakeet draft (Ultra, v3 or Redux), which is not
-told a language, and set the accurate pass to Off. The choice is for all your lectures, not per class.
+What the models know:
 
-The models can read more than Lectern asks of them:
-
-- **Cohere Transcribe 2.0 and Nano:** Arabic, Chinese, Dutch, English, French, German, Greek,
-  Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese.
-- **Parakeet v3:** 25 European languages: Bulgarian, Croatian, Czech, Danish, Dutch, English,
-  Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese,
-  Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish, Russian and Ukrainian.
-  Ultra and Redux are listed with 25 European languages too.
+- **Cohere Transcribe 2.0 and Nano**, the default pair: 14 languages: Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, and Vietnamese.
+- **Parakeet Ultra, v3, and Redux:** 25 European languages: Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish, and Ukrainian. They are not told which one it is; they find out by themselves.
+- **Qwen3-ASR:** Arabic, Chinese, Czech, Danish, Dutch, English, Finnish, French, German, Greek, Hungarian, Italian, Japanese, Korean, Polish, Portuguese, Romanian, Russian, Spanish, Swedish, and Vietnamese. The model card lists more; these are the ones Lectern offers.
 - **Parakeet v2 and 110M:** English only.
-- **Qwen3-ASR:** several languages, but Lectern asks it for English.
+
+**When a model does not know the language.** If the draft model does not, a recording of that class waits in the Inbox, and **Activity** says why. It is never transcribed as English. If only the accurate model does not, the draft is the finished transcript. The Dictionary page warns about both. For Russian, Swedish, and the other languages that Cohere does not know, use Parakeet Ultra for the draft and a Qwen3-ASR model for the accurate pass, or turn that pass off.
+
+**What is left out.** These steps are made for English, so a lecture in another language does not get them:
+
+- Keeping only the questions of students. Everything that was said stays in the transcript.
+- Spoken maths as formulas. It stays in words.
+- Slide markers, from a deck you attached or from the course's PDFs.
+- Words from the class's word list as a hint for Parakeet. Corrections after a colon still work.
+- The offer to add a word you corrected to the word list.
+- The words-a-minute part of the quality rating.
+
+The short topic in the file name is written in the lecture's language by the same small model. In a small try it was good in most languages and clumsy in Arabic, Greek, and Russian. Study notes, if you turned them on, are asked for in that language too; that has not been tried.
+
+**A recording without a class.** Lectern has to know the language before it hears the words. It takes the class that your timetable has at that time. Without one, it takes the language that all your classes share, or else English. If the words then show that the recording belongs to a class in another language, it is transcribed again in that one.
+
+**Changing the language later.** New recordings use the new language, and a draft that still waits for the accurate pass is made again. Finished transcripts stay as they are. To do those again too, type this in the [window for scripts](#running-a-script-by-hand). The old files move to `Replaced/language/`, and a recording that is gone keeps its transcript:
+
+```sh
+./transcribe_meetings.py --in-language "Calculus" --dry-run
+./transcribe_meetings.py --in-language "Calculus"
+```
+
+How well it works is on [Accuracy](guide/accuracy.html#other-languages). No lecture in another language has been measured, only sentences read aloud.
 
 ## Settings
 
@@ -1952,6 +1972,7 @@ rename it, edit its `@` lines). There is also an optional
 | `@about: …` | One line on the course, used when telling classes apart |
 | `@folder: ~/School/MATH101/Lectures` | The class's folder for lectures (optional). Copies of its transcripts go there, and it turns on Instructor and Student labels, study notes, and more: see [Copies in your course folders](#copies-in-your-course-folders) |
 | `@sources: ~/School/MATH101` | A folder of course files that **Refresh from documents** reads for new terms (optional) |
+| `@language: fr` | The language of the class's lectures, when it is not English: a code (`fr`) or a name (`French`). The Dictionary page writes this line. See [Languages](#languages) |
 | `@remind: lectures, tutorials` | Which calendar events get a record reminder (default: lectures) |
 | `@noclass` | Vocabulary for a folder that isn't a class (see below). **One-off recording** writes this. |
 

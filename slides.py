@@ -16,10 +16,12 @@ Pages are compared with the transcript by TF-IDF cosine similarity, plain Python
   extra hotwords for the accurate model. Course-folder terms stay off unless SLIDE_TERMS=1.
   An attached deck always contributes its terms: the student named that lecture's slides.
 
-PDF pages need pdftotext (poppler, from Homebrew). PPTX pages are read from the slide XML,
-so a PowerPoint deck still matches when poppler is missing. Extracted text is cached per
-file in ~/Library/Caches/meeting-transcriber-slides/. A file that can't be read is left out,
-and tried again the next time.
+PDF pages are read with PDFKit, which is part of macOS, through the small program tools/pdftext.swift.
+On Windows it is pypdf, which comes with Lectern's Python. PPTX pages are read from the slide XML.
+Extracted text is cached per file in ~/Library/Caches/meeting-transcriber-slides/; what an earlier
+version stored there from pdftotext stays in use, because the markers come out as good.
+A file that can't be read (damaged, or locked with a password) is left out, and tried again the
+next time. One with only pictures has no words to match, so it gives no markers.
 """
 
 from __future__ import annotations
@@ -40,7 +42,7 @@ from xml.etree import ElementTree
 import sys
 sys.dont_write_bytecode = True  # a compiled copy beside it would break the Mac app's signature
 import osdep
-from runtime import beside
+from runtime import beside, own_program
 
 CACHE = Path(os.environ.get("CACHES_DIR") or osdep.caches_dir()).expanduser() / "meeting-transcriber-slides"
 FOLDERS = ("Slides", "Resources", "Other")
@@ -76,7 +78,7 @@ def _cache_key(path: Path) -> str:
 
 def _read_cache(cached: Path) -> list[str] | None:
     """The stored pages, or None when they have to be read from the file again: nothing is stored,
-    it was written only halfway, or it is the empty list that a failed pdftotext once left there."""
+    it was written only halfway, or it is the empty list that a failed read once left there."""
     try:
         pages = json.loads(cached.read_text())
     except (OSError, ValueError):
@@ -109,14 +111,18 @@ def _cached_pages(path: Path, extract) -> list[str]:
 
 
 def pdf_pages(pdf: Path) -> list[str]:
-    """Text of each page, cached by path + size + modification time. Raises when pdftotext fails."""
+    """Text of each page, cached by path + size + modification time. Raises when it can't be read."""
     def extract() -> list[str]:
+        kit = None if osdep.WINDOWS else own_program("pdftext", "PDFKit")
+        if kit:
+            p = subprocess.run([str(kit), str(pdf)], capture_output=True, timeout=120, check=True)
+            return json.loads(p.stdout)["pages"]
         exe = shutil.which("pdftotext")
         if osdep.WINDOWS and not exe:   # as good as nobody has it there. pypdf comes with Lectern's Python
             import pypdf
             return [page.extract_text() for page in pypdf.PdfReader(pdf).pages]
-        exe = exe or "/opt/homebrew/bin/pdftotext"
-        p = subprocess.run([exe, "-q", str(pdf), "-"], capture_output=True, encoding="utf-8", errors="replace",
+        # Linux, or a checkout on a Mac without a Swift compiler
+        p = subprocess.run([exe or "pdftotext", "-q", str(pdf), "-"], capture_output=True, encoding="utf-8", errors="replace",
                            timeout=120, check=True)
         return p.stdout.split("\f")
     return _cached_pages(pdf, extract)

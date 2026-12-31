@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import json
 
+import languages
+
 SYSTEM = """You turn a university lecture transcript into study notes for the student who recorded it.
 Use only what the transcript says; never add facts from your own knowledge. The transcript was
 made by speech recognition and has errors: where a technical term is probably misheard, give
@@ -70,7 +72,9 @@ def prompt(transcript: dict, course: str, lecture: str) -> str:
         unclear = bool(t.get("kept_draft")) or spoken.startswith("[unclear]")
         mark = "[unclear] " if unclear and not spoken.startswith("[unclear]") else ""
         lines.append(f"[{mmss(t['start'])}] {t['speaker']}: {mark}{spoken}")
-    return (f"Course: {course}\nLecture: {lecture}\n\nWrite the study notes for this transcript. "
+    code = transcript.get("language")   # only there when it is not English
+    language = f"The lecture is in {languages.name(code)}: write the notes in {languages.name(code)}. " if code else ""
+    return (f"Course: {course}\nLecture: {lecture}\n\nWrite the study notes for this transcript. {language}"
             f"'at' is the [mm:ss] where it was said; 'when' is the date or time the notice is about, "
             f"as said (or \"\" if none).\n\n" + "\n".join(lines))
 
