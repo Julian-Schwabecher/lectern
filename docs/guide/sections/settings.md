@@ -25,7 +25,7 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 
 **Where should recordings go?** offers **iCloud Drive**, **This Mac only** (`Documents/Lectern`), or **Another folder**. Transcripts go in the same folder as the recordings. After a change, what is transcribed already stays where it is, and a draft there stays a draft. New recordings go in the new folder, and those that still wait or that failed move there. A folder without word lists gets copies of yours. For a folder on a disk that isn't connected, the page asks you to connect it.
 
-**Which model?** offers the pair recommended for this Mac, the other pair, and **Draft only**, each with the size of its download. A pair picked in **Settings → Models** has a row here too. When a cloud client does one of the passes, the page names it: that pass stays with the client, whatever you pick here. Parakeet, Qwen3-ASR, and the other models are on [Models](models.html). The choice is saved to `~/Library/Application Support/Lectern/models.json`.
+**Which model?** offers the pair recommended for this Mac, the other pair, and **Draft only**, each with the size of its download. A pair picked in **Settings → Models** has a row here too. When a cloud client does one of the passes, the page names it: that pass stays with the client, whatever you pick here. On an [Intel Mac](intel.html) this page is **Transcripts are made at night** and has one model. Parakeet, Qwen3-ASR, and the other models are on [Models](models.html). The choice is saved to `~/Library/Application Support/Lectern/models.json`.
 
 **Would you like this Mac to wake at 1:30 am?** is a switch, off until you turn it on. The accurate pass runs overnight, only while this Mac is awake and plugged in. If you turn it on, macOS asks for your password when you click **Save**, and the wake replaces any other scheduled wake. Switching it off asks for your password too, and removes the wake. With **Draft only** or **Fast drafts only**, or when a cloud client or a GPU machine makes the accurate version, nothing runs at night on this Mac, so the switch is there only while the wake is still set. A draft that is set to wait for the night needs the wake too, and then the switch is always there. The same wake is also in [Transcription](#transcription-claude-and-classes).
 
@@ -33,7 +33,7 @@ Python and ffmpeg, the draft model, and speaker labels download first, then the 
 
 ## Transcription, Claude and Classes
 
-These three parts of **Settings → General** hold what **Set up…** doesn't ask: when to transcribe, a GPU machine, the overnight wake, Claude, where class times come from, and word lists from course files. A change counts at once, and what it still needs downloads in the background. A change under **Transcription** or **Claude** starts Lectern's background jobs again, so a pass that is running can start over. Before **Set up…** is finished they can't be changed.
+These three parts of **Settings → General** hold what **Set up…** doesn't ask: when to transcribe, a GPU machine, the overnight wake, Claude, where class times come from, and word lists from course files. A change counts at once, and what it still needs downloads in the background. A change under **Transcription** or **Claude**, except to the wake, starts Lectern's background jobs again, so a pass that is running can start over. Before **Set up…** is finished they can't be changed.
 
 | In the app | Variable | Default |
 |---|---|---|
@@ -75,7 +75,7 @@ These choices are kept with the app's own preferences, not in the agents or `set
 
 **Rerun onboarding…** plays the first-launch walkthrough again, like **Help → How Lectern works…**. It changes nothing.
 
-**Factory reset…** asks first, then puts every setting back to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app icon, the recommended models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar sign-in). It first turns off the [link to your iPhone and iPad](#iphone-and-ipad), the same way the switch does. Recordings, transcripts, word lists, downloaded models, the private runtime, and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
+**Factory reset…** asks first, then puts every setting back to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app icon, the recommended models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar sign-in). A timetable you added goes too. It first turns off the [link to your iPhone and iPad](#iphone-and-ipad), the same way the switch does. Recordings, transcripts, word lists, downloaded models, the private runtime, and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
 
 ## Advanced settings…
 
@@ -101,7 +101,7 @@ These choices are kept with the app's own preferences, not in the agents or `set
 | `CLAUDE_BIN` | auto | Where the `claude` binary is (default `~/.local/bin/claude`, or PATH) |
 | `ACCURATE_REMOTE_DIR` | `meeting-asr` | On the GPU host, the folder under `$HOME` holding `venv/` and `jobs/` |
 | `ACCURATE_WAIT_MINUTES` | `10` | How long one run keeps collecting the jobs it sent before it hands back to the 30-minute schedule |
-| `STUCK_MINUTES` | `120` | (Watchdog) How long a recording may sit in the Inbox. With **Draft: Overnight**, a day longer |
+| `STUCK_MINUTES` | `120` | (Watchdog) How long a recording may sit in the Inbox. With **Draft: Overnight**, and on an Intel Mac, a day longer |
 | `STALE_MINUTES` | `60` | (Watchdog) How long the Mac may be awake without the fast pass finishing a run |
 | `DRAFT_DAYS` | `3` | (Watchdog) Days a lecture may stay a fast draft |
 | `REPEAT_HOURS` | `6` | (Watchdog) Hours between repeat notifications for the same problem (drafts: 24) |
@@ -150,8 +150,8 @@ export CLASSIFIER=rules NOTES=0
 
 - The first line goes to the scripts. A Lectern you built yourself is in `~/Applications/Lectern.app`.
 - The second puts Lectern's own Python first.
-- The third is the folder you chose in **Set up…**. This is the default one.
-- The last keeps Claude off in this window. In 0.0.18 a script run by hand does not know which Claude boxes you ticked: without this line it sorts and writes study notes with Claude whenever the `claude` command is installed.
+- The third is the default recordings folder. If you chose another one in **Set up…**, put that there.
+- The last keeps Claude off in this window, also when its boxes are ticked. In 0.0.18 a script run by hand does not know which Claude boxes you ticked: without this line it sorts and writes study notes with Claude whenever the `claude` command is installed.
 
 The models, the cloud clients, and the naming scheme need no line. The scripts read those choices themselves.
 
@@ -172,7 +172,8 @@ To transcribe a file by hand, without moving it anywhere:
 | Cloud clients | `~/Library/Application Support/Lectern/cloud-clients.json`; keys in `cloud-keys.json` (mode 0600) |
 | Naming scheme | `~/Library/Application Support/Lectern/naming.json` |
 | App icon, hotkeys, menu bar, reminder, audio, class colours and icons | the app's own preferences |
-| Canvas token | `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you) |
+| Canvas | `~/Library/Application Support/Lectern/canvas.json`; the token in `canvas-token.json` (readable only by you) |
+| Uploaded timetable | `~/Library/Application Support/Lectern/schedule-upload.json` |
 | Google Calendar sign-in | `~/Library/Application Support/Lectern/google-calendar-tokens.json` (readable only by you) |
 
-A re-install keeps an existing agent's settings and refreshes only its program paths. Choices saved in Set up… or Settings before the agents existed are applied to them.
+A re-install refreshes the program paths in an existing agent and applies the choices in `setup.json` again. What else is set in the agent stays.
