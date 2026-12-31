@@ -161,8 +161,8 @@ Everything else is a choice in the app (the **Lectern** menu, or **Settings → 
 - **Advanced settings…**: speaker labels, sorting thresholds, Claude's models and timeouts, the
   GPU machine's folder, the watchdog's thresholds. See [Settings](#settings).
 
-Re-running `install.sh` is safe: an agent that exists keeps its settings, and only its program
-paths are refreshed. Choices saved in Set up… or Settings before the agents existed are applied to them.
+Re-running `install.sh` is safe: it refreshes the program paths in an existing agent and applies the
+choices in `setup.json` again. What else is set in the agent stays.
 
 The log is in `~/Library/Logs/meeting-transcriber.log`. On a new Mac nothing is
 processed until Lectern's tools have arrived; **Today** says what is still downloading. After that, no `processing` lines
@@ -374,8 +374,8 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
   it found; **Edit → Find in Transcript…** (⌘F) searches the open one.
   The line under the title says **Draft** or **Final**.
   Draft is the fast pass's text, which the accurate pass replaces when it runs; Final means
-  the accurate pass wrote it, so no later pass replaces it. On an Intel Mac, the night's transcript
-  is Final. To use a transcript in another app:
+  the accurate pass wrote it, so no later pass replaces it. [On an Intel Mac](#on-an-intel-mac), the
+  night's transcript is Final, unless a GPU machine or a cloud client does the accurate pass. To use a transcript in another app:
   **Copy** (⇧⌘C) puts its Markdown on the clipboard, or the notes' Markdown while
   the notes are showing. **Share** (the arrow icon) hands the `.md` file to the share menu
   (Mail, Messages, AirDrop, Notes and so on). Dragging a row out of the list drops the
@@ -919,8 +919,9 @@ After the accurate pass, two more things change:
     send a notification.
   - `NOTES=1 ./transcribe_meetings.py --notes [--limit N]` writes the notes that are still missing
     [by hand](#running-a-script-by-hand). Unticking the box turns them off.
-  - Claude gets the whole transcript with its speakers and times, the slide markers, and the
-    course name and date, never the audio. A 50-minute lecture takes about 25 s.
+  - Claude gets the whole transcript with its speakers' names and times, the slide markers,
+    the class's name, the name of the folder its course folder is in, and the lecture's date and time (or its
+    name, without a date), never the audio. A 50-minute lecture takes about 25 s.
 
 - **Two recordings of one lecture** (the menu bar app and a file you dropped in, say) are
   recognised after the accurate pass: the same class, with an `@folder:` line, at least 10
@@ -2130,7 +2131,8 @@ A recording belongs to a class if, checked in this order:
    is used only when it scores at least 0.55 (`SEM_MIN`), leads the runner-up by
    0.05 (`SEM_GAP`), and is closer than a club meeting, a conference talk, or a
    deadline announcement. This rule works for lectures in English only. A recording whose name already contains the class is not
-   re-sorted. **New recording** on **Today** names no class, so these rules sort it.
+   re-sorted. **New recording** on **Today** names no class, so these rules sort it. If you choose it
+   while a class is on, the weekly slot doesn't count, only what was said.
 
 If the timetable and the content each name a different class, the file is left
 unsorted. Unsorted files land in `Transcripts/` directly and the log says why

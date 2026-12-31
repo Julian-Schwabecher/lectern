@@ -21,7 +21,7 @@ index 993d825..2b07b27 100644
  These features do send something. Each is off until you set it up:
  
 @@ -141,6 +141,7 @@ These features do send something. Each is off until you set it up:
- | Study notes from Claude | The transcript's text, with the class's name and the date, never the audio | Settings → General → Claude |
+ | Study notes from Claude | The transcript's text with the speakers' names and times, the slide markers, the class's name, the name of the folder its course folder is in, and the lecture's date and time (or its name, without a date), never the audio | Settings → General → Claude |
  | Canvas | Your access token, to your school's Canvas | Settings → Integrations |
  | The link to your iPhone and iPad, which can't be turned on in 0.0.22 yet | The transcript and state of each recording from your iPhone or iPad, and this Mac's name, to your own private iCloud | Settings → Integrations |
 +| Lectern account | Your email address, and your transcripts, titles, classes, marks, word lists and chosen settings, encrypted on your Mac so that we can't read them. Never the audio | Settings → Account |
@@ -300,7 +300,7 @@ index f8cabe9..149d290 100644
 +        <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-7" aria-describedby="pd-7" data-to="our server"></button>
 +      </div>
        </div>
-       <p class="pv-note" id="pv-note">These switches only show what each choice sends. Lectern also checks for updates about once an hour and downloads its models once. Neither sends a recording. Report a problem, in the Help menu, opens a form on GitHub with your versions of Lectern and macOS, your chip and your memory filled in. <a href="guide/privacy.html">Privacy in full</a></p>
+       <p class="pv-note" id="pv-note">These switches only show what each choice sends. Lectern also checks for updates about once an hour and downloads them, and it downloads its tools and models. None of that sends a recording. Report a problem, in the Help menu, opens a form on GitHub with your versions of Lectern and macOS, your chip and your memory filled in. Suggest something does the same with only the version of Lectern. <a href="guide/privacy.html">Privacy in full</a></p>
      </div>
 diff --git a/tools/build_docs.py b/tools/build_docs.py
 index 55d62a9..51d3d9e 100644
