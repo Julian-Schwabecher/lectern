@@ -28,6 +28,7 @@ sealed class FakeCapture(string name, bool canPause = false) : ICapture
     }
     /// <summary>Says `seconds` of a tone, or of silence.</summary>
     public void Say(double seconds, short loud = 8000) { var s = new short[(int)(seconds * Wav.Rate)]; Array.Fill(s, loud); _heard!(s); }
+    public void Hear(short[] sound) => _heard!(sound);
     public void Unplug() => _ended!(new IOException("gone"));
     public void Dispose() => Disposed = true;
 }

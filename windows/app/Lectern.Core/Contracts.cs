@@ -21,7 +21,11 @@ public sealed record AudioSource(string Id, string Name, bool IsApp);
 /// <summary>Class null: the class or event that is on now, and without one the transcript names it. Class "": New recording,
 /// chosen by hand while a class can be on. "One-off": a one-off. Anything else is a class or an event by name.
 /// Source null: the microphone of Settings.</summary>
-public sealed record RecordingRequest(string? Class, AudioSource? Source);
+public sealed record RecordingRequest(string? Class, AudioSource? Source)
+{
+    /// <summary>A name of its own, that is no class. It wins over Class.</summary>
+    public string? Title { get; init; }
+}
 
 public sealed record RecorderStatus(RecorderState State, string? Title, TimeSpan Elapsed, double Level, string? Warning);
 

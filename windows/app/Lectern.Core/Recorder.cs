@@ -9,7 +9,7 @@ public sealed record CutShort(string Why, RecordingRequest Again, ClassSlot? Slo
 /// Records a lecture. The sound goes to the disk as it is heard, with a ticket beside it, so that whatever ends this
 /// process, the next start can save it. Nothing here may lose sound: when in doubt it keeps recording, or keeps the file.
 /// </summary>
-public sealed class Recorder : IRecorder, IDisposable
+public sealed partial class Recorder : IRecorder, IDisposable
 {
     /// <summary>Digital silence. A quiet room is far above it.</summary>
     const double Silence = -100;
@@ -37,6 +37,12 @@ public sealed class Recorder : IRecorder, IDisposable
         /// <summary>Which capture is meant when an old one still calls.</summary>
         public int Turn;
         public bool Reopening;
+        public double? Volume;
+        public IKeyTimes? Keys;
+        public RecordingClock Place = new();
+        /// <summary>The copy with softer typing that is made of this one, and where in it keys were pressed.</summary>
+        public string? Softened;
+        public IReadOnlyList<double> Typed = [];
     }
 
     readonly Func<LecternPaths> _where;
@@ -122,8 +128,10 @@ public sealed class Recorder : IRecorder, IDisposable
                     Level = new SoundLevel(_clock), Awake = _power.KeepAwake("Lectern is recording"),
                     Automatic = !app && string.IsNullOrEmpty(chosen), Began = _clock.GetTimestamp(), LastTick = _clock.GetTimestamp(),
                 };
+                if (!app) run.Keys = WatchKeys();
                 try { Open(run, ways); }
-                catch { run.Awake.Dispose(); throw; }
+                catch { run.Awake.Dispose(); run.Keys?.Stop(); throw; }
+                if (!app) run.Volume = VolumeOf(run.InputId);
                 RecordingFiles.WriteCapture(wav, Capture(run));
                 try { if (ticket.Event is { } name) _timetable.EnsureEvent(name); }
                 catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: no word list for the one-off: {e.Message}"); }
@@ -154,6 +162,7 @@ public sealed class Recorder : IRecorder, IDisposable
 
     RecordingTicket TicketFor(RecordingRequest request, DateTimeOffset now)
     {
+        if (request.Title?.Trim() is { Length: > 0 } title) return new() { StartedAt = now, Name = title, Named = true };
         var at = now.LocalDateTime;
         var on = _timetable.OnNow(at);
         var ticket = new RecordingTicket { StartedAt = now };
@@ -192,6 +201,7 @@ public sealed class Recorder : IRecorder, IDisposable
                     {
                         if (Volatile.Read(ref run.Turn) != turn) return;
                         run.Level.Heard(samples);
+                        if (run.Keys is not null) run.Place.Heard(capture!.HeardAt ?? Seconds(_clock.GetTimestamp()) - (double)samples.Length / Wav.Rate, run.Writer.Seconds);
                         run.Writer.Add(samples);
                     },
                     error => { if (Volatile.Read(ref run.Turn) == turn) Task.Run(() => CaptureEnded(run, turn, error)); });
@@ -340,7 +350,8 @@ public sealed class Recorder : IRecorder, IDisposable
         }
     }
 
-    static CaptureInfo Capture(Running run) => new(run.App, run.App ? null : run.Capture.Name, run.InputId, run.Automatic, run.Silent);
+    CaptureInfo Capture(Running run) => new(run.App, run.App ? null : run.Capture.Name, run.InputId, run.Automatic, run.Silent, BitRate())
+        { Volume = run.Volume, Softened = run.Softened };
 
     // MARK: the end
 
@@ -359,13 +370,13 @@ public sealed class Recorder : IRecorder, IDisposable
     bool End(Running run, bool convert, string? why, out string? dest)
     {
         dest = null;
-        if (!Close(run)) return false;
-        dest = Save(run.Wav, run.Ticket, convert, why);
+        if (!Close(run, soften: convert && !_ending)) return false;
+        dest = Save(run.Wav, run.Ticket, convert, why, run);
         return true;
     }
 
     /// <summary>After this the sound and all that belongs to it are on the disk, whatever happens next.</summary>
-    bool Close(Running run)
+    bool Close(Running run, bool soften = false)
     {
         lock (_gate)
         {
@@ -378,6 +389,7 @@ public sealed class Recorder : IRecorder, IDisposable
         var whole = run.Writer.Close();
         if (run.SilentFrom is { } from && run.Writer.Seconds > from) run.Silent.Add(new(from, run.Writer.Seconds));
         run.Awake.Dispose();
+        TakeKeys(run, soften);
         if (!whole) Log.Write($"record: {run.Writer.SecondsLost:0} s of {Path.GetFileName(run.Wav)} could not be written");
         try
         {
@@ -391,7 +403,7 @@ public sealed class Recorder : IRecorder, IDisposable
         return true;
     }
 
-    string? Save(string wav, RecordingTicket ticket, bool convert, string? why)
+    string? Save(string wav, RecordingTicket ticket, bool convert, string? why, Running? run = null)
     {
         lock (_gate) _saving[wav] = null;
         ShowIdle();
@@ -402,11 +414,13 @@ public sealed class Recorder : IRecorder, IDisposable
             {
                 // Before the file lands in the Inbox: the engine can start on it at once, and sorts by these lists.
                 if (ticket.Event is { } name) _timetable.EnsureEvent(name);
-                else if (ticket.Name != "Meeting") elsewhere = _timetable.EnsureClass(ticket.Name, ticket.Slot?.Course);
+                else if (ticket.Name != "Meeting" && !ticket.Named) elsewhere = _timetable.EnsureClass(ticket.Name, ticket.Slot?.Course);
                 RecordingFiles.WriteSlot(wav, ticket, elsewhere);
             }
             catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: could not write the class of the recording: {e.Message}"); }
-            var dest = _files.Save(wav, ticket, convert, _quit.Token);
+            var taken = false;
+            var dest = _files.Save(wav, ticket, convert, _quit.Token, run?.Softened is { } copy ? sound => taken = Softened!.Take(sound, copy) : null);
+            if (taken) Softened!.Make(run!.Softened!, run.Typed);
             Log.Write($"record: saved {Path.GetFileName(dest)}");
             lock (_gate) { _saving.Remove(wav); _message = why; }
             ReadUnsaved();
@@ -495,10 +509,10 @@ public sealed class Recorder : IRecorder, IDisposable
             return;
         }
         // Close it now; making the m4a can go on when the PC wakes up.
-        if (!Close(run)) return;
+        if (!Close(run, soften: true)) return;
         Task.Run(() =>
         {
-            Save(run.Wav, run.Ticket, convert: true, "The PC went to sleep, so the recording was stopped and saved.");
+            Save(run.Wav, run.Ticket, convert: true, "The PC went to sleep, so the recording was stopped and saved.", run);
             WasCutShort?.Invoke(new("the PC went to sleep", run.Request with { Class = AgainAs(run.Ticket) }, run.Ticket.Slot));
         });
     }
@@ -509,6 +523,7 @@ public sealed class Recorder : IRecorder, IDisposable
     /// into the Inbox as it was recorded.</summary>
     public void Finish(TimeSpan patience)
     {
+        _ending = true;
         _quit.CancelAfter(patience);
         Running? run;
         while (true)

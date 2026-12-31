@@ -15,8 +15,10 @@ public sealed class Shell : IDisposable
     {
         var app = Application.Current;
         Theme.Follow(app);
+        AppIcon.Shortcuts = true;   // the real app: its shortcuts take the chosen colour
         _window = new MainWindow(services);
         _tray = new Tray(_window);
+        _window.FollowUpdates();
         // Program writes it to the log and keeps the recording going. Whoever sits in front of it should know too.
         app.DispatcherUnhandledException += (_, _) => _window.Say("Something went wrong in this window. A recording that is running goes on.", Tone.Warning);
     }

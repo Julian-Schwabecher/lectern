@@ -14,7 +14,7 @@ using Lectern.Core;
 
 namespace Lectern.App.Pages;
 
-public sealed class Reader : Grid, IReaderState
+public sealed partial class Reader : Grid, IReaderState
 {
     /// <summary>A test puts a silent one here.</summary>
     public static Func<IPlayer> NewPlayer { get; set; } = () => new Player();
@@ -106,12 +106,12 @@ public sealed class Reader : Grid, IReaderState
         }
         speed = Ui.Button("1×", () => { }, "SubtleButton").Named("Speed, 1×");
         speed.ToolTip = "Speed";
-        speed.Click += (_, _) => RecordControl.Menu(speed, speeds.Select(s =>
+        speed.Click += (_, _) => RecordControl.Menu(speed, [.. speeds.Select(s =>
         {
             var item = RecordControl.Item($"{s:0.##}×", null, () => SetSpeed(s));
             item.IsChecked = s == shell.State.Speed;
             return item;
-        }));
+        }), .. Softening()]);
         bar.Margin = new(16, 6, 16, 8);
         bar.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new());
@@ -323,7 +323,7 @@ public sealed class Reader : Grid, IReaderState
             LetGo();
             shell.Say(why, Tone.Bad);
         };
-        one.Load(audio);
+        one.Load(ToPlay(audio));
         one.Rate = shell.State.Speed;
         one.Position = timeline.Time;
         return true;

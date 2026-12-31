@@ -42,8 +42,11 @@ public sealed partial class LecternServices : IDisposable
         _schedule = new Schedule(paths);
         var devices = options.FileMicrophone is { } file ? (ISoundDevices)new FileDevices(file) : new WasapiDevices();
         // First of all: from here on a leftover of the last time is on its way to the Inbox.
-        Recorder = new Recorder(paths, devices, _window, new FfmpegEncoder(() => paths.Tool("ffmpeg"), _children), _schedule,
-            () => _settings.Current.MicrophoneId, where: () => PathsOf.Resolve(_settings.Current.MeetingsFolder));
+        Recorder = new Recorder(paths, devices, _window, Encoder(paths), _schedule,
+            () => _settings.Current.MicrophoneId, where: () => PathsOf.Resolve(_settings.Current.MeetingsFolder))
+        {
+            BitRate = () => SoundQuality.BitRate(_settings.Current.AudioQuality), Keys = Keys, Softened = Softened(paths),
+        };
         _library = new Library(paths, new RecycleBin(), _children);
         _engine = new Engine(paths, _settings, _children, _exe);
         _reminder = new RecordReminder(Path.Combine(paths.Support, "asked.json"));

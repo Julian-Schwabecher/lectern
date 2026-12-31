@@ -73,8 +73,8 @@ public sealed class FileDevices(string file) : ISoundDevices
     public ICapture OpenApp(string id) => throw new InvalidOperationException("There is no app to record in this test.");
 }
 
-/// <summary>ffmpeg makes the m4a, as on the Mac: AAC, one channel, 96 kbit a second.</summary>
-public sealed class FfmpegEncoder(Func<string> ffmpeg, IChildProcesses? children = null) : ISoundEncoder
+/// <summary>ffmpeg makes the m4a, as on the Mac: AAC, one channel, in the quality of Settings.</summary>
+public sealed class FfmpegEncoder(Func<string> ffmpeg, IChildProcesses? children = null, Func<int>? bitRate = null) : ISoundEncoder
 {
     public bool ToM4a(string wav, string m4a, CancellationToken stop)
     {
@@ -83,7 +83,7 @@ public sealed class FfmpegEncoder(Func<string> ffmpeg, IChildProcesses? children
         var info = new ProcessStartInfo(tool) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardInput = true };
         // ignore_length: the header of a recording that was cut off can be behind what is in the file.
         foreach (var a in new[] { "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-ignore_length", "1", "-f", "wav", "-i", wav,
-            "-map", "0:a:0", "-c:a", "aac", "-b:a", "96k", "-ac", "1", "-movflags", "+faststart", "-f", "mp4", m4a }) info.ArgumentList.Add(a);
+            "-map", "0:a:0", "-c:a", "aac", "-b:a", $"{(bitRate?.Invoke() ?? 96_000) / 1000}k", "-ac", "1", "-movflags", "+faststart", "-f", "mp4", m4a }) info.ArgumentList.Add(a);
         try
         {
             using var p = Process.Start(info)!;

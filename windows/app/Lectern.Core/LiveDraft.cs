@@ -44,7 +44,7 @@ public sealed class LiveDraft(LecternPaths paths, IChildProcesses children)
         "--live", wav, "--cache", Cache(wav), "--stop-file", StopFile(wav), "--publish", Path.Combine(paths.Meetings, "live-draft.json"),
         "--title", ticket.Name == "Meeting" ? "Recording" : ticket.Name,
         "--started-at", ticket.StartedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
-        .. ticket.Event is null && ticket.Name != "Meeting" ? new[] { "--class", ticket.Name } : [],
+        .. ticket.Event is null && !ticket.Named && ticket.Name != "Meeting" ? new[] { "--class", ticket.Name } : [],
     ];
 
     /// <summary>The recording has ended: the worker reads the rest and stops.</summary>

@@ -264,10 +264,30 @@ begin
     Result := 20;
 end;
 
+// An update that Lectern started itself ends with /startagain=window or =background. Lectern has ended for it, so it comes back
+// whether the update worked or not. It is no line of [Run], because that is left out when Setup gives up.
+procedure StartAgain;
+var
+  How, Exe: String;
+  Code: Integer;
+begin
+  How := ExpandConstant('{param:startagain|no}');
+  Exe := ExpandConstant('{localappdata}\Programs\Lectern\Lectern.exe');
+  if ((How <> 'window') and (How <> 'background')) or not FileExists(Exe) then
+    Exit;
+  if How = 'background' then
+    How := '--background'
+  else
+    How := '';
+  if not Exec(Exe, How, '', SW_SHOWNORMAL, ewNoWait, Code) then
+    Log('Lectern did not start again: ' + SysErrorMessage(Code));
+end;
+
 procedure DeinitializeSetup;
 begin
   if (Paused <> nil) and (Paused.Count > 0) then
     EachTask('resume');
+  StartAgain;
 end;
 
 // ---- Uninstall
@@ -366,6 +386,7 @@ begin
     // that was never saved is in the folder Recording, and that stays whatever the answer is.
     Forget('runtime'); Forget('runtime.new'); Forget('runtime.old');
     Forget('venv'); Forget('venv.new'); Forget('venv.old');
+    Forget('Updates');
     // A save that was cut off is finished by the next Lectern, from what is noted here. Without it a lecture stays half moved.
     if not HasFiles(Support + '\Caches\meeting-transcriber-saves') then
       Forget('Caches');
@@ -379,7 +400,7 @@ begin
       if SuppressibleMsgBox('Remove Lectern''s settings and timetable too? Your recordings, transcripts and word lists stay in any case.',
            mbConfirmation, MB_YESNO or MB_DEFBUTTON2, Unasked) = IDYES then begin
         DelTree(Support + '\*.json', False, True, False);
-        Forget('agents'); Forget('Logs');
+        Forget('agents'); Forget('Logs'); Forget('Lectern.ico');
       end;
     RemoveDir(Support);  // only if it is empty
   end;

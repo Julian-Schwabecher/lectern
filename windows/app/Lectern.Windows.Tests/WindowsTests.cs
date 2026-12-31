@@ -1,3 +1,7 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Lectern.Core;
 using Lectern.Windows;
 using Xunit;
@@ -58,6 +62,45 @@ public class WindowsTests
         Assert.Equal("show!", OneLectern.Ask(folder, "show"));
         Assert.Equal("quit save!", OneLectern.Ask(folder, "quit save"));
         Assert.Null(OneLectern.Ask(folder + "x", "show", 200));
+    }
+
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, nint extra);
+
+    [Fact]
+    public void KeysAreCountedWhileItListens()
+    {
+        var keys = new KeyTimes();
+        keys.Start();
+        var before = (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency;
+        for (var i = 0; i < 3; i++)
+        {
+            keybd_event(0x87, 0, 0, 0);   // F24, which does nothing
+            keybd_event(0x87, 0, 2, 0);
+            Thread.Sleep(30);
+        }
+        Thread.Sleep(200);
+        var times = keys.Stop();
+        Assert.Equal(6, times.Count);
+        Assert.All(times, t => Assert.InRange(t - before, -0.01, 2));
+        keybd_event(0x87, 0, 0, 0);
+        keybd_event(0x87, 0, 2, 0);
+        Assert.Empty(keys.Stop());
+    }
+
+    [Fact]
+    public void AnUpdateIsKeptWhereNobodyElseCanWrite()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"lectern-{Guid.NewGuid():N}", "Updates");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "planted.dll"), "x");
+        LecternServices.MakePrivate(folder);
+        Assert.Empty(Directory.GetFiles(folder));
+        var rights = new DirectoryInfo(folder).GetAccessControl();
+        Assert.True(rights.AreAccessRulesProtected);
+        var who = rights.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Select(r => r.IdentityReference.Value).ToHashSet();
+        Assert.Equal(new HashSet<string> { WindowsIdentity.GetCurrent().User!.Value, "S-1-5-18", "S-1-5-32-544" }, who);
+        File.WriteAllText(Path.Combine(folder, "Setup.exe"), "x");
+        Directory.Delete(Path.GetDirectoryName(folder)!, recursive: true);
     }
 
     [Fact]

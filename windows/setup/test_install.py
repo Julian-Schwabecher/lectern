@@ -42,8 +42,8 @@ def run(*command: object, timeout: float = 120, **more) -> subprocess.CompletedP
                           errors="replace", timeout=timeout, **more)
 
 
-def setup(exe: Path, log: Path) -> int:
-    code = run(exe, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={log}", timeout=400).returncode
+def setup(exe: Path, log: Path, *more: str) -> int:
+    code = run(exe, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={log}", *more, timeout=400).returncode
     print(f"  Setup ended with {code}")
     return code
 
@@ -227,6 +227,11 @@ def updated_while_recording(exe: Path, clip: Path, work: Path) -> None:
     length = run(RUNTIME / "bin/ffprobe.exe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                  saved[0]).stdout.strip() if saved else ""
     check("the recording is in the Inbox and can be played", len(saved) == 1 and float(length or 0) > 3, (saved, length))
+    print("Update that Lectern started itself")
+    check("the update succeeds", setup(exe, work / "itself.log", "/startagain=background") == 0)
+    time.sleep(5)
+    check("Lectern runs again", any(line.lower().endswith("lectern.exe") for line in ours()), ours())
+    check("and ends when it is asked", run(APP / "Lectern.exe", "--quit", timeout=100).returncode == 0)
     os.environ.pop("MEETINGS_DIR")
 
 

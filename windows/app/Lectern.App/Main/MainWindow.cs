@@ -51,7 +51,7 @@ public sealed partial class MainWindow : Window, IShell
         FontSize = 14;
         UseLayoutRounding = true;
         (MinWidth, MinHeight) = (520, 440);
-        Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/Lectern;component/Lectern.ico"));
+        AppIcon.Follow(this, services);
         Place();
 
         navigation = new(this);
@@ -244,7 +244,8 @@ public sealed partial class MainWindow : Window, IShell
     public void ShowSetup()
     {
         if (setup is not null) return;
-        setup = new SetupPage(this, first: !S.Settings.Current.SetUp);
+        var first = !S.Settings.Current.SetUp;
+        setup = new SetupPage(this, first);
         var before = S.Settings.Current.MeetingsFolder;
         setup.Done += () =>
         {
@@ -255,6 +256,8 @@ public sealed partial class MainWindow : Window, IShell
             FolderBar();
             // Whoever just picked a folder expects it to be in use.
             if (S.Settings.Current.MeetingsFolder != before && folder.Visibility == Visibility.Visible) _ = RestartNow();
+            // After the setup is off the screen, so that the tour finds the page as it was.
+            else if (first && S.Settings.Current.SetUp) Dispatcher.BeginInvoke(ShowTour, DispatcherPriority.Background);
         };
         Grid.SetColumnSpan(setup, 2);
         root.Children.Insert(root.Children.IndexOf(messages), setup);
@@ -425,7 +428,7 @@ public sealed partial class MainWindow : Window, IShell
 
     private void OnKey(object sender, KeyEventArgs e)
     {
-        if (dialogs.IsOpen || setup is not null) return;
+        if (dialogs.IsOpen || setup is not null || tour is not null) return;
         var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
         var both = Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift);
         e.Handled = true;

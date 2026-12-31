@@ -12,7 +12,7 @@ namespace Lectern.App.Pages;
 public sealed partial class SettingsPage : ContentControl
 {
     private const string Website = "https://lecternrecord.app/";
-    private const string Problems = "https://github.com/Julian-Schwabecher/lectern/issues";
+    private const string Guide = "https://lecternrecord.app/guide/";
 
     private readonly IShell shell;
     private readonly StackPanel column = new() { MaxWidth = 860, Margin = new(24, 4, 24, 24) };
@@ -330,12 +330,16 @@ public sealed partial class SettingsPage : ContentControl
         var logs = Path.Combine(shell.S.Paths.Support, "Logs");
         Section("About",
             new Row(Icons.Info, "Lectern", $"Version {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)}"),
+            new Row(Icons.Play, "How Lectern works", "Five short scenes that follow one lecture.", Ui.Button("Show me", shell.ShowTour)),
             new Row(Icons.Retry, "Setup", "Where recordings go, which model, and the microphone.", Ui.Button("Set up again…", shell.ShowSetup)),
             new Row(Icons.Document, "Logs", "What Lectern did, for when something goes wrong.",
                 Ui.Button("Open log folder", () => Try(() => Open.Folder(logs), "The log folder can't be opened"))),
             new Row(Icons.Document, "Speech models", "By Cohere, NVIDIA, Moondream, WeSpeaker and pyannote. Who made what, and under which licence.",
                 Ui.Button("Show credits", () => Open.Link(Path.Combine(AppContext.BaseDirectory, "licences", "README.txt")))),
             new Row(Icons.Link, "Website", "lecternrecord.app", Ui.Button("Open website", () => Open.Link(Website))),
-            new Row("\uED15", "Something not working?", "Opens Lectern's page on GitHub in your browser.", Ui.Button("Report a problem", () => Open.Link(Problems))));
+            new Row(Icons.Words, "Guide", "How to record a class and use the transcripts.", Ui.Button("Open the guide", () => Open.Link(Guide))),
+            new Row("\uED15", "Something not working?", "Opens a form on GitHub in your browser, with Lectern's version, your Windows version, processor and memory filled in. You read it before you send it, and it is public.",
+                Ui.Button("Report a problem", () => Open.Link(FeedbackLinks.Problem(ThisPc.Facts())))),
+            new Row(Icons.Edit, "An idea?", "The same, for something Lectern could do. Only its version is filled in.", Ui.Button("Suggest something", () => Open.Link(FeedbackLinks.Idea(ThisPc.Facts())))));
     }
 }
