@@ -1034,7 +1034,7 @@ This lists those lectures ([Running a script by hand](#running-a-script-by-hand)
 
 `./transcribe_meetings.py --bring-back` puts all of them back, and with a name in quotes only that one:
 `./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. It needs the lecture's
-recording, and it leaves alone what was changed in the last hour. To delete a lecture for good, delete
+recording, unless the copy in the course folder is whole, and it leaves alone what was changed in the last hour. To delete a lecture for good, delete
 its `.fast` files too.
 
 A draft can have been cut off as well, and then there is nothing to put back. `--bring-back` names such
@@ -1809,6 +1809,7 @@ What the models know:
 - Words from the class's word list as a hint for Parakeet. Corrections after a colon still work.
 - The offer to add a word you corrected to the word list.
 - The words-a-minute part of the quality rating.
+- Finding the class by the meaning of what was said. The other ways to sort a lecture still work.
 
 The short topic in the file name is written in the lecture's language by the same small model. In a small try it was good in most languages and clumsy in Arabic, Greek, and Russian. Study notes, if you turned them on, are asked for in that language too; that has not been tried.
 

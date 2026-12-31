@@ -127,7 +127,7 @@ If only the draft and the recording are left, you may have deleted the lecture y
 ./transcribe_meetings.py --bring-back --dry-run
 ```
 
-`./transcribe_meetings.py --bring-back` puts all of them back, and with a name in quotes only that one: `./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. It needs the lecture's recording, and it leaves alone what was changed in the last hour. To delete a lecture for good, delete its `.fast` files too.
+`./transcribe_meetings.py --bring-back` puts all of them back, and with a name in quotes only that one: `./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. It needs the lecture's recording, unless the copy in the course folder is whole, and it leaves alone what was changed in the last hour. To delete a lecture for good, delete its `.fast` files too.
 
 A draft can have been cut off as well, and then there is nothing to put back. `--bring-back` names such a lecture. Move its recording from `Meetings/Processed/` or `Meetings/Failed/` into `Meetings/Inbox/`, and it is transcribed again.
 

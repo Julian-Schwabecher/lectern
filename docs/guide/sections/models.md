@@ -82,6 +82,7 @@ What the models know:
 - Words from the class's word list as a hint for Parakeet. Corrections after a colon still work.
 - The offer to add a word you corrected to the word list.
 - The words-a-minute part of the quality rating.
+- Finding the class by the meaning of what was said. The other ways to sort a lecture still work.
 
 The short topic in the file name is written in the lecture's language by the same small model. In a small try it was good in most languages and clumsy in Arabic, Greek, and Russian. Study notes, if you turned them on, are asked for in that language too; that has not been tried.
 
