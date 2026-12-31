@@ -11,6 +11,8 @@ public sealed record RecordingTicket
     public DateTimeOffset StartedAt { get; init; }
     /// <summary>A one-off, which has a folder of its own in the Inbox.</summary>
     public string? Event { get; init; }
+    /// <summary>The name was typed for this recording. It is no class, so no word list is made for it.</summary>
+    public bool Named { get; init; }
     public ClassSlot? Slot { get; init; }
     /// <summary>New recording was chosen while a class was on.</summary>
     public bool NotThisClass { get; init; }
@@ -26,7 +28,13 @@ public sealed record RecordingTicket
 public sealed record SilentSpan(double Start, double End);
 
 /// <summary>How a recording was made, for the transcript's JSON.</summary>
-public sealed record CaptureInfo(bool App, string? InputName, string? InputId, bool Automatic, IReadOnlyList<SilentSpan> Silent, int BitRate = 96_000);
+public sealed record CaptureInfo(bool App, string? InputName, string? InputId, bool Automatic, IReadOnlyList<SilentSpan> Silent, int BitRate = 96_000)
+{
+    /// <summary>The level of the microphone when it began, 0 to 1.</summary>
+    public double? Volume { get; init; }
+    /// <summary>The id of the copy with softer typing, see SoftenedCopies.</summary>
+    public string? Softened { get; init; }
+}
 
 /// <summary>The files of recordings on their way from the work folder to the Inbox.</summary>
 public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encoder)
@@ -35,6 +43,9 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
 
     // Asked each time: another folder chosen in Settings counts for the recording that runs, or the engine would not find it.
     LecternPaths Paths => where();
+
+    /// <summary>Held while decks are put beside a recording or taken from it, never while they are copied there.</summary>
+    public Lock SlideGate { get; } = new();
 
     static readonly string[] Sidecars = [".marks.json", ".slot.json", ".capture.json"];
 
@@ -82,21 +93,28 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
         Files.WriteJson(Beside(audio, ".slot.json"), json);
     }
 
-    public static void WriteCapture(string audio, CaptureInfo info) => Files.WriteJson(Beside(audio, ".capture.json"), new JsonObject
+    public static void WriteCapture(string audio, CaptureInfo info)
+    {
+        var json = CaptureJson(info);
+        if (info.Softened is { } copy) json["softened"] = copy;
+        Files.WriteJson(Beside(audio, ".capture.json"), json);
+    }
+
+    static JsonObject CaptureJson(CaptureInfo info) => new()
     {
         ["mode"] = info.App ? "system_audio" : "mic",
         ["input"] = info.App || info.InputName is null ? null
             : new JsonObject { ["name"] = info.InputName, ["uid"] = info.InputId ?? "", ["automatic"] = info.Automatic },
         ["bitrate"] = info.BitRate,
-        ["volume"] = null,
+        ["volume"] = info.Volume,
         ["silent_spans"] = new JsonArray([.. info.Silent.Select(s => new JsonObject { ["start"] = s.Start, ["end"] = s.End })]),
-    });
+    };
 
     /// <summary>
     /// Puts a recording into the Inbox: the sound, then what belongs to it, then the sign that all of it is there. When
-    /// this throws, the recording is where it was and can be tried again.
+    /// this throws, the recording is where it was and can be tried again. `take` may have the raw sound once all else is saved.
     /// </summary>
-    public string Save(string wav, RecordingTicket ticket, bool convert, CancellationToken stop = default)
+    public string Save(string wav, RecordingTicket ticket, bool convert, CancellationToken stop = default, Action<string>? take = null)
     {
         if (AlreadySaved(wav, ticket) is { } there) return Finish(wav, there);
         Wav.Repair(wav);
@@ -115,7 +133,7 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
                 // On a disk without a byte of room the move still works. Then a crash right now would save it twice, not lose it.
                 try { WriteTicket(wav, ticket with { Stopped = true, SavedAs = d }); } catch (Exception e) when (Files.IsBusy(e)) { }
             });
-            return Finish(wav, dest);
+            return Finish(wav, dest, take);
         }
         catch
         {
@@ -137,7 +155,7 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
         catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: {Path.GetFileName(file)} stays a .wav: {e.Message}"); return false; }
     }
 
-    string Finish(string wav, string dest)
+    string Finish(string wav, string dest, Action<string>? take = null)
     {
         foreach (var end in Sidecars)
         {
@@ -146,12 +164,14 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
             try { Files.Retry(() => File.Move(from, Beside(dest, end), overwrite: true)); }
             catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: could not take {Path.GetFileName(from)} along: {e.Message}"); }
         }
+        // Slides that find no room stay in the work folder, and the sound is saved all the same.
+        lock (SlideGate) SlideDecks.Move(wav, dest);
         // The engine waits a minute for a file that is still arriving. This one is whole.
         try { if (dest.StartsWith(Paths.Inbox, StringComparison.OrdinalIgnoreCase) && File.Exists(dest)) File.WriteAllBytes(dest + ".ready", []); }
         catch (Exception e) when (Files.IsBusy(e)) { }
         // The sound goes last but for its ticket: without the ticket a left-over sound would be saved again. When the live
         // draft or a virus scanner holds it, the ticket stays too, and it is thrown away later.
-        try { if (File.Exists(wav)) Files.Retry(() => File.Delete(wav)); }
+        try { if (File.Exists(wav)) { take?.Invoke(wav); Files.Retry(() => File.Delete(wav)); } }
         catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: {Path.GetFileName(wav)} is saved and goes later: {e.Message}"); return dest; }
         foreach (var end in Sidecars.Append(".saving.m4a").Append(".ticket.json")) TryDelete(Beside(wav, end));
         return dest;
@@ -216,6 +236,7 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
             if (seconds <= 0)
             {
                 TryDelete(wav);
+                SlideDecks.Discard(wav);
                 foreach (var end in Sidecars.Append(".ticket.json")) TryDelete(Beside(wav, end));
                 continue;
             }

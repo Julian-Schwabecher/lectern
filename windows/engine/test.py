@@ -21,6 +21,7 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 import traceback
 import wave
 from concurrent.futures import ThreadPoolExecutor
@@ -260,6 +261,44 @@ def documents_and_power():
 
 
 @case()
+def old_word_files():
+    "A Word 97-2003 .doc has its text, which no program of Windows reads for us, and one with a password says so."
+    import import_transfer
+    import word_doc
+    doc = TMP / "a.doc"
+    doc.write_bytes(word_doc._doc([("Entropy \u2013 up\r", True), ("\u0394S \u2265 0\r", False)]))
+    same(osdep.document_text(doc), "Entropy \u2013 up\n\u0394S \u2265 0\n", "a .doc")
+    same(import_transfer.read_words(doc).text, "Entropy \u2013 up\n\u0394S \u2265 0\n", "a .doc that is imported")
+    locked = TMP / "locked.doc"
+    locked.write_bytes(word_doc._doc([("x\r", True)], flags=0x0300))
+    true("password" in (import_transfer.read_words(locked).problem or ""), "a .doc with a password")
+    same(Box("worddoc").run("--selftest", script="word_doc.py").strip(), "OK", "word_doc.py's own tests")
+
+
+@case()
+def damaged_documents():
+    "A folder with .docx files that are damaged in different ways is previewed all the same: each is one file that can't be read."
+    import import_transfer
+    folder = TMP / "damaged"
+    folder.mkdir()
+    import_transfer.write_minimal_docx(folder / "plain.zip", "Monday notes about related rates and limits.")
+    with zipfile.ZipFile(folder / "plain.zip") as plain, zipfile.ZipFile(folder / "Good.docx", "w", zipfile.ZIP_DEFLATED) as good:
+        good.writestr("word/document.xml", plain.read("word/document.xml"))   # the only entry, so its places are easy to find
+    (folder / "plain.zip").unlink()
+    whole = (folder / "Good.docx").read_bytes()
+    at, name = 30 + len("word/document.xml"), whole.rindex(b"PK\x01\x02")   # its bytes, and its entry in the list at the end
+    for title, changes in {"Bad stream": {at: b"\xff" * 20}, "Encrypted": {name + 8: b"\x01"}, "Unknown method": {name + 10: b"\x63"}}.items():
+        broken = bytearray(whole)
+        for place, new in changes.items():
+            broken[place:place + len(new)] = new
+        (folder / f"{title}.docx").write_bytes(broken)
+        true(import_transfer.read_words(folder / f"{title}.docx").problem, f"{title}: it says that it can't be read")
+    plan = import_transfer.preview([folder])
+    same([x["title"] for x in plan["lectures"]], ["Good"], "the one that can be read")
+    same(sorted(x["name"] for x in plan["unmatched"]), ["Bad stream.docx", "Encrypted.docx", "Unknown method.docx"], "the others")
+
+
+@case()
 def self_tests():
     "The engine's own tests, those that need no program of the Mac's."
     names = ("split", "index", "json", "slides", "acoustics", "live", "naming", "confidence", "chapters", "backfill-words", "math", "questions",
@@ -277,6 +316,51 @@ def self_tests():
     with ThreadPoolExecutor(3) as pool:
         bad = [said for said in pool.map(one, names) if said]
     same("\n".join(bad), "", "self-tests that failed")
+
+
+@case()
+def cloud_keys():
+    "A key of a cloud client is kept for this Windows user alone, as the app writes it, and a pass gets it back."
+    box = Box("cloud keys")
+    said = box.python("""
+import base64, json, subprocess, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import cloud_clients as cc, osdep
+
+heard = []
+
+class Server(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        heard.append(self.headers.get("Authorization"))
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Server)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+cc.save_store({"draft": "c", "accurate": None, "clients": [{"id": "c", "name": "Local", "kind": "openai",
+    "base_url": f"http://127.0.0.1:{server.server_port}/v1", "model": "whisper-1", "language": "en"}]})
+cc.save_keys({"c": "made-up-key"})
+kept = cc.keys_path().read_text()
+client = cc.active("draft")
+print("made-up-key" in kept, '"dpapi:' in kept)
+print(client["api_key"], cc.check_key(client, client["api_key"])["status"], heard)
+# What .NET's ProtectedData makes, the app's side of the same Windows call, reads too.
+made = subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Security;"
+    "[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect("
+    "[Text.Encoding]::UTF8.GetBytes('from-dotnet'), $null, 'CurrentUser'))"], capture_output=True, text=True, check=True).stdout.strip()
+cc.keys_path().write_text(json.dumps({"c": "dpapi:" + made}))
+print(cc.active("draft")["api_key"])
+cc.keys_path().write_text(json.dumps({"c": "typed-by-hand"}))
+print(cc.active("draft")["api_key"])
+cc.keys_path().write_text(json.dumps({"c": "dpapi:" + base64.b64encode(b"of another account").decode()}))
+print(cc.active("draft"), osdep.unprotect("dpapi:%%"))
+""")
+    same(said.split("\n"), ["False True", "made-up-key ok ['Bearer made-up-key']", "from-dotnet", "typed-by-hand", "None"], "a key that is kept")
 
 
 # ---------------------------------------------------------------- models
@@ -336,6 +420,32 @@ except tm.ModelUnavailable as e:
     proc.wait()
 
 
+@case()
+def the_naming_model():
+    "Fetched only when asked for, it names a long lecture through the engine, and goes again with its program."
+    own = TMP / "namer modèle"   # not the shared folder: with this model there, the other cases' lectures would be named by it
+    box = Box("namer", FLUIDAUDIO_MODELS=str(own))
+    lines = box.run("download", "--namer", "--only-namer", "--progress", script="models.py", stderr=subprocess.DEVNULL).splitlines()
+    same(json.loads(lines[-1]), {"finished": True}, "the download")
+    last = json.loads(lines[-2])
+    same(last["done"], last["total"], "its progress")
+    lecture = ("Good morning everyone. The problem set is due on Friday. Today we look at the second law of thermodynamics. "
+               "Entropy of an isolated system never goes down. Heat flows from a warm body to a cold body. A heat engine "
+               "can't turn all of its heat into work, and Carnot showed how much it can at best. ") * 300   # more than it reads
+    said = box.python(f"""
+import transcribe_meetings as tm
+print(tm.local_topic({lecture!r}))
+""").splitlines()[-1]
+    true(re.search("thermo|entrop|heat|carnot", said, re.I), f"the topic: {said!r}")
+    same([p.name for p in box.caches.glob(".namer-*")], [], "files with the transcript")
+    items = json.loads(box.run("inventory", "--json", script="models.py", stderr=subprocess.DEVNULL))["items"]
+    item = next(i for i in items if i["role"] == "Lecture naming")
+    same((item["complete"], item["can_remove"], item["bytes"] > 420_000_000), (True, True, True), f"in the inventory: {item}")
+    box.run("remove", item["id"], "--json", script="models.py", stderr=subprocess.DEVNULL)
+    same([p.name for p in own.rglob("*") if p.suffix in (".gguf", ".exe", ".dll")], [], "left after removing it")
+    same(box.run("--ready", script="namer.py", code=1).strip(), "", "not ready any more")
+
+
 # ---------------------------------------------------------------- transcripts
 
 
@@ -391,8 +501,11 @@ def two_runs_at_once():
         box.drop(f"2026-11-0{n} 09.00 Lecture.m4a", "short.m4a")
     first = box.start()
     until(lambda: (box.caches / "meeting-transcriber.job").exists(), 60, "the first run is at work")
+    mark = box.caches / "meeting-transcriber.began"
+    mark.write_text("1")   # as if it had begun long ago
     began = time.monotonic()
     box.run()
+    same(mark.read_text(), "1", "when the first began, which the second leaves alone")
     true(first.poll() is None, "the first is still at work when the second has ended")
     true(time.monotonic() - began < 15, "the second ends at once")
     said = first.communicate(timeout=300)[0]
@@ -644,6 +757,56 @@ for repo in ("CohereLabs/cohere-transcribe-2.0-nano",):
 
 
 @case()
+def by_a_cloud_client():
+    "With a client for both passes, neither needs a speech model on this PC. The client is a server of this test's own."
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    asked: list[str] = []
+
+    class Service(BaseHTTPRequestHandler):
+        def log_message(self, *_args) -> None:
+            return
+
+        def say(self, what: dict) -> None:
+            body = json.dumps(what).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:  # noqa: N802
+            self.say({"data": []})
+
+        def do_POST(self) -> None:  # noqa: N802
+            self.rfile.read(int(self.headers["Content-Length"]))
+            asked.append(self.path)
+            self.say({"text": SAYS, "words": [{"word": w, "start": i * 0.2, "end": i * 0.2 + 0.15} for i, w in enumerate(SAYS.split())]})
+
+    box = Box("cloud")
+    os.rmdir(box.support / "Models")   # the junction, not what it leads to
+    (box.support / "Models").mkdir()
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(box.support / "Models" / SPEAKERS), str(MODELS / SPEAKERS)], check=True, capture_output=True)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Service)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        client = {"id": "test", "name": "Test", "kind": "openai", "base_url": f"http://127.0.0.1:{server.server_port}/v1", "model": "whisper-1"}
+        (box.support / "cloud-clients.json").write_text(json.dumps({"draft": "test", "accurate": "test", "clients": [client]}))
+        (box.support / "cloud-keys.json").write_text(json.dumps({"test": "not-a-key"}))
+        said = box.run("download", "--draft", "--progress", "--no-fast", "--accurate", "off", script="models.py", stderr=subprocess.DEVNULL)
+        same(json.loads(said.splitlines()[-1]), {"finished": True}, "the speaker labels alone")
+        box.drop("2026-11-04 14.10 Heat.m4a", "short.m4a")
+        box.run()
+        same(box.json(box.lectures()[0])["engine"], "cloud", "who wrote the draft")
+        said = box.run("--nightly", "--force")
+        true("upgraded 1 transcript" in said, said)
+        same(box.json(box.lectures()[0])["engine"], "cloud-asr", "who wrote it in the end")
+        true(asked, "nothing was asked of the service")
+        same(sorted(p.name for p in (box.support / "Models").iterdir() if not p.name.startswith(".")), [SPEAKERS], "no speech model was fetched")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@case()
 def an_import():
     "A folder with a recording and another app's transcript goes into the Inbox as a pair, and the lecture has both."
     box = Box("import")
@@ -657,6 +820,37 @@ def an_import():
     same((len(landed["landed"]), landed["failed"]), (1, []), f"the import: {landed}")
     said = box.run()
     same(len(box.lectures()), 1, said)
+
+
+@case()
+def documents_of_a_class():
+    "The text of a PDF, a deck, a Word file and an old text file, for the word lists. A damaged one does not stop the others."
+    box = Box("documents")
+    sys.path.insert(0, str(ROOT / "app/testdata/canvas"))
+    import zipfile
+    import import_transfer
+    import serve
+    files = [box.root / name for name in ("wéek.pdf", "damaged.pdf", "deck.pptx", "notes.docx", "old.txt", "formula.pdf")]
+    files[0].write_bytes(serve.SLIDES_PDF)
+    files[1].write_bytes(b"%PDF-1.4 nothing")
+    with zipfile.ZipFile(files[2], "w") as z:
+        z.writestr("ppt/slides/slide1.xml", "<p:sld xmlns:a='a' xmlns:p='p'><a:t>Fourier series</a:t></p:sld>")
+    import_transfer.write_minimal_docx(files[3], "Eigenvalue decomposition")
+    files[4].write_bytes("théorème".encode("cp1252"))
+    # A font that calls its letter half of a mathematical 𝐴, as some PDFs from TeX do. pypdf passes the half on.
+    names = b"begincmap\n1 begincodespacerange <00> <FF> endcodespacerange\n1 beginbfchar <41> <D835> endbfchar\nendcmap"
+    formula = serve.make_pdf([["Hamiltonian A"]]).replace(b"/BaseFont /Helvetica", b"/BaseFont /Helvetica /ToUnicode 9 0 R")
+    files[5].write_bytes(formula.replace(b"xref\n", b"9 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\nxref\n" % (len(names), names), 1))
+    # Git for Windows brings a pdftotext along, which slides.py would take. Most PCs have none, and pypdf reads there.
+    path = os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep) if not (Path(d or ".") / "pdftotext.exe").is_file())
+    done = subprocess.run([sys.executable, str(HERE / "read_documents.py")], env={**box.env, "PATH": path, "PYTHONPATH": os.pathsep.join([str(ROOT), box.env.get("PYTHONPATH", "")])},
+                          input=json.dumps([str(f) for f in files]), capture_output=True, text=True, encoding="utf-8", timeout=120, check=True)
+    said = [json.loads(line) for line in done.stdout.splitlines()]
+    same([Path(s["path"]).name for s in said], [f.name for f in files], "one line for each, in order")
+    true("moment of inertia" in said[0]["text"] and "Rolling without slipping" in said[0]["text"], f"both pages of the PDF: {said[0]}")
+    true("error" in said[1], "the damaged one says so")
+    true("\\ufffd" in done.stdout.splitlines()[5] and "\\ud835" not in done.stdout, f"half a letter is none: {said[5]}")
+    same([s["text"].strip() for s in said[2:5]], ["Fourier series", "Eigenvalue decomposition", "théorème"], "the others")
 
 
 @case(alone=True)

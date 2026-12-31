@@ -73,7 +73,7 @@ PINS = {
         "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.2/ThirdPartyNotices.txt", "0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2"),
 }
 # CC BY 4.0 asks for the name, the licence, a link to both and what was changed. The engine downloads these; none is in the installer.
-MODEL_CREDITS = """The speech models that Lectern downloads, none of which is in this folder:
+MODEL_CREDITS = """What Lectern downloads when it is asked to, none of which is in this folder:
 
 Parakeet Ultra by Moondream (https://huggingface.co/moondream/parakeet-ultra), made from Parakeet TDT 0.6B v3 by NVIDIA
 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3). Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
@@ -89,6 +89,12 @@ Cohere Transcribe 2.0 and 2.0 Nano by Cohere and Cohere Labs (https://huggingfac
 Changed: converted to GGUF with 8-bit weights by handy-computer, for PCs without an NVIDIA card.
 
 pyannote segmentation 3.0 by pyannote (https://huggingface.co/pyannote/segmentation-3.0). Licence: MIT.
+
+Qwen3-0.6B by the Qwen team (https://huggingface.co/Qwen/Qwen3-0.6B), which names lectures. Licence: Apache 2.0.
+Changed: converted to GGUF with 4-bit weights by Unsloth (https://huggingface.co/unsloth/Qwen3-0.6B-GGUF).
+
+It runs in llama.cpp, Copyright (c) 2023-2026 The ggml authors (https://github.com/ggml-org/llama.cpp). Licence: MIT,
+https://github.com/ggml-org/llama.cpp/blob/master/LICENSE. Your PC gets it from the project's own release, with the model.
 """
 INNO = (GITHUB + "jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe",
         "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0")
@@ -281,6 +287,15 @@ def runtime_version() -> str:
     return hashlib.sha256(recipe.encode()).hexdigest()[:16]
 
 
+def write_sizes(payload: Path) -> None:
+    """What Setup needs to know before it starts: how many MB the parts take on a disk that counts in 4 KB."""
+    def mb(*folders: str) -> int:
+        files = [p for name in folders for p in (payload / name).rglob("*") if p.is_file()]
+        return sum(-(-p.stat().st_size // 4096) * 4096 for p in files) // (1 << 20) + 1
+    (payload / "sizes.iss").write_text(
+        f"#define AppMB {mb('app', 'engine', 'licences')}\n#define RuntimeMB {mb('runtime')}\n", "ascii")
+
+
 def make_icon(dest: Path) -> None:
     """An .ico is a small table in front of PNGs."""
     pictures = [(size, (REPO / f"docs/images/icon-{size}.png").read_bytes()) for size in (64, 256)]
@@ -348,6 +363,7 @@ def main() -> None:
         return
     make_licences(payload / "licences", payload / "runtime", files)
     make_icon(payload / "Lectern.ico")
+    write_sizes(payload)
     size = sum(p.stat().st_size for p in payload.rglob("*") if p.is_file())
     print(f"Payload: {size / 1e6:.0f} MB in {payload}", flush=True)
     if args.payload_only:

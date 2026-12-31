@@ -12,12 +12,14 @@ public sealed class TodayPage : ContentControl, ITicks
 {
     private readonly IShell shell;
     private readonly StackPanel below = new();
+    private readonly StackPanel above = new();
 
     public TodayPage(IShell shell)
     {
         this.shell = shell;
         Focusable = false;
         var column = new StackPanel { MaxWidth = 860, Margin = new(24, 4, 24, 24) };
+        column.Children.Add(above);
         column.Children.Add(new RecordingCard(shell));
         column.Children.Add(below);
         Content = new ScrollViewer { Content = column, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
@@ -26,7 +28,8 @@ public sealed class TodayPage : ContentControl, ITicks
         void OnRecorder(RecorderStatus _) => Dispatcher.BeginInvoke(() => { if (IsLoaded && left != string.Join("\n", s.Recorder.Unsaved)) { left = string.Join("\n", s.Recorder.Unsaved); Fill(); } });
         Loaded += (_, _) => s.Recorder.Changed += OnRecorder;
         Unloaded += (_, _) => s.Recorder.Changed -= OnRecorder;
-        this.Live(a => { s.Library.Changed += a; s.Schedule.Changed += a; s.Engine.Changed += a; }, a => { s.Library.Changed -= a; s.Schedule.Changed -= a; s.Engine.Changed -= a; }, Fill);
+        this.Live(a => { s.Library.Changed += a; s.Schedule.Changed += a; s.Engine.Changed += a; if (s.Health is { } h) h.Changed += a; },
+            a => { s.Library.Changed -= a; s.Schedule.Changed -= a; s.Engine.Changed -= a; if (s.Health is { } h) h.Changed -= a; }, Fill);
     }
 
     public void Tick() => Fill();
@@ -38,17 +41,19 @@ public sealed class TodayPage : ContentControl, ITicks
         var sessions = s.Schedule.Between(Clock.Today, Clock.Today.AddDays(1));
         var jobs = s.Engine.Jobs.Where(j => j.Stage is JobStage.Draft or JobStage.Accurate or JobStage.Failed).ToList();
         // Nothing new: leave the focus and the scroll position alone.
-        var now = string.Join("\n", [.. sessions.Select(x => $"{x} {x.Start <= Clock.Now} {x.End <= Clock.Now}"), .. jobs.Select(j => $"{j}"), .. s.Library.Lectures.Take(4).Select(l => $"{l}"), .. s.Recorder.Unsaved.Select(u => $"{u}"), $"{s.Schedule.Times.Count} {s.Engine.Download} {Clock.Today} {Earlier(s).Count}"]);
+        var now = string.Join("\n", [.. sessions.Select(x => $"{x} {x.Start <= Clock.Now} {x.End <= Clock.Now}"), .. jobs.Select(j => $"{j}"), .. s.Library.Lectures.Take(4).Select(l => $"{l}"), .. s.Recorder.Unsaved.Select(u => $"{u}"), $"{s.Schedule.Times.Count} {s.Engine.Download} {Clock.Today} {Earlier(s).Count}", .. s.Health?.Problems ?? []]);
         if (now == shown) return;
         shown = now;
         below.Children.Clear();
+        above.Children.Clear();
+        if (Attention(s.Health, Ui.Button("Activity", () => shell.Go(PageKey.Activity))) is { } card) above.Children.Add(card.With(new(0, 0, 0, 14)));
 
         if (s.Engine.Download is { Running: true } or { Error: not null })
         {
             var d = s.Engine.Download;
             below.Children.Add(Ui.Text("Getting ready", "SectionTitle"));
-            var row = new Row(Icons.Download, d.Error ?? $"{d.What}: {d.Progress:P0}", "You can record now. Transcripts are written when this is done.");
-            if (d.Error is not null) row.Content = Ui.Button("Try again", () => _ = s.Engine.DownloadAsync());
+            var row = new Row(Icons.Download, d.Error ?? Format.Join($"{d.What ?? "Downloading what transcripts need"}: {d.Progress:P0}", d.Left), "You can record now. Transcripts are written when this is done.");
+            if (d.Error is not null) row.Content = Ui.Button(d.Trouble == DownloadTrouble.Metered ? "Download now" : "Try again", () => _ = s.Engine.DownloadAsync());
             below.Children.Add(Ui.Card(row));
         }
 
@@ -91,6 +96,15 @@ public sealed class TodayPage : ContentControl, ITicks
         }
         else
             below.Children.Add(Ui.Text("Record a class, or drop a recording on this window. Its transcript shows up here a few minutes later.", "Quiet").With(new(0, 24, 0, 0)));
+    }
+
+    /// <summary>What the watchdog finds, or null while all is well. On Activity as well.</summary>
+    internal static Border? Attention(IHealth? health, Button go)
+    {
+        if (health?.Problems is not { Count: > 0 } problems) return null;
+        var row = new Row(Icons.Warning, "Needs attention", string.Join("\n", problems), go);
+        row.SetResourceReference(Row.IconBrushProperty, "SystemFillColorCautionBrush");
+        return Ui.Card(row);
     }
 
     /// <summary>What a crash or a failed save left behind. Its sound is still there.</summary>

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Xml.Linq;
 using Lectern.Core;
 
 namespace Lectern.Windows;
@@ -29,6 +30,23 @@ public sealed class ScheduledTasks(string folder = "Lectern") : IScheduledTasks
     }
 
     public bool Exists(string name) => Run("/Query", "/TN", Named(name)).Code == 0;
+
+    /// <summary>From the task's XML, whose words are not translated as the rest of what schtasks says is.</summary>
+    public bool? Works(string name)
+    {
+        try
+        {
+            var (code, said) = Run("/Query", "/TN", Named(name), "/XML");
+            if (code != 0) return false;
+            var task = XDocument.Parse(said.TrimStart('\uFEFF')).Root!;
+            return task.Element(task.Name.Namespace + "Settings")?.Element(task.Name.Namespace + "Enabled")?.Value != "false";
+        }
+        catch (Exception e) when (e is System.Xml.XmlException or TimeoutException or System.ComponentModel.Win32Exception or IOException)
+        {
+            Log.Write($"Task Scheduler could not be asked: {e.Message}");
+            return null;
+        }
+    }
 
     void Must(params string[] arguments)
     {

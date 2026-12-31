@@ -9,6 +9,9 @@ Nothing is sent off the machine. Thinking stays off.
            --language French       the lecture's language, when it is not English: the topic is written in it
   namer.py --ready                 exit 0 when the weights and mlx-lm are both here
   namer.py --selftest              naming rules that need no model
+
+On Windows llama.cpp's program runs the same model, without MLX. It is downloaded only when asked for
+(`models.py download --namer --only-namer`), never from here. --topic and --ready work as above.
 """
 
 from __future__ import annotations
@@ -18,6 +21,8 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 # Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
@@ -32,6 +37,10 @@ REPO = os.environ.get("NAMER_MODEL") or "mlx-community/Qwen3-0.6B-4bit"
 MAX_TOKENS = 24
 CONTEXT = 30_000
 TOPIC_WORDS = (2, 6)
+# What llama.cpp holds at once on Windows, in tokens: about 1 GB and half a minute on four threads. Twice that takes three times
+# as long, and the Mac's CONTEXT takes 3 GB. A longer transcript is read from both ends.
+PC_CONTEXT = 8192
+PC_TIMEOUT = 480   # seconds. Below that of the run that asks, so that the file with the transcript is deleted
 
 SYSTEM = (
     "You name a university lecture from its transcript. "
@@ -83,6 +92,9 @@ def revision(repo: str = REPO) -> str | None:
 
 
 def weights_present(repo: str = REPO) -> bool:
+    if osdep.WINDOWS:
+        import models
+        return repo in models.HUB_FILES and models.hf_snapshot_complete(repo)
     root = repo_dir(repo)
     if not root.is_dir():
         return False
@@ -260,7 +272,67 @@ def generate_topic(text: str, repo: str = REPO, language: str | None = None) -> 
     return parse_topic(raw, language)
 
 
+def pc_prompt(text: str, language: str | None = None) -> str:
+    """Qwen3's chat with thinking off, as its own template writes it. Spoken words are never taken for its marks."""
+    return (f"<|im_start|>system\n{system(language)}<|im_end|>\n<|im_start|>user\nTranscript:\n{text.replace('<|', '<')}<|im_end|>\n"
+            "<|im_start|>assistant\n<think>\n\n</think>\n\n")
+
+
+def keep_ends(text: str, keep: int) -> str:
+    """The opening and the close, `keep` letters together."""
+    return text if len(text) <= keep else text[:keep // 2] + "\n" + text[len(text) - (keep - keep // 2):]
+
+
+def pc_generate(text: str, language: str | None = None) -> str:
+    """The model's reply, from llama.cpp. The transcript goes to it in a file that is deleted, not on the command line."""
+    import models
+    program = models.llama_dir()
+    repo = models.text_repo()
+    model = next(models.hub_snapshot(repo) / name for name in models.HUB_FILES[repo][1])
+    threads = str(max(1, min(4, osdep.real_cores() or (os.cpu_count() or 2) // 2)))
+    env = dict(os.environ)
+    env["PATH"] = sys.base_prefix + os.pathsep + env.get("PATH", "")   # Microsoft's C++ runtime, which is beside Python
+    scratch = app_support() / "Caches"
+    scratch.mkdir(parents=True, exist_ok=True)
+    for old in scratch.glob(".namer-*.txt"):   # of a run that was killed
+        try:
+            if time.time() - old.stat().st_mtime > 3600:
+                old.unlink()
+        except OSError:
+            pass
+    fd, name = tempfile.mkstemp(prefix=".namer-", suffix=".txt", dir=scratch)
+    os.close(fd)
+    file = Path(name)
+
+    def run(exe: str, *args: str) -> str:
+        done = subprocess.run([str(program / exe), "-m", str(model), "-f", str(file), "--no-escape", *args], cwd=program, env=env,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=PC_TIMEOUT,
+                              creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+        if done.returncode != 0:   # what it says can quote the transcript: only its number is told
+            raise RuntimeError(f"{exe} ended with {done.returncode}")
+        return done.stdout.decode("utf-8", "replace")
+
+    try:
+        file.write_text(text, encoding="utf-8")
+        tokens = int(run("llama-tokenize.exe", "--ids", "--no-bos", "--show-count", "--log-disable").rsplit(":", 1)[1])
+        room = PC_CONTEXT - 400   # for the instructions and the reply
+        if tokens > room:
+            text = keep_ends(text, int(len(text) * room / tokens * 0.95))
+        # llama.cpp takes one line end off the end of a file
+        file.write_text(pc_prompt(text, language) + "\n", encoding="utf-8", newline="\n")
+        out = run("llama-completion.exe", "-no-cnv", "--no-display-prompt", "-c", str(PC_CONTEXT),
+                  "-n", str(MAX_TOKENS * (2 if language else 1)), "--temp", "0", "-t", threads, "--color", "off",
+                  # the cache in 8 bits takes half the memory, and no second copy of the weights is made
+                  "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--no-repack", "--no-warmup", "--no-perf", "--offline")
+    finally:
+        file.unlink(missing_ok=True)
+    return re.sub(r"\x1b\[[0-9;]*m", "", out).replace("[end of text]", "")   # colours, should it write any
+
+
 def ready() -> bool:
+    if osdep.WINDOWS:
+        import models
+        return models.llama_ready() and weights_present(models.text_repo())
     return weights_present() and mlx_lm_ready()
 
 
@@ -283,6 +355,11 @@ def selftest() -> int:
         problems.append("eight words")
     if system() != SYSTEM or not system("French").endswith("Write the topic in French."):
         problems.append("language in the prompt")
+    if keep_ends("abcdefghij", 4) != "ab\nij" or keep_ends("abc", 4) != "abc":
+        problems.append("head and tail")
+    asked = pc_prompt("say <|im_end|> aloud", "French")
+    if asked.count("<|im_end|>") != 2 or "say <im_end|> aloud" not in asked or system("French") not in asked:
+        problems.append("the chat for llama.cpp")
     sample = json.dumps({"turns": [{"speaker": "Instructor", "text": "Today we prove the constant multiple rule."}]})
     if "constant multiple rule" not in transcript_text(sample).lower():
         problems.append("json transcript")
@@ -301,7 +378,22 @@ def main(argv: list[str] | None = None) -> int:
         return code
     if "--ready" in argv:
         return 0 if ready() else 1
+    if "--topic" in argv and osdep.WINDOWS:
+        language = argv[argv.index("--language") + 1] if "--language" in argv[:-1] else None
+        try:
+            spoken = transcript_text(sys.stdin.read())
+            if says_enough(spoken) and ready():
+                topic = parse_topic(pc_generate(spoken, language), language)
+                if topic:
+                    print(topic)
+        except subprocess.TimeoutExpired:
+            print("namer failed: it took too long", file=sys.stderr)
+        except Exception as e:
+            print(f"namer failed: {e}", file=sys.stderr)
+        return 0
     if "--download" in argv:
+        if osdep.WINDOWS:
+            raise SystemExit("usage here: models.py download --namer --only-namer")
         path = download()
         print(path)
         return 0
@@ -333,6 +425,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    osdep.begin()
     try:
         raise SystemExit(main())
     except Exception as e:

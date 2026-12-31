@@ -3,7 +3,7 @@ using Lectern.Core;
 
 namespace Lectern.App.Main;
 
-public enum PageKey { Today, Schedule, Activity, Lectures, Classes, Settings }
+public enum PageKey { Today, Schedule, Activity, Lectures, Classes, Models, Settings }
 
 /// <summary>A page someone can type in: it asks before what is not saved is lost, also when Lectern quits.</summary>
 public interface IKeepsChanges { bool Unsaved { get; } Task<bool> MayLeave(); }
@@ -26,6 +26,10 @@ public partial interface IShell
     bool FolderWaits();
     /// <summary>The first-run setup again.</summary>
     void ShowSetup();
+    /// <summary>How Lectern works, in five pictures.</summary>
+    void ShowTour();
+    /// <summary>Does `first`, ends Lectern and starts it again. False: a recording runs, or someone went back to what they typed.</summary>
+    Task<bool> RestartAfter(Action first);
 
     /// <summary>One line at the bottom of the window. It goes away by itself, unless it has an action or is bad news.</summary>
     void Say(string message, Tone tone = Tone.Info, string? action = null, Action? act = null);

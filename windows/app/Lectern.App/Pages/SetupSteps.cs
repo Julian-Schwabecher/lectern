@@ -239,14 +239,14 @@ public sealed partial class SetupPage
         downloadFailed = new(Tone.Bad, "The download did not finish", "", Ui.Button("Try again", () => _ = Download())) { Margin = new(0, 0, 0, 16) };
         AutomationProperties.SetName(progress, "Download");
         progressBox = new StackPanel { Children = { progressText, progress.With(new(0, 8, 0, 0)) }, Margin = new(0, 0, 0, 16) };
-        return Column(readyTitle.With(new(0, 8, 0, 16)), downloadFailed, progressBox, readyText);
+        return Column(readyTitle.With(new(0, 8, 0, 16)), downloadFailed, progressBox, readyText, Classes());
     }
 
-    private async Task Download()
+    private async Task Download(bool pressed = true)
     {
         threw = null;
         FillClosing();
-        try { await shell.S.Engine.DownloadAsync(); }
+        try { await (pressed ? shell.S.Engine.DownloadAsync() : shell.S.Engine.DownloadSoonAsync()); }
         catch (OperationCanceledException) { }
         catch (Exception e) { threw = e.Message; }
         FillClosing();
@@ -256,7 +256,7 @@ public sealed partial class SetupPage
     {
         if (step != Closing || downloadFailed is null || progressBox is null) return;
         var now = shell.S.Engine.Download;
-        var error = now.Running ? null : now.Error ?? threw;
+        var error = now.Error ?? (now.Running ? null : threw);
         var ids = Chosen().Select(m => m.Id).ToHashSet();
         var ready = !now.Running && error is null
             && shell.S.Engine.DraftModels().Concat(shell.S.Engine.AccurateModels()).Where(m => ids.Contains(m.Id)).All(m => m.Ready);

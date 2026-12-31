@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import fnmatch
 import json
 import os
 import platform
@@ -46,6 +47,7 @@ import tempfile
 import threading
 import time
 import wave
+import zipfile
 from pathlib import Path
 
 # Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
@@ -195,6 +197,11 @@ def gpu_host() -> str:
     import runtime
     if os.environ.get("ACCURATE_HOST"):
         return os.environ["ACCURATE_HOST"].strip()
+    if osdep.WINDOWS:   # there the app writes it into the nightly agent's file, and nowhere else
+        try:
+            return str((osdep.agent_settings("meeting-transcriber.nightly") or {}).get("ACCURATE_HOST") or "").strip()
+        except (OSError, ValueError, AttributeError, TypeError):
+            return ""
     try:
         setup = json.loads(Path(os.environ.get("SETUP_FILE") or runtime.app_support() / "setup.json").read_text())
         return str(setup.get("host") or "").strip()
@@ -323,13 +330,13 @@ HF_PREFIXES = (
 
 def text_repo() -> str | None:
     """Hugging Face repo for the on-device lecture namer, or None."""
-    if onnx_engine():   # it needs MLX
+    if onnx_engine() and not osdep.WINDOWS:   # it needs MLX
         return None
     specs = (load_catalog() or {}).get("text") or []
     spec = next((m for m in specs if isinstance(m, dict) and m.get("id") == "qwen3-06b"), None)
     if spec is None and specs:
         spec = specs[0] if isinstance(specs[0], dict) else None
-    return _repo(spec or {}, "mlx")
+    return _repo(spec or {}, "gguf" if osdep.WINDOWS else "mlx")
 
 
 def fluidaudio_models_dir() -> Path:
@@ -501,10 +508,8 @@ def inventory(fast: str | None = None, accurate: str | None = None,
     hub = hf_hub_dir()
     items: list[dict] = []
 
-    def add(item_id: str, name: str, role: str, path: Path, in_use: bool, leftover: bool = False) -> None:
-        size = dir_bytes(path)
-        if size <= 0 and not path.exists():
-            return
+    def add(item_id: str, name: str, role: str, path: Path, in_use: bool, leftover: bool = False, more: Path | None = None) -> None:
+        size = dir_bytes(path) + (dir_bytes(more) if more else 0)
         if size <= 0:
             return
         status = "Leftover" if leftover else ("In use" if in_use else "Unused")
@@ -519,7 +524,8 @@ def inventory(fast: str | None = None, accurate: str | None = None,
             "size": format_bytes(size),
             "path": str(path),
             "can_remove": optional or not in_use,
-            "complete": not optional or namer.weights_present(item_id[3:]),   # its download may have been cut off
+            # its download may have been cut off
+            "complete": not optional or (namer.ready() if osdep.WINDOWS else namer.weights_present(item_id[3:])),
         })
 
     fast_names = {m["id"]: m.get("name") or m["id"] for m in cat.get("fast") or []}
@@ -550,13 +556,15 @@ def inventory(fast: str | None = None, accurate: str | None = None,
         add(f"hf:{repo}", name, "Accurate pass", hf_repo_dir(repo, hub), repo in in_use_repos)
     text_repos: dict[str, str] = {}
     for spec in cat.get("text") or []:
-        repo = spec.get("mlx") if isinstance(spec, dict) else None
+        repo = spec.get("gguf" if osdep.WINDOWS else "mlx") if isinstance(spec, dict) else None
         if repo:
             text_repos[repo] = spec.get("name") or repo
     namer_repo = text_repo()
     for repo, name in text_repos.items():
         seen_repos.add(repo)
-        add(f"hf:{repo}", name, "Lecture naming", hf_repo_dir(repo, hub), repo == namer_repo)
+        # On Windows its program goes with the model, in the size and in removing it
+        program = llama_root() if osdep.WINDOWS and repo == namer_repo else None
+        add(f"hf:{repo}", name, "Lecture naming", hf_repo_dir(repo, hub), repo == namer_repo, more=program)
     if hub.is_dir():
         for model_dir in sorted(hub.glob("models--*")):
             repo = hf_repo_name(model_dir.name)
@@ -638,6 +646,8 @@ def remove_model(item_id: str, fast: str | None = None, accurate: str | None = N
             else:
                 lock.unlink()
         _delete_unreferenced_hf_blobs(hub)
+    if osdep.WINDOWS and match["role"] == "Lecture naming" and llama_root().is_dir():
+        shutil.rmtree(llama_root())
     return inventory(fast, accurate, diarizer, host)
 
 
@@ -676,7 +686,7 @@ def check_revisions() -> None:
     commit = re.compile(r"[0-9a-f]{40}")
     known = (load_catalog() or {}).get("revisions") or {}
     assert known and all(commit.fullmatch(state) for state in known.values()), known
-    wanted = {spec[key] for kind in ("accurate", "text") for spec in _table(kind).values() for key in ("mlx", "cuda", "cpu") if spec.get(key)}
+    wanted = {spec[key] for kind in ("accurate", "text") for spec in _table(kind).values() for key in ("mlx", "cuda", "cpu", "gguf") if spec.get(key)}
     wanted |= {repo for repo, _ in FLUID_FILES.values()}
     assert not wanted - set(known), f"without a commit: {wanted - set(known)}"
     for repo, (state, _) in HUB_FILES.items():
@@ -702,15 +712,19 @@ def check_intel() -> None:
 def check_windows() -> None:
     global _catalog
     check_intel()
+    assert text_repo() in HUB_FILES and _table("text")["qwen3-06b"].get("for")
+    size = (LLAMA_SIZE + sum(size for size, _ in HUB_FILES[text_repo()][1].values())) / 1e6
+    assert abs(_table("text")["qwen3-06b"]["disk_mb"] - size) < 2, f"the namer is {size:.0f} MB"
     for spec in _table("accurate").values():
         if spec["id"] == "off":
             continue
         size = sum(size for size, _ in HUB_FILES[spec.get("cuda") or spec["cpu"]][1].values()) / 1e6
         assert abs(spec["disk_mb"] - size) < 2, f"{spec['id']} is {size:.0f} MB"
-    told = {name: os.environ.pop(name, None) for name in ("LECTERN_GPU", "MODEL_ACCURATE", "ACCURATE_HOST", "MODEL_CONFIG", "SETUP_FILE")}
+    told = {name: os.environ.pop(name, None) for name in ("LECTERN_GPU", "MODEL_ACCURATE", "ACCURATE_HOST", "MODEL_CONFIG", "SETUP_FILE", "LAUNCH_AGENTS_DIR")}
     try:
         with tempfile.TemporaryDirectory() as tmp:
             os.environ["MODEL_CONFIG"], os.environ["SETUP_FILE"] = str(Path(tmp) / "models.json"), str(Path(tmp) / "setup.json")
+            os.environ["LAUNCH_AGENTS_DIR"] = str(Path(tmp) / "agents")
             for gpu, want, runs in (("none", "cohere2", "off"), ("none", "cohere2-cpu", "cohere2-cpu"), ("GeForce RTX 3060,12288,591.44,8.6", "cohere2", "cohere2"),
                                     ("GeForce RTX 4060,8188,591.44,8.9", "cohere2", "cohere2"), ("GeForce RTX 3050,4096,591.44,8.6", "cohere2", "off"),
                                     ("GeForce RTX 3050,4096,591.44,8.6", "cohere-nano", "cohere-nano"), ("GeForce GTX 1080,8192,580.88,6.1", "cohere-nano", "off"),
@@ -728,6 +742,23 @@ def check_windows() -> None:
             Path(os.environ["MODEL_CONFIG"]).write_text(json.dumps({"accurate": "cohere2"}))
             activate()
             assert accurate_id == "cohere2", "a GPU host does it for this PC"
+            del os.environ["ACCURATE_HOST"]
+            if osdep.WINDOWS:   # without it in the environment, as the draft's agent is
+                osdep.write_agent_settings("meeting-transcriber.nightly", {"ACCURATE_HOST": "me@gpu"})
+                activate()
+                assert (gpu_host(), accurate_id) == ("me@gpu", "cohere2"), "the nightly agent's file names it"
+            told.update({name: os.environ.pop(name, None) for name in ("FLUIDAUDIO_MODELS", "HUGGINGFACE_HUB_CACHE", "HF_HUB_CACHE")})
+            os.environ["FLUIDAUDIO_MODELS"], os.environ["HF_HUB_CACHE"] = str(Path(tmp) / "models"), str(Path(tmp) / "hub")   # shared with other programs
+            own, stranger = (hf_repo_dir(repo) for repo in (text_repo(), "unsloth/Qwen3-0.6B-unsloth-bnb-4bit"))
+            for folder in (own, stranger):
+                folder.mkdir(parents=True)
+                (folder / "model.safetensors").write_bytes(b"u" * 7000)
+            assert [it["role"] for it in inventory()["items"]] == ["Lecture naming"], inventory()["items"]
+            prune_unused()
+            assert own.is_dir() and stranger.is_dir(), "unused models of another program were removed"
+            data = download_status("cohere-nano", "off", None, "", no_fast=True)
+            assert not any(m.startswith("draft:") for m in data["missing"]), data
+            assert [name for name, _, _ in wanted_files(data, True, False, no_fast=True) if name != "Speaker labels"] == []
     finally:
         for name, value in told.items():
             os.environ.pop(name, None) if value is None else os.environ.update({name: value})
@@ -864,6 +895,10 @@ def check_apple() -> None:
         other = hf_repo_dir("intfloat/multilingual-e5-small", hub)
         other.mkdir(parents=True)
         (other / "model.safetensors").write_bytes(b"e" * 9000)
+        strangers = [hf_repo_dir(f"unsloth/Qwen3-0.6B{end}", hub) for end in ("-GGUF", "-unsloth-bnb-4bit")]   # another program's
+        for stranger in strangers:
+            stranger.mkdir(parents=True)
+            (stranger / "model.safetensors").write_bytes(b"u" * 7000)
         _catalog = None
         activate()
         inv = inventory()
@@ -896,6 +931,7 @@ def check_apple() -> None:
         assert not cohere.exists()
         assert not leftover.exists()
         assert other.exists()
+        assert all(stranger.exists() for stranger in strangers), "unused models of another program were removed"
         assert pruned["unused_bytes"] == 0
         after_namer = remove_model("hf:mlx-community/Qwen3-0.6B-4bit")
         assert not namer.exists()
@@ -1030,6 +1066,57 @@ HUB_FILES = {
         **_COHERE_SMALL, "config.json": (1_936, "257e3681520efc671c34dc065cb04efdb93cb0688ace7654ea2662e5ee506d95"),
         "model.safetensors": (912_147_414, "4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14")}),
 }
+
+
+HUB_FILES["unsloth/Qwen3-0.6B-GGUF"] = ("50968a4468ef4233ed78cd7c3de230dd1d61a56b", {   # names lectures, see namer.py
+    "Qwen3-0.6B-Q4_K_M.gguf": (396_705_472, "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a")})
+# The program that runs it: llama.cpp's own build for any x64 processor, the one of its release 1.2.0.
+LLAMA_BUILD = "b13368"
+LLAMA_URL = f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_BUILD}/llama-{LLAMA_BUILD}-bin-win-cpu-x64.zip"
+LLAMA_SIZE, LLAMA_SHA = 27_446_602, "6ddc1b22f4d41c191097cb1474e6ccc64d76f006c2b178cb04c61e64cddc103f"
+# Of its many programs, what the two that are used need. ggml picks the ggml-cpu DLL that fits the processor.
+LLAMA_KEEP = ("llama-completion.exe", "llama-completion-impl.dll", "llama-tokenize.exe", "llama-common.dll", "llama.dll", "ggml.dll",
+              "ggml-base.dll", "ggml-cpu-*.dll", "libomp.dll", "LICENSE*")
+
+
+def llama_root() -> Path:
+    return fluidaudio_models_dir() / "llama.cpp"
+
+
+def llama_dir() -> Path:
+    return llama_root() / LLAMA_BUILD
+
+
+def llama_ready() -> bool:
+    return (llama_dir() / "llama-completion.exe").is_file()   # the folder gets its name only when everything is in it
+
+
+def fetch_llama() -> None:
+    import transcribe_meetings as tm
+    archive, part = llama_root() / f"llama-{LLAMA_BUILD}.zip", llama_root() / f"{LLAMA_BUILD}.part"
+    tm._hf_download(LLAMA_URL, archive, LLAMA_SIZE, LLAMA_SHA)
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir()
+    with zipfile.ZipFile(archive) as z:
+        for name in z.namelist():
+            if "/" not in name and "\\" not in name and any(fnmatch.fnmatch(name, keep) for keep in LLAMA_KEEP):
+                z.extract(name, part)
+    shutil.rmtree(llama_dir(), ignore_errors=True)
+    osdep.replace(part, llama_dir())
+    archive.unlink()
+    for old in llama_root().iterdir():   # of an earlier version of Lectern
+        if old != llama_dir():
+            shutil.rmtree(old) if old.is_dir() else old.unlink()
+
+
+def download_pc_namer() -> None:
+    """Windows' naming model and its program. Only ever because the user asked for them."""
+    repo = text_repo()
+    with download_lock(hf_hub_dir() / ".locks" / hf_repo_dir(repo).name):
+        if not hf_snapshot_complete(repo):
+            fetch_hub_model(repo)
+        if not llama_ready():
+            fetch_llama()
 
 
 def hub_snapshot(repo: str) -> Path:
@@ -1401,7 +1488,7 @@ def _namer_cut_off() -> bool:
 
 def download_status(fast: str | None = None, accurate: str | None = None,
                     diarizer: str | None = None, host: str | None = None,
-                    draft_only: bool = False) -> dict:
+                    draft_only: bool = False, no_fast: bool = False) -> dict:
     """Which of the current choice's models are already on this Mac."""
     host = accurateHost(host)
     fast_now, acc_now = _choice_ids(fast, accurate, host)
@@ -1410,7 +1497,7 @@ def download_status(fast: str | None = None, accurate: str | None = None,
     fast_ok = fast_ready(fast_now)
     diarizer_ok = diarizer_ready(diarizer)
     accurate_ok = accurate_ready(acc_now, host)
-    if not fast_ok:
+    if not fast_ok and not no_fast:
         missing.append(f"draft:{fast_now}")
     if not diarizer_ok:
         missing.append(f"diarizer:{diarizer}")
@@ -1431,9 +1518,14 @@ def accurate_here() -> bool:
 def download_models(fast: str | None = None, accurate: str | None = None,
                     diarizer: str | None = None, host: str | None = None,
                     draft_only: bool = False, dry_run: bool = False,
-                    overnight_only: bool = False, namer: bool = False) -> dict:
-    """Fetch the models the current choice needs. Safe to call again."""
-    data = download_status(fast, accurate, diarizer, host, draft_only=draft_only)
+                    overnight_only: bool = False, namer: bool = False, no_fast: bool = False, only_namer: bool = False) -> dict:
+    """Fetch the models the current choice needs. Safe to call again. `no_fast`: something else makes the drafts, so only
+    the speaker labels are fetched of what a draft needs. `only_namer`: Windows' naming model and nothing else."""
+    data = download_status(fast, accurate, diarizer, host, draft_only=draft_only, no_fast=no_fast)
+    if only_namer:
+        if not dry_run:
+            download_pc_namer()
+        return data
     if dry_run:
         if data["missing"]:
             print("missing " + ", ".join(data["missing"]))
@@ -1443,7 +1535,8 @@ def download_models(fast: str | None = None, accurate: str | None = None,
     fast_now, acc_now = data["fast"], data["accurate"]
     diarizer, host = data["diarizer"], data["host"]
     if not overnight_only:
-        _download_fast(fast_now)
+        if not no_fast:
+            _download_fast(fast_now)
         _download_diarizer(diarizer)
     if not draft_only:  # first of all: the app counts these files as free space
         _drop_unfinished(None if accurate_ready(acc_now, host) else accurate_mlx_repo(acc_now))
@@ -1451,7 +1544,7 @@ def download_models(fast: str | None = None, accurate: str | None = None,
         _download_namer()
     if not draft_only:
         _download_accurate(acc_now, host)
-    return download_status(fast_now, acc_now, diarizer, host, draft_only=draft_only)
+    return download_status(fast_now, acc_now, diarizer, host, draft_only=draft_only, no_fast=no_fast)
 
 
 def recommended_accurate() -> str:
@@ -1464,7 +1557,7 @@ def choices(host: str | None = None) -> dict:
     host = accurateHost(host)
     fast_now, acc_now = _choice_ids(None, None, host)
     best = {"fast": (load_catalog() or {}).get("default_fast"), "accurate": recommended_accurate()}
-    out: dict = {"gpu": None, "fast": [], "accurate": []}
+    out: dict = {"gpu": None, "speakers_ready": diarizer_ready(_speaker_model(None)), "fast": [], "accurate": []}
     gpu = osdep.nvidia_gpu()
     if gpu:
         out["gpu"] = {"name": gpu["name"], "memory_gb": gpu["memory_gb"]}
@@ -1472,18 +1565,27 @@ def choices(host: str | None = None) -> dict:
         for spec in _table(kind).values():
             why = "" if kind == "fast" or host else gpu_too_small(spec["id"])
             ready = fast_ready(spec["id"]) if kind == "fast" else spec["id"] == "off" or accurate_ready(spec["id"], "")
+            on_card = bool(spec.get("cuda") and not spec.get("cpu") and spec.get("vram_gb"))   # its memory is the card's
             out[kind].append({"id": spec["id"], "name": "Off" if spec["id"] == "off" else spec["name"], "description": spec["blurb"],
                               "download_bytes": spec.get("disk_mb", 0) * 1_000_000, "ready": ready, "fits": not why, "why_not": why,
-                              "selected": spec["id"] == now, "recommended": spec["id"] == best[kind]})
+                              "selected": spec["id"] == now, "recommended": spec["id"] == best[kind],
+                              "languages": len(languages_of(kind, spec["id"])), "on_card": on_card,
+                              "memory_gb": spec.get("vram_gb" if on_card else "ram_gb", 0)})
     return out
 
 
-def wanted_files(data: dict, draft_only: bool, overnight_only: bool) -> list[tuple[str, Path, int]]:
+def wanted_files(data: dict, draft_only: bool, overnight_only: bool, no_fast: bool = False, only_namer: bool = False) -> list[tuple[str, Path, int]]:
     """What download_models() will fetch here and what of it is there already: (the model's name, file, size)."""
     files = []
+    if only_namer:
+        repo, name = text_repo(), _table("text")["qwen3-06b"]["name"]
+        files = [(name, hub_snapshot(repo) / file, size) for file, (size, _) in HUB_FILES[repo][1].items()]
+        return files + [(name, llama_root() / f"llama-{LLAMA_BUILD}.zip", LLAMA_SIZE)]
     if not overnight_only:
         for name, folder in ((_table("fast").get(data["fast"], {}).get("name", data["fast"]), FAST_DIRS.get(data["fast"], "")),
                              ("Speaker labels", DIARIZER_DIRS["pyannote"][0])):
+            if no_fast and folder != DIARIZER_DIRS["pyannote"][0]:
+                continue
             files += [(name, onnx_dir(folder) / file, size) for file, (_, size, _) in (ONNX_FILES.get(folder) or {}).items()]
     repo = None if draft_only or data["host"] else accurate_mlx_repo(data["accurate"])
     if repo in HUB_FILES:
@@ -1491,14 +1593,17 @@ def wanted_files(data: dict, draft_only: bool, overnight_only: bool) -> list[tup
     return files
 
 
-def download_telling(fast: str | None, accurate: str | None, host: str | None, draft_only: bool, overnight_only: bool) -> int:
+def download_telling(fast: str | None, accurate: str | None, host: str | None, draft_only: bool, overnight_only: bool,
+                     no_fast: bool = False, only_namer: bool = False) -> int:
     """`download --progress`: JSON lines on standard output, for the app's progress bar. Everything else goes to standard error."""
     out, sys.stdout = sys.stdout, sys.stderr
     tell = lambda said: print(json.dumps(said, ensure_ascii=False), file=out, flush=True)
     over = threading.Event()
-    files = wanted_files(download_status(fast, accurate, None, host), draft_only, overnight_only)
+    files = wanted_files(download_status(fast, accurate, None, host), draft_only, overnight_only, no_fast, only_namer)
 
     def there(path: Path, size: int) -> int:
+        if path.suffix == ".zip" and llama_ready():   # unpacked and gone
+            return size
         for name in (path, path.with_name(f"{path.name}.part")):
             with contextlib.suppress(OSError):
                 return min(size, name.stat().st_size)   # of the file, not of its folder's list, which Windows updates late
@@ -1519,7 +1624,7 @@ def download_telling(fast: str | None, accurate: str | None, host: str | None, d
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
     try:
-        download_models(fast, accurate, None, host, draft_only=draft_only, overnight_only=overnight_only)
+        download_models(fast, accurate, None, host, draft_only=draft_only, overnight_only=overnight_only, no_fast=no_fast, only_namer=only_namer)
         end: dict = {"finished": True}
     except Exception as e:
         print(f"models: {e}", file=sys.stderr)
@@ -1561,7 +1666,9 @@ def main(argv: list[str] | None = None) -> int:
         return there
 
     as_json, dry_run, namer, progress = flag("--json"), flag("--dry-run"), flag("--namer"), flag("--progress")
-    draft_only, overnight_only = flag("--draft"), flag("--overnight")
+    draft_only, overnight_only, no_fast, only_namer = flag("--draft"), flag("--overnight"), flag("--no-fast"), flag("--only-namer")
+    if only_namer and not (osdep.WINDOWS and namer):
+        raise SystemExit("--only-namer goes with --namer, on Windows")
     fast = take("--fast")
     accurate = take("--accurate")
     diarizer = take("--diarizer")
@@ -1576,12 +1683,12 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "download" and progress:
         if not onnx_engine():
             raise SystemExit("--progress is for the engine of Windows and Intel Macs")
-        return download_telling(fast, accurate, host, draft_only, overnight_only)
+        return download_telling(fast, accurate, host, draft_only, overnight_only, no_fast, only_namer)
     if cmd == "download":
         signal.signal(signal.SIGTERM, _stop)
         try:
             data = download_models(fast, accurate, diarizer, host, draft_only=draft_only, dry_run=dry_run,
-                                   overnight_only=overnight_only, namer=namer)
+                                   overnight_only=overnight_only, namer=namer, no_fast=no_fast, only_namer=only_namer)
         except Exception as e:
             print(f"models: {e}", file=sys.stderr)
             return _failure_code(e)
@@ -1589,7 +1696,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(data))
         return 0
     if cmd == "status":
-        data = download_status(fast, accurate, diarizer, host, draft_only=draft_only)
+        data = download_status(fast, accurate, diarizer, host, draft_only=draft_only, no_fast=no_fast)
         if as_json:
             print(json.dumps(data))
         elif data["missing"]:
@@ -1618,7 +1725,7 @@ def main(argv: list[str] | None = None) -> int:
         data = prune_unused(fast, accurate, diarizer, host)
         print(json.dumps(data) if as_json else f"{data['total']} still downloaded")
         return 0
-    raise SystemExit("usage: models.py [check|choices|inventory|download [ID]|status|remove ID|prune] [--json] [--progress] [--draft|--overnight] [--namer] [--dry-run] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
+    raise SystemExit("usage: models.py [check|choices|inventory|download [ID]|status|remove ID|prune] [--json] [--progress] [--draft|--overnight] [--no-fast] [--namer [--only-namer]] [--dry-run] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
 
 
 if __name__ == "__main__":

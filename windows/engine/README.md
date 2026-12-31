@@ -19,9 +19,16 @@ Always start `PY` with `CreateNoWindow`, and with this environment:
 | everything in the agent's `EnvironmentVariables` | as it stands in the file |
 
 The names in the agents' files, all text: `MEETINGS_DIR`, `TRANSCRIBE_WHEN` (`soon`, `plugged`, `overnight`; draft only), `NIGHT_START`,
-`NIGHT_END` (hours; the same hour twice is never), `CLASSIFIER` (`rules` or `haiku`), `NOTES` (`0` or `1`), `ACCURATE_HOST`
+`NIGHT_END` (hours; the same hour twice is never; in the draft agent's file they are for `overnight`), `CLASSIFIER` (`rules` or `haiku`), `NOTES` (`0` or `1`), `ACCURATE_HOST`
 (`me@gpu-box`, or left out), `ACCURATE_REMOTE_DIR`, `DIARIZER` (`pyannote`). Which models run is not in there but in `models.json` in the
 support folder: `{"fast": "<id>", "accurate": "<id>"}`.
+
+`Lectern.Core/AdvancedSettings.cs` has the names that Settings, Advanced can change (`SETTLE_SECONDS`, `CLASSIFY_MARGIN` and so on), with the defaults of
+`transcribe_meetings.py`. They and `ACCURATE_…` are only in these files: Lectern writes what was changed there and leaves every other name alone.
+`settings.json` has a copy under `agentValues`, for a file that is gone or broken. `STUCK_MINUTES`, `STALE_MINUTES`, `DRAFT_DAYS` and `REPEAT_HOURS` are in
+`agents\meeting-transcriber.watchdog.json` and are for the watchdog in the app (`Lectern.Core/Watchdog.cs`), which has the rules of the Mac's `watchdog.sh`.
+How the agents' last runs ended is in `Caches\agent-draft.json` and `agent-nightly.json`: `{"ended", "code"}`. When the pass that is at work began is in
+`Caches\meeting-transcriber.began` and `meeting-transcriber-nightly.began`, in epoch seconds. Only the run that has the lock writes it.
 
 Standard output and standard error are the log: append both to `Logs\meeting-transcriber.log`. The commands below that print JSON
 print nothing else on standard output; their log is on standard error.
@@ -73,6 +80,13 @@ prints `{"pages": [{"text": "…", "items": [{"text", "x", "y", "w", "h"}]}]}`, 
 The items are what stands together on one baseline, so the columns of a grid stay apart; positions go from 0 to 1 over the page as it is shown, its origin at
 the bottom left. At most 12 pages. The app draws a page with hardly any text and reads it as a picture, with Windows' own text recognition.
 
+## Cloud clients
+
+`cloud-clients.json` in the support folder is the Mac's, written by the app (`CloudClients.cs`). `cloud-keys.json` beside it is
+`{"<client id>": "<key>"}`. Here a value is `dpapi:<base64>`: what `CryptProtectData` makes of the UTF-8 key for the current
+user, without entropy. A value without that prefix is read as the key itself. One that can't be unprotected (another account
+or PC) counts as no key, and the pass stays on this PC.
+
 ## The live draft
 
     PY ENGINE\transcribe_meetings.py --live <recording> --cache <base>.draft.json --stop-file <base>.stop
@@ -98,11 +112,19 @@ process ended with another code than 0 there is no usable cache: leave it out. T
 | `PY ENGINE\models.py inventory --json` | what is on the disk: `{"total_bytes", "unused_bytes", "items": [{"id", "name", "role", "status", "bytes", "can_remove"}]}` |
 | `PY ENGINE\models.py remove <id> --json` | deletes one that is not in use |
 
+With `--no-fast`, `download` (with or without `--progress`) and `status` leave the draft model out: a cloud client makes the drafts.
+The speaker labels stay. When a client does the accurate pass, `--accurate off` leaves that model out. With `ACCURATE_HOST`,
+in the environment or else in the nightly agent's file, neither the model nor the tools are needed here.
+
 `download` also takes the draft model's id by itself: `download --draft v2`. `--fast ID` and `--accurate ID` ask or fetch for another choice than the saved one.
 
-    {"gpu": {"name": "NVIDIA GeForce RTX 3060", "memory_gb": 12.0} or null,
-     "fast":     [{"id", "name", "description", "download_bytes", "ready", "fits", "why_not", "selected", "recommended"}],
+    {"gpu": {"name": "NVIDIA GeForce RTX 3060", "memory_gb": 12.0} or null, "speakers_ready": true,
+     "fast":     [{"id", "name", "description", "download_bytes", "ready", "fits", "why_not", "selected", "recommended",
+                   "languages", "memory_gb", "on_card"}],
      "accurate": [the same; the first is "off"]}
+
+`languages` is how many it writes. `memory_gb` is what it takes while it runs: of the graphics card's memory when `on_card`,
+otherwise of the PC's.
 
 `fits` is false when this PC can't run it, and `why_not` says so in a sentence. On a PC without a suitable NVIDIA GPU that is so for `cohere2` and
 `cohere-nano`, unless a GPU host is set; `cohere2-cpu` runs on every PC. Only a model with a
@@ -114,8 +136,25 @@ process ended with another code than 0 there is no usable cache: leave it out. T
     {"finished": true}
     {"error": "…", "code": 28}
 
-`done` and `total` are bytes over everything this command fetches. The exit code is 0, 28 when the disk is full, 75 when nothing answers (offline), 1 for anything
-else. Checking a file that has arrived takes some seconds in which `done` stands still.
+`done` and `total` are bytes over everything this command fetches. The exit code is 0, 28 when the disk is full, 75 when nothing answers (offline), 69 when the server no longer has that
+version of a model, 1 for anything else. Checking a file that has arrived takes some seconds in which `done` stands still.
+
+## Lecture names
+
+Qwen3-0.6B (4-bit GGUF) in llama.cpp's own Windows build names a lecture from its transcript. It is never fetched by itself:
+
+| Command | What it does |
+|---|---|
+| `PY ENGINE\models.py download --namer --only-namer --progress` | fetches the model and its program, 424 MB, into `Models\hub` and `Models\llama.cpp`. JSON lines and exit codes as above, and 69 when a file is gone from its server. |
+| `PY ENGINE\models.py inventory --json` | lists it with `"role": "Lecture naming"`, `can_remove` always, and `complete` false while a part is missing |
+| `PY ENGINE\models.py remove hf:unsloth/Qwen3-0.6B-GGUF --json` | deletes both |
+| `PY ENGINE\namer.py --ready` | exit 0 when both are here |
+
+A pass then asks `namer.py --topic` itself. It reads up to about 7,700 tokens of a lecture, its head and tail, and gets them in a file in
+`Caches` that is deleted, never on the command line. It runs below normal priority on 4 threads at most.
+
+For a lecture of 10,000 words that took about 40 s and 960 MB of memory (Ryzen 9 5900X with other work on it, 4 threads; the memory
+is that of llama.cpp's Linux build of the same release). Reading 12,000 tokens took twice as long, and 1.2 GB.
 
 ## Importing
 
@@ -126,6 +165,27 @@ PATH is a file, folder or zip. Both print one JSON object. The preview changes n
 `{"source", "lectures": [{"title", "date", "audio", "transcript", "summary", "extras", "source", "text_only", …}], "unmatched": [{"name", "kind", "why"?}], …}`.
 The import copies into the Inbox and prints `{"landed": […], "skipped": […], "failed": [{"title", "why"}]}`; start a draft pass when something landed.
 Never copy into the Inbox by hand what the preview paired: the pairs would lose each other.
+
+`--pairings FILE` is what somebody arranged after the preview: `{"lectures": [{"id", "skip", "title", "transcript"?}]}`. `transcript` is there only
+when another one was picked, and `null` when none is wanted. With `--later` a text without a recording waits in the Inbox like a recording. The app imports into
+a folder of its own first (`MEETINGS_DIR`) and moves the result into `Inbox` or `Inbox\<class>`.
+
+A Word 97-2003 `.doc` is read by `word_doc.py`, a `.docx` and an `.rtf` by `osdep.py`. One with a password, or from Word 95, says so.
+
+## Changing a lecture
+
+    PY ENGINE\transcribe_meetings.py --edit LECTURE.json      the request on standard input
+    PY ENGINE\transcribe_meetings.py --slides LECTURE.json    new slide markers, after slides were added or removed
+
+The request is `{"do": "text"|"name"|"forget", "id", "turn", "seen": {"start", "end", "speaker", "text"}, …}` with `text`, `name` and `all`, or `kind`. The last line
+printed is `{"ok": true, "path"}` or `{"ok": false, "why": "changed"|"gone"|"busy"|"refused"|"failed", "say"?}`. Slides lie beside the recording as
+`<name>.slides\` with their list in `<name>.slides.json`, or beside the transcript when there is no recording.
+
+## Documents of a class
+
+`PY ENGINE\read_documents.py` takes a JSON list of paths on standard input and prints one line of JSON for each file, in their order:
+`{"path", "text"}`, or `{"path", "error"}` for one that can't be read. It reads PDF, PPTX, DOCX, RTF and plain text; HTML comes back with its tags.
+The app picks the words for the word lists out of it.
 
 ## Speech and speaker labels
 
@@ -149,6 +209,12 @@ reference and the same stretches left out. The Mac's draft gets 12.3% there. All
 Parakeet v2 was in sherpa-onnx first, as `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8`, and got 24.1%, mostly by leaving words out. Ultra loses nothing
 there. Cohere Nano does not work in sherpa-onnx 2.0.4. In plain onnxruntime it takes 2.5 min and in torch on the processor 6.4 min for an hour, on 4 threads;
 both need far more on the disk.
+
+## Downloads
+
+The app (`Engine.Downloads.cs`) runs them one at a time, in this order: `download --draft`, `install_accurate.py` when the
+chosen model needs tools, `download --overnight`. One that stops is tried again by itself. On a metered network the last two
+wait, unless somebody pressed a button for them.
 
 ## The accurate pass
 

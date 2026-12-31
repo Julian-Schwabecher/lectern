@@ -401,8 +401,12 @@ internal sealed class ScheduleWeek : Grid
         var dot = Ui.Dot(slot.Session.Class).With(new(0, 0, 14, 0));
         if (slot.State == SlotState.Missed)
         {
-            (dot.Stroke, dot.StrokeThickness, dot.Fill) = (ClassColours.Of(slot.Session.Class), 1.2, Brushes.Transparent);
-            dot.StrokeDashArray = [2, 1.6];
+            if (dot is Ellipse ring)
+            {
+                (ring.Stroke, ring.StrokeThickness, ring.Fill) = (ClassColours.Of(slot.Session.Class), 1.2, Brushes.Transparent);
+                ring.StrokeDashArray = [2, 1.6];
+            }
+            else dot.Opacity = 0.45;   // an icon, or a dot with the room of one
         }
         line.Children.Add(dot.At(1));
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };

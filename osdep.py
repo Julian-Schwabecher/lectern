@@ -5,6 +5,7 @@ On the Mac each function does what the engine did before there was a Windows ver
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import errno
 import json
@@ -71,6 +72,26 @@ if WINDOWS:
     _AssignProcessToJobObject = _api("AssignProcessToJobObject", wintypes.BOOL, HANDLE, HANDLE)
     _GetCurrentProcess = _api("GetCurrentProcess", HANDLE)
     _SetPriorityClass = _api("SetPriorityClass", wintypes.BOOL, HANDLE, wintypes.DWORD)
+
+    class _Blob(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("data", ctypes.c_void_p)]
+
+    _crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    _LocalFree = _api("LocalFree", ctypes.c_void_p, ctypes.c_void_p)
+    for _f in (_crypt32.CryptProtectData, _crypt32.CryptUnprotectData):   # in, description, entropy, reserved, prompt, flags, out
+        _f.restype = wintypes.BOOL
+        _f.argtypes = [ctypes.POINTER(_Blob), ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                       wintypes.DWORD, ctypes.POINTER(_Blob)]
+
+    def _dpapi(work, data: bytes) -> bytes:
+        buffer = ctypes.create_string_buffer(data, len(data))
+        given, made = _Blob(len(data), ctypes.addressof(buffer)), _Blob()
+        if not work(ctypes.byref(given), None, None, None, None, 1, ctypes.byref(made)):   # 1: CRYPTPROTECT_UI_FORBIDDEN
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            return ctypes.string_at(made.data, made.size)
+        finally:
+            _LocalFree(made.data)
 else:
     import fcntl
     import plistlib
@@ -156,6 +177,27 @@ def end_with_children(proc: subprocess.Popen) -> None:
 
 def own_group() -> dict:
     return {} if WINDOWS else {"start_new_session": True}
+
+
+# ---------------------------------------------------------------- secrets
+
+
+def protect(text: str) -> str:
+    """A secret as a file keeps it. On Windows only this user of this PC can read it back (DPAPI), and the app writes
+    the same form. Unchanged on the Mac."""
+    if not WINDOWS or not text:
+        return text
+    return "dpapi:" + base64.b64encode(_dpapi(_crypt32.CryptProtectData, text.encode())).decode()
+
+
+def unprotect(text: str) -> str:
+    """The secret again. One that was never protected still reads; "" for one of another account or PC."""
+    if not WINDOWS or not text.startswith("dpapi:"):
+        return text
+    try:
+        return _dpapi(_crypt32.CryptUnprotectData, base64.b64decode(text[6:], validate=True)).decode()
+    except (OSError, ValueError):
+        return ""
 
 
 # ---------------------------------------------------------------- folders and settings
@@ -573,8 +615,18 @@ def _caffeinate(*args: str, **kw) -> subprocess.Popen:
 
 
 def document_text(path: Path) -> str:
-    """The text of a .docx or .rtf, which textutil reads on a Mac. Raises for a .doc: its format is too much for here."""
+    """The text of a .docx, .doc or .rtf, which textutil reads on a Mac. Raises ValueError with a sentence to show."""
     suffix = path.suffix.lower()
+    if suffix == ".doc":
+        with open(path, "rb") as f:
+            head = f.read(5)
+        if head.startswith(b"PK"):          # other programs give these the name too
+            suffix = ".docx"
+        elif head == b"{\\rtf":
+            suffix = ".rtf"
+        else:
+            import word_doc
+            return word_doc.text(path)
     if suffix == ".docx":
         import zipfile
         from xml.etree import ElementTree

@@ -63,6 +63,37 @@ public class SoundTests
     }
 
     [Fact]
+    public void TheLevelOfAMicrophoneCanBeSet()
+    {
+        if (!HasSound) return;
+        var devices = new WasapiDevices();
+        var id = devices.Microphones()[0].Id;
+        if (devices.Volume(id) is not { } before) return;   // it has none
+        try
+        {
+            devices.SetVolume(id, 0.4);
+            Assert.InRange(devices.Volume(id)!.Value, 0.38, 0.42);
+        }
+        finally { devices.SetVolume(id, before); }
+    }
+
+    [Fact]
+    public void SoundComesWithItsTime()
+    {
+        if (!HasSound) return;
+        var devices = new WasapiDevices();
+        using var capture = devices.OpenMicrophone(devices.Microphones()[0].Id);
+        var late = new List<double>();
+        capture.Start(_ => { if (capture.HeardAt is { } at) lock (late) late.Add((double)Stopwatch.GetTimestamp() / Stopwatch.Frequency - at); }, _ => { });
+        Thread.Sleep(1500);
+        lock (late)
+        {
+            Assert.NotEmpty(late);
+            Assert.All(late, l => Assert.InRange(l, -0.05, 1));
+        }
+    }
+
+    [Fact]
     public void OnlyTheChosenAppIsHeard()
     {
         if (!HasSound) return;

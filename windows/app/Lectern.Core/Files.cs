@@ -19,7 +19,10 @@ public static class Files
     static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     /// <summary>Replaces the file in one step, so nobody reads half of it and a power cut leaves the old one.</summary>
-    public static void WriteWhole(string path, string text)
+    public static void WriteWhole(string path, string text) => WriteWhole(path, Utf8.GetBytes(text));
+
+    /// <summary>For a file that keeps an encoding of its own.</summary>
+    public static void WriteWhole(string path, byte[] bytes)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         // The dot keeps the engine and the library from taking it for a file of their own.
@@ -28,7 +31,7 @@ public static class Files
         {
             using (var file = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                file.Write(Utf8.GetBytes(text));
+                file.Write(bytes);
                 file.Flush(flushToDisk: true);
             }
             Retry(() => File.Move(part, path, overwrite: true));

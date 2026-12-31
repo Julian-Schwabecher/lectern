@@ -62,7 +62,7 @@ public sealed partial class SetupPage : ContentControl
         {
             if (e.Key != Key.Escape || (first && step != Closing)) return;
             e.Handled = true;
-            Finish();
+            if (step == Closing) _ = Leave(); else Finish();
         };
         Loaded += (_, _) =>
         {
@@ -125,7 +125,7 @@ public sealed partial class SetupPage : ContentControl
 
     private void Forward()
     {
-        if (step == Closing) Finish();
+        if (step == Closing) _ = Leave();
         else if (step == Closing - 1) Save();
         else Go(step + 1);
     }
@@ -151,6 +151,6 @@ public sealed partial class SetupPage : ContentControl
             return;
         }
         Go(Closing);
-        _ = Download();
+        _ = Download(pressed: false);   // nobody has said yes to gigabytes over a phone
     }
 }
