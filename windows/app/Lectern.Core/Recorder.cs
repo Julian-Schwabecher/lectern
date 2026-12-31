@@ -13,7 +13,7 @@ public sealed class Recorder : IRecorder, IDisposable
 {
     /// <summary>Digital silence. A quiet room is far above it.</summary>
     const double Silence = -100;
-    static readonly TimeSpan SilenceSaid = TimeSpan.FromSeconds(10);
+    static readonly TimeSpan SilenceSaid = TimeSpan.FromSeconds(10), Often = TimeSpan.FromMilliseconds(100);
 
     sealed class Running
     {
@@ -74,7 +74,7 @@ public sealed class Recorder : IRecorder, IDisposable
         _chosenMicrophone = chosenMicrophone ?? (() => null);
         _clock = clock ?? TimeProvider.System;
         _power.Changed += PowerChanged;
-        _ticker = _clock.CreateTimer(_ => Tick(), null, TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(100));
+        _ticker = _clock.CreateTimer(_ => Tick(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     public RecorderStatus Status { get { lock (_gate) return _status; } }
@@ -127,7 +127,7 @@ public sealed class Recorder : IRecorder, IDisposable
                 RecordingFiles.WriteCapture(wav, Capture(run));
                 try { if (ticket.Event is { } name) _timetable.EnsureEvent(name); }
                 catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: no word list for the one-off: {e.Message}"); }
-                lock (_gate) { _now = run; _starting = false; }
+                lock (_gate) { _now = run; _starting = false; _ticker.Change(Often, Often); }
                 _timetable.RecordingIs(ticket.StartedAt.LocalDateTime, ticket.Name, ticket.Slot);
                 Log.Write($"record: started “{ticket.Name}” from {run.Capture.Name}");
                 Started?.Invoke(wav, ticket);
@@ -371,6 +371,7 @@ public sealed class Recorder : IRecorder, IDisposable
         {
             if (_now != run) return false;
             _now = null;
+            _ticker.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);   // ten times a second only while it records
             _saving[run.Wav] = null;
             run.Turn++;   // what still comes from the sound card is too late
         }

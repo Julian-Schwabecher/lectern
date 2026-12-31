@@ -73,7 +73,7 @@ public sealed class Schedule : ISchedule, ITimetable
     public IReadOnlyList<ClassTime> Times => With(b => b.Times);
 
     /// <summary>Every class and event of the timetable with its date, oldest first.</summary>
-    public IReadOnlyList<ClassSlot> Slots => With(b => b.Slots);
+    public IReadOnlyList<ClassSlot> Slots => With(b => b.Slots, recordings: false);
 
     public Task<IReadOnlyList<ClassTime>> ReadAsync(string file)
     {
@@ -167,7 +167,7 @@ public sealed class Schedule : ISchedule, ITimetable
 
     // MARK: ITimetable
 
-    public ClassSlot? OnNow(DateTime now) => With(b => OnNow(b.Slots, now));
+    public ClassSlot? OnNow(DateTime now) => With(b => OnNow(b.Slots, now), recordings: false);
 
     static ClassSlot? OnNow(IEnumerable<ClassSlot> slots, DateTime now) =>
         slots.Where(s => s.Start <= now && now < s.Close).MaxBy(s => s.Start);
@@ -179,7 +179,7 @@ public sealed class Schedule : ISchedule, ITimetable
         return OnNow(own, now)
             ?? own.Where(s => now - s.Start >= -ScheduleRecordings.Lead && now - s.Start < ClassSlot.DefaultLength).MaxBy(s => s.Start)
             ?? own.Where(s => s.Start.Date == now.Date).MinBy(s => (s.Start - now).Duration());
-    });
+    }, recordings: false);
 
     public bool LinesUp(DateTime start, ClassSlot slot) => ScheduleRecordings.LinesUp(start, slot);
 
@@ -222,12 +222,13 @@ public sealed class Schedule : ISchedule, ITimetable
 
     // MARK: building
 
-    T With<T>(Func<Built, T> ask)
+    /// <summary>recordings: false for what only the timetable answers. It does not look through the lectures for that.</summary>
+    T With<T>(Func<Built, T> ask, bool recordings = true)
     {
         T answer;
         lock (_gate)
         {
-            Look(force: false);
+            Look(force: false, recordings);
             answer = ask(Current());
         }
         Tell();
@@ -242,7 +243,7 @@ public sealed class Schedule : ISchedule, ITimetable
     }
 
     /// <summary>Reads the upload and the recordings again when they are old.</summary>
-    void Look(bool force)
+    void Look(bool force, bool recordings = true)
     {
         var now = _clock.GetUtcNow();
         if (force || now - _uploadLooked >= FilesFresh || now < _uploadLooked)
@@ -257,7 +258,7 @@ public sealed class Schedule : ISchedule, ITimetable
                     (_upload, _uploadStamp, _built) = (upload is { Text: null } ? upload with { Text = "" } : upload, stamp, null);
             }
         }
-        if (now - _scanned >= RecordingsFresh || now < _scanned)
+        if (recordings && (now - _scanned >= RecordingsFresh || now < _scanned))
         {
             _scanned = now;
             _recordings = _scanner.Scan(_clock.LocalTimeZone);

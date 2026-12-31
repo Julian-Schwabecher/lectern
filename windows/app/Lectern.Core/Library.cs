@@ -33,6 +33,7 @@ public sealed partial class Library : ILibrary, IDisposable
     static readonly string[] Sidecars = [".fast.json", ".marks.json", ".slot.json", ".capture.json", ".draft.json", ".slides.json", ".lectern-import.json"];
 
     readonly LecternPaths _paths;
+    string Heads => Path.Combine(_paths.Caches(), "lectern-heads.json");
     readonly IRecycleBin _bin;
     readonly IChildProcesses? _children;
     internal readonly LibraryEngine Engine;
@@ -53,6 +54,7 @@ public sealed partial class Library : ILibrary, IDisposable
         _slow = new(_ => Look(rewatch: true));
         Ready = Task.Run(() =>
         {
+            TranscriptReader.Recall(Heads);
             Look(rewatch: true);
             try { _slow.Change(Slow, Slow); }
             catch (ObjectDisposedException) { }
@@ -93,6 +95,7 @@ public sealed partial class Library : ILibrary, IDisposable
             bool changed;
             lock (_gate) changed = Scan();
             if (changed) Raise();
+            TranscriptReader.Keep(Heads, _state.Entries.Select(e => e.Path));
             Warm();
         }
         catch (Exception e) { Log.Write($"library: {e}"); }   // a timer's thread must not take the app with it
@@ -211,9 +214,9 @@ public sealed partial class Library : ILibrary, IDisposable
             var had = known.GetValueOrDefault(file.FullName);
             try
             {
-                var stamp = (file.LastWriteTimeUtc, file.Length, file.CreationTimeUtc);
+                var stamp = TranscriptReader.Stamp(file);
                 if (had != null && had.Stamp == stamp) read.Add((had, file, parts));
-                else if (TranscriptReader.Head(TranscriptReader.Bytes(file.FullName)) is { } head)
+                else if (TranscriptReader.Head(file) is { IsTranscript: true } head)
                     read.Add((new(file.FullName, stamp, head), file, parts));
             }
             catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { }
