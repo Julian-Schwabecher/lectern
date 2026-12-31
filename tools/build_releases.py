@@ -8,7 +8,9 @@ Notes for a version that is not in the feed yet are left alone, so they can be
 written and committed before the release.
 
 app/release.sh runs it after it has added the new version to the appcast, so
-the new version's date is there. It can also run alone, for example after a
+the new version's date is there. It also puts that version into the download
+links of the website, the guide and the README. They don't say "latest": that
+is one label for all of GitHub's releases, those of the Windows app too. It can also run alone, for example after a
 change to the design below:
 
     python3 tools/build_releases.py
@@ -471,6 +473,34 @@ def index_page(entries):
            releases_html="\n".join(releases))
 
 
+# --------------------------------------------------------- download links
+
+LINK_RE = re.compile(re.escape(GITHUB_URL) + r"/(?:latest/download|download/v[\d.]+)/(Lectern(?:-Intel)?)\.dmg")
+FEEDS = {"Lectern": APPCAST, "Lectern-Intel": APPCAST.with_name("appcast-intel.xml")}
+
+
+def newest(feed):
+    """The newest version in a feed, or None if there is no feed or nothing in it."""
+    if not feed.exists():
+        return None
+    found = re.findall(r"<sparkle:shortVersionString>([\d.]+)<", feed.read_text(encoding="utf-8"))
+    return max(found, key=version_key, default=None)
+
+
+def set_download_links():
+    """Let every link to a disk image name the newest version in that Mac's feed."""
+    versions = {name: newest(feed) for name, feed in FEEDS.items()}
+
+    def link(match):
+        version = versions[match.group(1)]
+        return "%s/download/v%s/%s.dmg" % (GITHUB_URL, version, match.group(1)) if version else match.group(0)
+
+    docs = ROOT / "docs"
+    pages = [ROOT / "README.md", docs / "index.html", docs / "GUIDE.md"]
+    pages += sorted((docs / "guide").glob("*.html")) + sorted((docs / "guide" / "sections").glob("*.md"))
+    return sum(write_if_changed(p, LINK_RE.sub(link, p.read_bytes().decode("utf-8"))) for p in pages if p.exists())
+
+
 # ------------------------------------------------------------------- main
 
 def write_if_changed(path, content):
@@ -484,7 +514,7 @@ def write_if_changed(path, content):
 def main():
     argparse.ArgumentParser(
         description="Rebuild docs/releases/<version>.html and docs/releases/index.html "
-                    "from docs/releases/*.md and the dates in docs/appcast.xml."
+                    "from docs/releases/*.md and the dates in docs/appcast.xml, and set the download links."
     ).parse_args()
     versions = find_versions()
     if not versions:
@@ -509,8 +539,10 @@ def main():
     for version, blocks, date in entries:
         changed += write_if_changed(RELEASES / (version + ".html"), version_page(version, blocks, date))
     changed += write_if_changed(RELEASES / "index.html", index_page(entries))
+    linked = set_download_links()
     undated = [v for v, _, d in entries if d is None]
     print("release pages built: the index and %d versions, %d files changed" % (len(entries), changed))
+    print("download links: %d files changed" % linked)
     if undated:
         print("warning: the appcast has no readable pubDate for " + ", ".join(undated), file=sys.stderr)
 
