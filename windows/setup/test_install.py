@@ -42,8 +42,8 @@ def run(*command: object, timeout: float = 120, **more) -> subprocess.CompletedP
                           errors="replace", timeout=timeout, **more)
 
 
-def setup(exe: Path, log: Path) -> int:
-    code = run(exe, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={log}", timeout=400).returncode
+def setup(exe: Path, log: Path, *more: str) -> int:
+    code = run(exe, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={log}", *more, timeout=400).returncode
     print(f"  Setup ended with {code}")
     return code
 
@@ -93,6 +93,10 @@ def installed(exe: Path, log: Path) -> None:
     code = "import ssl, sqlite3, ctypes, venv, ensurepip, numpy, sherpa_onnx, transcribe_cpp, pypdf; print(sherpa_onnx.__version__, numpy.__version__)"
     done = run(PYTHON, "-c", code, env=BARE)
     check("Python starts, with sherpa-onnx, transcribe.cpp, numpy and pypdf", done.returncode == 0, done.stderr[-800:])
+    if not WINE:   # made on Linux, it may have none
+        code = "import importlib.machinery as m; m.SourceFileLoader.source_to_code = None; import transcribe_meetings, models, cloud_clients, numpy, sherpa_onnx"
+        done = run(PYTHON, "-c", code, env=BARE, cwd=APP / "engine")
+        check("Python finds a compiled copy of all it imports", done.returncode == 0, done.stderr[-800:])
     sound = SUPPORT / "test tone é.m4a"
     done = run(RUNTIME / "bin/ffmpeg.exe", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=2", "-c:a", "aac", sound, env=BARE)
     check("ffmpeg writes AAC", done.returncode == 0, done.stderr[-800:])
@@ -100,6 +104,87 @@ def installed(exe: Path, log: Path) -> None:
     check("ffprobe reads it", done.returncode == 0 and 1.9 < float(json.loads(done.stdout)["format"]["duration"]) < 2.2,
           done.stdout + done.stderr)
     sound.unlink(missing_ok=True)
+
+
+def halfway(exe: Path, work: Path, key: str) -> None:
+    """Whatever stops an update, the Lectern that was there works afterwards, all of it."""
+    import winreg
+
+    def value(path: str, name: str) -> str | None:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as opened:
+                return winreg.QueryValueEx(opened, name)[0]
+        except FileNotFoundError:
+            return None
+
+    def files() -> dict[str, int]:
+        return {str(p.relative_to(LOCAL)): p.stat().st_size for folder in (APP, RUNTIME) for p in folder.rglob("*")
+                # A Setup that was killed leaves a piece of itself, is-….tmp. The next update takes it away.
+                if p.is_file() and not p.name.startswith(("unins", "is-")) and "__pycache__" not in p.parts}
+
+    # The old version differs from the new one in these, so a mixture shows.
+    (APP / "old.txt").write_text("old")
+    (RUNTIME / "old.txt").write_text("old")
+    (RUNTIME / "version.txt").write_text("old")
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_SET_VALUE) as opened:
+        winreg.SetValueEx(opened, "DisplayVersion", 0, winreg.REG_SZ, "0.0.1")
+    before = files()
+
+    def as_before(how: str) -> None:
+        now = files()
+        check(f"{how}: the old Lectern is whole", now == before, sorted(set(now.items()) ^ set(before.items()))[:6])
+        check(f"{how}: and its Python runs", PYTHON.is_file() and run(PYTHON, "-B", "-c", "import numpy", env=BARE).returncode == 0)
+        check(f"{how}: and Windows lists it", value(key, "DisplayVersion") == "0.0.1", value(key, "DisplayVersion"))
+
+    once = SIGN_IN + "Once"
+    print("Update that dies between two renames, and Windows takes it back at the next sign-in")
+    for after in ("runtime", "app"):
+        check(f"Setup died after {after}", setup(exe, work / f"died-{after}.log", f"/breakoff={after}") not in (0, 7, 20))
+        check(f"{after}: it was in the middle", files() != before)
+        command = value(once, "LecternSetup")
+        check(f"{after}: something is left to do at sign-in", command)
+        if command:
+            subprocess.run(command, timeout=60)
+        as_before(after)
+        check(f"{after}: the script is gone", not (SUPPORT / "setup-repair.cmd").exists())
+
+    if not WINE:  # there a folder with an open file in it can be renamed, and no disk can be filled
+        print("Update while another program holds a file")
+        with open(APP / "engine/models.json"):
+            check("Setup says so", setup(exe, work / "held.log") == 20)
+        as_before("held")
+        check("nothing is left to do", value(once, "LecternSetup") is None and not list(APP.parent.glob("Lectern.*")))
+
+        print("Update that is killed while it unpacks")
+        killed = subprocess.Popen([str(exe), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
+        for _ in range(1200):
+            if Path(f"{APP}.new/Lectern.exe").exists():
+                break
+            time.sleep(0.05)
+        check("it was unpacking", killed.poll() is None)
+        run("taskkill", "/F", "/T", "/PID", killed.pid)
+        killed.wait(20)
+        time.sleep(1)
+        as_before("killed")
+
+        print("Update without room on the disk")
+        full = SUPPORT / "full.bin"
+        try:
+            with open(full, "wb") as big:
+                big.truncate(shutil.disk_usage(LOCAL).free - 200 * 1024 * 1024)
+            check("Setup gives up", setup(exe, work / "full.log") == 7)
+        finally:
+            full.unlink(missing_ok=True)
+        as_before("no room")
+
+    print("Update after one that died")
+    setup(exe, work / "died-again.log", "/breakoff=app")
+    check("the next one succeeds", setup(exe, work / "after.log") == 0)
+    check("Windows lists the new one", value(key, "DisplayVersion") not in (None, "0.0.1"))
+    check("everything is the new one", not (APP / "old.txt").exists() and not (RUNTIME / "old.txt").exists() and PYTHON.is_file())
+    check("nothing is left behind", value(once, "LecternSetup") is None and not list(APP.parent.glob("Lectern.*"))
+          and not list(SUPPORT.glob("runtime.*")) and not (SUPPORT / "setup-repair.cmd").exists())
+    # The dead ones left the tasks at rest. Lectern turns them on when it starts; the stand-in does not.
 
 
 def with_stub(exe: Path, stub: Path, work: Path) -> None:
@@ -148,6 +233,23 @@ def with_stub(exe: Path, stub: Path, work: Path) -> None:
     if not WINE:
         check("the tasks are as they were", tasks() == {"Draft": True, "Nightly": False}, tasks())
 
+    print("Update that Lectern started itself, but it was opened again and records")
+    (state / "recording").write_text("a lecture")
+    app = start()
+    before = (APP / "Lectern.exe").stat().st_mtime_ns, PYTHON.stat().st_mtime_ns
+    check("Setup gives up", setup(exe, work / "again-recording.log", "/startagain=window") == 7)
+    asked = (state / "asked").read_text().split() if (state / "asked").exists() else []
+    check("nobody asked it to stop the recording", asked == ["--quit"], asked)
+    check("it still records", app.poll() is None and (state / "recording").exists())
+    check("nothing changed", before == ((APP / "Lectern.exe").stat().st_mtime_ns, PYTHON.stat().st_mtime_ns))
+    check("Lectern is told to offer it again", (SUPPORT / "update-postponed").is_file())
+    (SUPPORT / "update-postponed").unlink(missing_ok=True)
+    (state / "recording").unlink()
+    if not WINE:
+        check("the tasks are as they were", tasks() == {"Draft": True, "Nightly": False}, tasks())
+    (state / "quit").write_text("")
+    app.wait(20)
+
     print("Update while Lectern won't close")
     app = start()
     (state / "stubborn").write_text("")
@@ -182,6 +284,8 @@ def with_stub(exe: Path, stub: Path, work: Path) -> None:
     check("the runtime was left alone", (RUNTIME / "same").exists())
     check("a file that is no longer part of Lectern is gone", not (APP / "engine/gone.py").exists())
 
+    unharmed()
+    halfway(exe, work, key)
     unharmed()
 
     print("Uninstall")
@@ -227,6 +331,11 @@ def updated_while_recording(exe: Path, clip: Path, work: Path) -> None:
     length = run(RUNTIME / "bin/ffprobe.exe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                  saved[0]).stdout.strip() if saved else ""
     check("the recording is in the Inbox and can be played", len(saved) == 1 and float(length or 0) > 3, (saved, length))
+    print("Update that Lectern started itself")
+    check("the update succeeds", setup(exe, work / "itself.log", "/startagain=background") == 0)
+    time.sleep(5)
+    check("Lectern runs again", any(line.lower().endswith("lectern.exe") for line in ours()), ours())
+    check("and ends when it is asked", run(APP / "Lectern.exe", "--quit", timeout=100).returncode == 0)
     os.environ.pop("MEETINGS_DIR")
 
 

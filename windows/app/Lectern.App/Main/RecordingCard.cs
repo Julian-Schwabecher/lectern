@@ -63,6 +63,7 @@ public sealed class RecordingCard : ContentControl
     private readonly Notice warning = new() { Tone = Tone.Warning, Visibility = Visibility.Collapsed, Margin = new(0, 12, 0, 0) };
     private readonly WrapPanel marks = new(), made = new() { Margin = new(0, 8, 0, 0) };
     private readonly Button record, stop;
+    private readonly TextBlock decks = Ui.Text("", "Quiet");
     private bool filling;
 
     /// <param name="compact">The small window at the notification area: no live words, everything narrower.</param>
@@ -127,6 +128,12 @@ public sealed class RecordingCard : ContentControl
             running.Children.Add(marks);
         }
         running.Children.Add(made);
+        if (!compact)
+        {
+            var add = Ui.Button("Add slides…", () => _ = AddSlides(), "LinkButton");
+            running.Children.Add(new WrapPanel { Margin = new(0, 8, 0, 0), Children = { decks.With(new(0, 0, 8, 0)), add } });
+            decks.VerticalAlignment = add.VerticalAlignment = VerticalAlignment.Center;
+        }
         running.Children.Add(warning);
         if (!compact)
         {
@@ -208,6 +215,17 @@ public sealed class RecordingCard : ContentControl
 
     private void OnStatus(RecorderStatus status) => Dispatcher.BeginInvoke(() => { if (IsLoaded) Show(status); });
 
+    private async Task AddSlides()
+    {
+        if (Decks.Pick(Window.GetWindow(this)) is not { Count: > 0 } files) return;
+        try { await shell.S.Recorder.AddSlidesAsync(files); }
+        catch (Exception e)
+        {
+            Log.Write($"window: {e}");
+            shell.Say(e is InvalidOperationException ? e.Message : "The slides could not be added. The log says why.", Tone.Bad);
+        }
+    }
+
     private int shownMarks = -1;
     private void Show(RecorderStatus status)
     {
@@ -228,6 +246,8 @@ public sealed class RecordingCard : ContentControl
             warning.Visibility = warning.Text == "" ? Visibility.Collapsed : Visibility.Visible;
             if (warning.Text != "") warning.Announce();
         }
+        var slides = shell.S.Recorder.Slides;
+        decks.Text = slides.Count == 0 ? "No slides added. A PDF or PowerPoint helps with names and formulas." : "Slides: " + string.Join(", ", slides);
         var all = shell.S.Recorder.Marks;
         if (all.Count == shownMarks) return;
         shownMarks = all.Count;

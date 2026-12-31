@@ -81,15 +81,15 @@ For which microphone Lectern uses while you wear them, see [Recording](recording
 
 ### Speakers and times
 
-Speaker names and times come from the transcript. When it has none, Lectern does not guess:
+When there is a recording, Lectern labels the speakers and measures the times itself. In a lecture that is only text, both come from the imported transcript. When it has none, Lectern does not guess:
 
 - Without speakers, everything is `Speaker 1`. When only some of it has a name, the rest is `Unknown Speaker`.
-- Without times, the times of a lecture that is only text are estimated from the number of words.
+- Without times, they are estimated from the number of words.
 - In your own notes, `Newton: F = ma` or `Theorem 3: …` stays a line of text. A name before a colon counts as a speaker when it comes back later in the text, or when the name of the file says that it is a transcript.
 
 ## Dropping files into the Inbox
 
-You can still drop files straight into `Meetings/Inbox` (the default is `iCloud Drive/Meetings/Inbox`). The transcriber pairs companion files by name, the same way Transfer / Import does.
+You can still drop files straight into `Meetings/Inbox` (the default is `iCloud Drive/Meetings/Inbox`). The transcriber pairs a recording with its companion files by name. A transcript without a recording, and the files of Zoom on your computer, need **Transfer / Import**.
 
 If the files are already on the Mac, you can skip the iCloud upload and [run the script by hand](settings.html#running-a-script-by-hand):
 

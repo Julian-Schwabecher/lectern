@@ -1,0 +1,6 @@
+# Every text file has Unix line endings, on Windows too: bash reads the scripts there, and the engine's files in the
+# installer are the same as on the Mac. What is text, git sees for itself.
+* text=auto eol=lf
+*.pdf binary
+# The tests' files stay byte for byte as they are. Some have Windows line endings, as the calendars they stand for do.
+app/testdata/** -text

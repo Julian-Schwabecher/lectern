@@ -4,6 +4,8 @@ Which models Lectern uses for the draft and the accurate pass, and how to change
 
 Lectern picks a draft model and an accurate model for this Mac's memory, macOS, and whether a GPU host is named. You can keep that pair, or choose another row in **Settings → Models**. Cloud clients are optional, and they send audio off the Mac. Each class can have its own language; see [Languages](#languages).
 
+An Intel Mac has one speech model, Parakeet v2, and no accurate pass of its own. The models and sizes on this page are for Apple Silicon; [Lectern on an Intel Mac](intel.html) has the others.
+
 ## Recommended pair
 
 The default is Cohere Transcribe 2.0 Nano for the draft and Cohere Transcribe 2.0 for the accurate pass. Parakeet and Qwen3-ASR stay in the marketplace. Lectern needs macOS 14 or later, which is also what the Nano draft needs.
@@ -61,7 +63,7 @@ Speaker labels are chosen in **Advanced settings…**: pyannote community-1 by d
 
 ## Languages
 
-Each class has a language, and it is English until you choose another one under **Settings → Dictionary**. The menu there offers only the languages that the draft model and the accurate model you chose both know. Both passes and the live draft are then told that language, on this Mac and on a GPU host. So is a cloud client, unless its entry in `cloud-clients.json` names a language of its own.
+Each class has a language, and it is English until you choose another one under **Settings → Dictionary**. The menu there offers only the languages that the draft model and the accurate model you chose both know. Both passes and the live draft are then told that language, on this Mac and on a GPU host. So is a cloud client. The `language` in its entry in `cloud-clients.json` counts only for classes in English.
 
 What the models know:
 
@@ -80,6 +82,7 @@ What the models know:
 - Words from the class's word list as a hint for Parakeet. Corrections after a colon still work.
 - The offer to add a word you corrected to the word list.
 - The words-a-minute part of the quality rating.
+- Finding the class by the meaning of what was said. The other ways to sort a lecture still work.
 
 The short topic in the file name is written in the lecture's language by the same small model. In a small try it was good in most languages and clumsy in Arabic, Greek, and Russian. Study notes, if you turned them on, are asked for in that language too; that has not been tried.
 
@@ -124,7 +127,7 @@ The audio leaves the Mac for the assigned pass. Check your school's rules before
 
 Lectern downloads the models the current choice needs in the background, after the first launch's two questions and after a later change on this page. With a cloud client on the accurate pass it keeps the accurate model here too, so this Mac can take that pass over. You can record meanwhile. Without its draft model a recording waits in the Inbox, and without the accurate model the draft stays until that model is here. A download that stops goes on where it stopped. No Hugging Face token is needed.
 
-The models take storage. The download is about 5.4 GB on a 16 GB Mac and about 3.7 GB on an 8 GB Mac, and the Python tools in it take at least half a GB more once they are unpacked. Your recordings come on top, about 45 MB an hour, kept in `Meetings/Processed/` until you delete them. To free storage, remove model downloads the current choice does not need, or recordings you no longer want to play. Keep the recording of a lecture that is still a draft: the accurate pass needs it.
+The models take storage. The download is about 5.4 GB on a 16 GB Mac and about 3.7 GB on an 8 GB Mac, and the Python tools in it take at least half a GB more once they are unpacked. Your recordings come on top, about 43 MB an hour, kept in `Meetings/Processed/` until you delete them. To free storage, remove model downloads the current choice does not need, or recordings you no longer want to play. Keep the recording of a lecture that is still a draft: the accurate pass needs it.
 
 **The same models on every Mac.** Each version of Lectern names the exact version of every model it downloads, so two Macs with the same Lectern get the same files. A newer version of a model comes only with an update of Lectern. A model that is already here is never downloaded again for that: whichever version it is, it stays in use, also without the internet. To get the version your Lectern names, choose another model, remove this one, and choose it again. If Hugging Face no longer has that version, Lectern says so, and the recording waits in the Inbox, or its draft stays, until an update. A model you name yourself with `ACCURATE_MODEL` or `NAMER_MODEL` comes in its newest version, unless it is one of Lectern's own.
 

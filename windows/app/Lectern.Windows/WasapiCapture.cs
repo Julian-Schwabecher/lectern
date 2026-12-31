@@ -13,6 +13,7 @@ sealed class WasapiCapture(string name, Func<IAudioClient> activate, bool app, P
 
     public string Name => name;
     public bool CanPause => app;
+    public double? HeardAt { get; private set; }
 
     public void Start(SoundHandler heard, Action<Exception?> ended)
     {
@@ -50,7 +51,7 @@ sealed class WasapiCapture(string name, Func<IAudioClient> activate, bool app, P
                 {
                     CoreAudio.Check(capture.GetNextPacketSize(out var waiting));
                     if (waiting == 0) break;
-                    CoreAudio.Check(capture.GetBuffer(out var data, out var frames, out var flags, out _, out _));
+                    CoreAudio.Check(capture.GetBuffer(out var data, out var frames, out var flags, out _, out var when));
                     var count = (int)frames;
                     if (count > 0)
                     {
@@ -58,6 +59,8 @@ sealed class WasapiCapture(string name, Func<IAudioClient> activate, bool app, P
                         Mix(data, (flags & 2) != 0, channels, mono.AsSpan(0, count));   // 2: silence, whatever is in the buffer
                     }
                     CoreAudio.Check(capture.ReleaseBuffer(frames));
+                    // In 100 ns on the counter that Stopwatch reads too. 4: the driver did not know.
+                    HeardAt = (flags & 4) == 0 && when > 0 && Math.Abs(when / 1e7 - (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency) < 2 ? when / 1e7 : null;
                     if (count > 0) heard(mono.AsSpan(0, count));
                     last = Stopwatch.GetTimestamp();
                 }
@@ -139,6 +142,19 @@ public sealed class WasapiDevices : ISoundDevices
             CoreAudio.Check(again.Activate(typeof(IAudioClient).GUID, CoreAudio.ClsCtxAll, 0, out var made));
             return (IAudioClient)made;
         }, app: false);
+    }
+
+    static IAudioEndpointVolume? Level(string id) =>
+        CoreAudio.Enumerator().GetDevice(id, out var device) >= 0 && device.Activate(typeof(IAudioEndpointVolume).GUID, CoreAudio.ClsCtxAll, 0, out var made) >= 0
+            ? (IAudioEndpointVolume)made : null;
+
+    public double? Volume(string id) => Level(id) is { } level && level.GetMasterVolumeLevelScalar(out var now) >= 0 ? now : null;
+
+    /// <summary>The same level as in Windows' own settings, so it stays that way for other apps too.</summary>
+    public void SetVolume(string id, double volume)
+    {
+        if (Level(id) is not { } level) return;
+        CoreAudio.Check(level.SetMasterVolumeLevelScalar((float)volume, 0));
     }
 
     // MARK: apps

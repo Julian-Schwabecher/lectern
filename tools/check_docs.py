@@ -51,6 +51,7 @@ SEARCH_FIRST = {
     "8gb": "models.html",
     "flashcards": "transcripts.html",
     "timetables": "schedule.html",
+    "intel": "intel.html",
 }
 # Words that only occur inside link targets or file names must not match anything.
 SEARCH_EMPTY = ["html", "arxiv"]

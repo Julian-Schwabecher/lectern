@@ -1,5 +1,13 @@
 # Builds Lectern for Windows, makes its installer and tests both on GitHub's Windows machines (free for a public
-# repository). Every push that touches Windows or the engine starts it; a newer push to the same branch replaces it.
+# repository):
+#   a pull request that is ready     when it is opened or marked ready, and at every push to it, a fork's too; not one with a
+#                                    merge conflict
+#   main                             every push
+#   by hand, any branch              gh workflow run windows-tests.yml --ref <branch>
+#   by hand, without gh              git push -f origin HEAD:refs/heads/windows-tests/<name>
+#                                    and once it has its answer: git push origin :refs/heads/windows-tests/<name>
+# Only what is started by hand always runs. The others look first whether the change can matter to Windows
+# (.github/windows-tests-needed.sh).
 #   gh run watch                         follow the run
 #   gh run download <run-id>             the installer, the logs and the window pictures
 # Four machines work side by side: the app, its sound, the engine, and the installer from start to uninstall.
@@ -8,15 +16,22 @@ name: Windows tests
 
 on:
   push:
-    branches: ["**"]
-    paths: ["windows/**", "!windows/README.md", "*.py", "models.json", ".github/workflows/windows-tests.yml"]
+    branches: [main, "windows-tests/**"]
+  pull_request:   # never pull_request_target: a fork's code runs here, so it gets no secrets and may only read
+    types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to a pull request ends the run of the older one, and a run by hand of its branch shares its group. On main
+# every push has a run of its own: each looks only at what that push changed, so none may take the place of another.
+# A draft tests nothing and must end nothing, and a fork's branch may be called main.
 concurrency:
-  group: windows-tests-${{ github.ref }}
+  group: >-
+    windows-tests-${{ (github.event.pull_request.draft || github.ref == 'refs/heads/main') && github.run_id
+    || github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main' && format('refs/heads/{0}', github.head_ref)
+    || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -25,8 +40,34 @@ env:
   PYTHONUTF8: "1"
 
 jobs:
+  needed:
+    name: Is Windows needed?
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft || github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2   # the merge and its two parents
+      - id: look
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            .github/windows-tests-needed.sh | tee -a "$GITHUB_OUTPUT"
+          else
+            git fetch -q --depth=1 origin "$BEFORE" || true   # without it, the tests run
+            .github/windows-tests-needed.sh "$BEFORE" | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  # Only a clear "false" keeps the tests from running. By hand the question is not asked, and if it breaks, they run.
   app:
     name: App
+    needs: needed
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.needed.outputs.run != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -58,6 +99,8 @@ jobs:
   # Every page with sample data, drawn far off the screen. The pictures are in the run's artifacts.
   window:
     name: Window
+    needs: needed
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.needed.outputs.run != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 15
     strategy:
@@ -100,6 +143,8 @@ jobs:
   # GitHub's machines have no sound card. VB-CABLE is one that plays into its own microphone.
   sound:
     name: Sound
+    needs: needed
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.needed.outputs.run != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -131,6 +176,8 @@ jobs:
 
   engine:
     name: Engine
+    needs: needed
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.needed.outputs.run != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -158,6 +205,8 @@ jobs:
 
   setup:
     name: Installer
+    needs: needed
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.needed.outputs.run != 'false' }}
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -207,3 +256,24 @@ jobs:
             ${{ runner.temp }}\setup\*.log
             ${{ runner.temp }}\app\*.log
           if-no-files-found: ignore
+
+  # One name that always reports, for a branch rule, and only green when all five parts are, or none was needed.
+  # On a draft it has another name. GitHub takes a skipped check for a passed one, and the draft's would still count
+  # after "Ready for review", until the tests are done. A pull request to another branch than main has another name too:
+  # what it doesn't change there can be new to main, and the check would stay when it is pointed at main. After that, push
+  # to it, or close and open it again.
+  result:
+    name: ${{ github.event.pull_request.draft && 'Windows tests wait until this is ready' || github.event_name == 'pull_request' && github.base_ref != 'main' && 'Windows tests against another branch' || 'Windows tests result' }}
+    needs: [needed, app, window, sound, engine, setup]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: ${{ !github.event.pull_request.draft }}
+        env:
+          RUN: ${{ needs.needed.outputs.run }}
+          PARTS: ${{ needs.app.result }} ${{ needs.window.result }} ${{ needs.sound.result }} ${{ needs.engine.result }} ${{ needs.setup.result }}
+        run: |
+          echo "Windows needed: ${RUN:-yes}. App, window, sound, engine, installer: $PARTS."
+          [[ "$PARTS" == "success success success success success" ||
+            ( "$RUN" == false && "$PARTS" == "skipped skipped skipped skipped skipped" ) ]]

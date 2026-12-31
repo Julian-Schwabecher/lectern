@@ -5,6 +5,7 @@ On the Mac each function does what the engine did before there was a Windows ver
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import errno
 import json
@@ -61,6 +62,9 @@ if WINDOWS:
                        wintypes.DWORD, wintypes.DWORD, HANDLE)
     _LockFileEx = _api("LockFileEx", wintypes.BOOL, HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
                        ctypes.POINTER(_Overlapped))
+    _UnlockFileEx = _api("UnlockFileEx", wintypes.BOOL, HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(_Overlapped))
+    _PeekNamedPipe = _api("PeekNamedPipe", wintypes.BOOL, HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
+                          ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p)
     _CloseHandle = _api("CloseHandle", wintypes.BOOL, HANDLE)
     _OpenProcess = _api("OpenProcess", HANDLE, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
     _WaitForSingleObject = _api("WaitForSingleObject", wintypes.DWORD, HANDLE, wintypes.DWORD)
@@ -71,9 +75,30 @@ if WINDOWS:
     _AssignProcessToJobObject = _api("AssignProcessToJobObject", wintypes.BOOL, HANDLE, HANDLE)
     _GetCurrentProcess = _api("GetCurrentProcess", HANDLE)
     _SetPriorityClass = _api("SetPriorityClass", wintypes.BOOL, HANDLE, wintypes.DWORD)
+
+    class _Blob(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("data", ctypes.c_void_p)]
+
+    _crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    _LocalFree = _api("LocalFree", ctypes.c_void_p, ctypes.c_void_p)
+    for _f in (_crypt32.CryptProtectData, _crypt32.CryptUnprotectData):   # in, description, entropy, reserved, prompt, flags, out
+        _f.restype = wintypes.BOOL
+        _f.argtypes = [ctypes.POINTER(_Blob), ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                       wintypes.DWORD, ctypes.POINTER(_Blob)]
+
+    def _dpapi(work, data: bytes) -> bytes:
+        buffer = ctypes.create_string_buffer(data, len(data))
+        given, made = _Blob(len(data), ctypes.addressof(buffer)), _Blob()
+        if not work(ctypes.byref(given), None, None, None, None, 1, ctypes.byref(made)):   # 1: CRYPTPROTECT_UI_FORBIDDEN
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            return ctypes.string_at(made.data, made.size)
+        finally:
+            _LocalFree(made.data)
 else:
     import fcntl
     import plistlib
+    import select
 
 
 # ---------------------------------------------------------------- the process itself
@@ -156,6 +181,27 @@ def end_with_children(proc: subprocess.Popen) -> None:
 
 def own_group() -> dict:
     return {} if WINDOWS else {"start_new_session": True}
+
+
+# ---------------------------------------------------------------- secrets
+
+
+def protect(text: str) -> str:
+    """A secret as a file keeps it. On Windows only this user of this PC can read it back (DPAPI), and the app writes
+    the same form. Unchanged on the Mac."""
+    if not WINDOWS or not text:
+        return text
+    return "dpapi:" + base64.b64encode(_dpapi(_crypt32.CryptProtectData, text.encode())).decode()
+
+
+def unprotect(text: str) -> str:
+    """The secret again. One that was never protected still reads; "" for one of another account or PC."""
+    if not WINDOWS or not text.startswith("dpapi:"):
+        return text
+    try:
+        return _dpapi(_crypt32.CryptUnprotectData, base64.b64decode(text[6:], validate=True)).decode()
+    except (OSError, ValueError):
+        return ""
 
 
 # ---------------------------------------------------------------- folders and settings
@@ -246,6 +292,7 @@ def kick(agent: str) -> None:
 
 NAME_LIMIT = 255   # letters in the name of a file. An emoji counts as two
 PATH_LIMIT = 259   # and in a whole path on Windows, unless somebody changed the registry
+WINDOWS_NAMES = WINDOWS   # whether names follow the rules of Windows. A test of ours turns it on elsewhere, for nothing but names
 _FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _RESERVED = re.compile(r"(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?=\.|$)", re.I)
 
@@ -253,13 +300,13 @@ _RESERVED = re.compile(r"(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?=\.|
 def longest_name(folder: Path) -> int:
     """How many letters the name of a file in this folder can have. Some are kept back in Windows for the hidden name under
     which save() writes, and never are there fewer than 60: a folder that deep needs long paths to be on."""
-    return NAME_LIMIT if not WINDOWS else max(60, min(NAME_LIMIT, PATH_LIMIT - len(os.path.abspath(folder)) - 1))
+    return NAME_LIMIT if not WINDOWS_NAMES else max(60, min(NAME_LIMIT, PATH_LIMIT - len(os.path.abspath(folder)) - 1))
 
 
 def possible_name(name: str) -> str:
     """A name Windows takes: what a lecture was called on a Mac, or what a model or person made of it, can have a question
     mark in it. Unchanged on the Mac."""
-    if not WINDOWS:
+    if not WINDOWS_NAMES:
         return name
     name = _FORBIDDEN.sub(lambda m: {":": ".", '"': "'", "/": "-", "\\": "-", "|": "-", "<": "(", ">": ")"}.get(m[0], ""), name).rstrip(" .")
     return f"_{name}" if _RESERVED.match(name) else name or "_"
@@ -284,9 +331,21 @@ def lock(f, wait: bool = False) -> None:
     if not WINDOWS:
         fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         return
+    _lock_byte(f, 2 | (0 if wait else 1))   # LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY
+
+
+def lock_shared(f) -> None:
+    """The same, but others can hold it like this too. Nobody can hold it alone meanwhile."""
+    if WINDOWS:
+        _lock_byte(f, 1)
+    else:
+        fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+
+
+def _lock_byte(f, how: int) -> None:
     # Windows keeps others from reading what is locked. So one byte is, far behind the end of any file.
     where = _Overlapped(Offset=0, OffsetHigh=0x40000000)
-    if not _LockFileEx(msvcrt.get_osfhandle(f.fileno()), 2 | (0 if wait else 1), 0, 1, 0, ctypes.byref(where)):
+    if not _LockFileEx(msvcrt.get_osfhandle(f.fileno()), how, 0, 1, 0, ctypes.byref(where)):
         code = ctypes.get_last_error()
         if code in (33, 997):   # ERROR_LOCK_VIOLATION, ERROR_IO_PENDING
             raise BlockingIOError(errno.EWOULDBLOCK, "another process holds it")
@@ -317,15 +376,33 @@ def to_disk(f) -> None:
 
 
 def only_shared(f) -> bool:
-    """Whether those who hold the lock of this file share it, as the account's sync does. Lectern for Windows has no account."""
-    if WINDOWS:
-        return False
+    """Whether those who hold the lock of this file share it, as the account's sync does."""
     try:
-        fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        lock_shared(f)
     except BlockingIOError:
         return False
-    fcntl.flock(f, fcntl.LOCK_UN)
+    if WINDOWS:
+        where = _Overlapped(Offset=0, OffsetHigh=0x40000000)
+        if not _UnlockFileEx(msvcrt.get_osfhandle(f.fileno()), 0, 1, 0, ctypes.byref(where)):
+            raise ctypes.WinError(ctypes.get_last_error())
+    else:
+        fcntl.flock(f, fcntl.LOCK_UN)
     return True
+
+
+def readable(fd: int, seconds: float | None = None) -> bool:
+    """Whether a read of this pipe would not have to wait, also because its other end is closed. Waits so long for that, or for good."""
+    if not WINDOWS:
+        return bool(select.select([fd], [], [], seconds)[0])
+    # Asked again and again: a thread that waits in a read holds up whatever else touches the pipe, such as starting a program.
+    handle, there, began = msvcrt.get_osfhandle(fd), wintypes.DWORD(), time.monotonic()
+    while True:
+        if not _PeekNamedPipe(handle, None, 0, None, ctypes.byref(there), None) or there.value:   # it fails for a closed end and for a file
+            return True
+        waited = time.monotonic() - began
+        if seconds is not None and waited >= seconds:
+            return False
+        time.sleep(0.002 if waited < 1 else 0.05)
 
 
 PATIENCE = 8.0   # seconds a file may be held by a virus scanner, OneDrive or a reader before a rename gives up
@@ -426,6 +503,22 @@ def just_made(plan: Path) -> bool:
         return False
     st = plan.stat()
     return st.st_size == 0 and time.time() - st.st_mtime < 60
+
+
+_CLOUD_ONLY = 0x1000 | 0x40000 | 0x400000   # FILE_ATTRIBUTE_OFFLINE, _RECALL_ON_OPEN, _RECALL_ON_DATA_ACCESS
+
+
+def in_cloud_only(st: os.stat_result) -> bool:
+    """Whether the contents are only in iCloud or OneDrive, and reading them would download them. A folder of OneDrive is filled
+    by looking into it, so it never counts."""
+    if WINDOWS:
+        return bool(st.st_file_attributes & _CLOUD_ONLY) and not stat.S_ISDIR(st.st_mode)
+    return bool(st.st_flags & 0x40000000)   # SF_DATALESS
+
+
+def stat_entry(entry: os.DirEntry) -> os.stat_result:
+    """entry.stat(). Windows' folders don't say which file it is, and can be late with its size and date."""
+    return os.stat(entry.path) if WINDOWS else entry.stat()
 
 
 def file_flags(st: os.stat_result) -> int:
@@ -573,8 +666,18 @@ def _caffeinate(*args: str, **kw) -> subprocess.Popen:
 
 
 def document_text(path: Path) -> str:
-    """The text of a .docx or .rtf, which textutil reads on a Mac. Raises for a .doc: its format is too much for here."""
+    """The text of a .docx, .doc or .rtf, which textutil reads on a Mac. Raises ValueError with a sentence to show."""
     suffix = path.suffix.lower()
+    if suffix == ".doc":
+        with open(path, "rb") as f:
+            head = f.read(5)
+        if head.startswith(b"PK"):          # other programs give these the name too
+            suffix = ".docx"
+        elif head == b"{\\rtf":
+            suffix = ".rtf"
+        else:
+            import word_doc
+            return word_doc.text(path)
     if suffix == ".docx":
         import zipfile
         from xml.etree import ElementTree

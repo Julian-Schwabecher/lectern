@@ -50,6 +50,7 @@
 <a href="index.html">Overview</a>
 <p class="side-label">Start</p>
 <a href="install.html">Install</a>
+<a href="intel.html">Lectern on an Intel Mac</a>
 <a href="first-recording.html">First recording</a>
 <p class="side-label">Use</p>
 <a href="recording.html" aria-current="page">Recording</a>
@@ -100,7 +101,7 @@
 <a href="#after-you-stop">After you stop</a>
 <a href="#unsaved-recordings">Unsaved recordings</a></details>
 <p class="note">Many schools require the instructor&#x27;s permission to record a class. Check the rules before you record.</p>
-<p>Lectern records on this Mac and saves the file in <code>Meetings/Inbox/</code>. The default folder is <code>iCloud Drive/Meetings</code> (<code>~/Documents/Lectern</code> without iCloud Drive). Set up… can point that folder somewhere else. After Stop, the transcriber picks the file up within minutes. How that draft becomes a finished transcript is on <a href="pipeline.html">How transcription works</a>.</p>
+<p>Lectern records on this Mac and saves the file in <code>Meetings/Inbox/</code>. The default folder is <code>iCloud Drive/Meetings</code> (<code>~/Documents/Lectern</code> without iCloud Drive). Set up… can point that folder somewhere else. After Stop, the transcriber picks the file up within minutes, or on an <a href="intel.html">Intel Mac</a> the next night. How that draft becomes a finished transcript is on <a href="pipeline.html">How transcription works</a>.</p>
 <p>For the first short lecture, start with <a href="first-recording.html">First recording</a>. This page is the day-to-day path.</p>
 <h2 id="menu-bar-and-dock">Menu bar and Dock</h2>
 <p>Lectern puts a mic icon in the menu bar and an app in the Dock. Click the menu bar icon for the idle menu:</p>
@@ -120,7 +121,7 @@
 <p>While it records, Lectern needs about 0.4 GB an hour on the startup disk. <strong>Today</strong> says how much still fits when that is less than the rest of the class, or two hours, and a quarter of an hour more. With less than 20 minutes left, the menu bar shows <code>⚠ 18 min left</code> beside the time, and the warning stays on <strong>Today</strong> and in the menu until there is room again.</p>
 <h2 id="microphone-recording">Microphone recording</h2>
 <p><strong>Record</strong> on the menu bar, <strong>Record</strong> in the window, and the global shortcut all start a microphone recording. Use this for a class in the room.</p>
-<p>The first <strong>Record</strong> asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. If access was denied, Lectern opens System Settings → Privacy &amp; Security → Microphone and does not start.</p>
+<p>The first <strong>Record</strong> asks for microphone permission. macOS asks once more after the update to 0.0.22, the first notarized version. Later updates should not ask again, but a copy you rebuild yourself can. If access was denied, Lectern opens System Settings → Privacy &amp; Security → Microphone and does not start.</p>
 <p>The menu under the class on <strong>Today</strong> names the microphone Lectern will use, and changes it. Input volume, quality and the <a href="#microphone-mode">microphone mode</a> are in <strong>Settings → Recording</strong>. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.</p>
 <p>A microphone recording is written as a <code>.caf</code> while the class is going, so the live draft can read it. <strong>Stop &amp; save</strong> converts it to <code>.m4a</code> and moves it into the Inbox.</p>
 <p>Keep the lid open when this Mac&#x27;s own microphone records. Closing the lid ends that recording; see <a href="#audio-input-and-the-lid">Audio input and the lid</a>.</p>
@@ -164,7 +165,7 @@
 <h2 id="dropped-files">Dropped files</h2>
 <p>Drop audio or video anywhere on the main window to put it in the Inbox, or choose it with <strong>File → Add Recording or Timetable…</strong> (⌘O). A photo, PDF, or calendar file dropped on the window is read as a timetable instead; see <a href="schedule.html">Schedule and reminders</a>.</p>
 <p>You can also save a QuickTime or Voice Memos recording into the Inbox folder. Common audio and video formats work: <code>m4a</code>, <code>mp3</code>, <code>wav</code>, <code>mp4</code>, <code>mov</code>, and so on. A dropped or synced file must sit unchanged for 60 seconds before it is processed. A recording Lectern itself saved skips that wait.</p>
-<p>To transcribe a recording made on another device, copy the file into <code>Meetings/Inbox</code>. Lectern itself records on a Mac only; see <a href="platforms.html">iPhone and iPad</a>. A recording from your iPhone or iPad can also <a href="#recordings-from-your-iphone-or-ipad">come through iCloud</a>.</p>
+<p>To transcribe a recording made on another device, copy the file into <code>Meetings/Inbox</code>. Lectern itself has no app for your iPhone or iPad yet; see <a href="platforms.html">iPhone and iPad</a>. A link that brings recordings from your iPhone or iPad <a href="#recordings-from-your-iphone-or-ipad">through iCloud</a> is planned.</p>
 <p><code>5 people</code>, <code>5 speakers</code>, or <code>5p</code> in a recording&#x27;s name tells the speaker labels how many voices to expect. The date and the start time in a name are not read as a number of people.</p>
 <p>For a Discord call, record with the <a href="https://craig.chat" rel="noopener noreferrer">Craig bot</a>. It gives one track per person. Drop the mixed file into the Inbox.</p>
 <p>Exports from Otter and the other transcription apps go through <strong>Settings → Integrations → Transfer / Import</strong>. See <a href="import.html">Import recordings</a>.</p>

@@ -11,7 +11,9 @@ What a lecture is on its way:
           taken out of the first two, and put back in where lecture_files() has them
 What is only true here stays in the JSON here: the path of the recording, the microphone, and "account":
   elsewhere   it was made on another Mac, which has the recording. No pass of this Mac takes it on
-  name, here  another lecture had the name already: what it is called everywhere else, and here
+  class, class_here   the same for its class, on Windows
+  name, here  another lecture had the name already, or Windows does not take it: what it is called everywhere else, and here
+A class has one name on this machine too when Windows does not take its own: see class_here().
 """
 
 from __future__ import annotations
@@ -19,15 +21,12 @@ from __future__ import annotations
 import base64
 import contextlib
 import errno
-import fcntl
 import hashlib
 import json
 import math
 import os
 import re
-import select
 import shutil
-import stat
 import sys
 import time
 import traceback
@@ -36,6 +35,9 @@ from pathlib import Path
 from typing import Iterator
 
 sys.dont_write_bytecode = True   # before the next line, or Python would write into the app
+import osdep
+if __name__ == "__main__":
+    osdep.begin()
 import transcribe_meetings as tm
 from runtime import app_support, fit_name
 
@@ -47,7 +49,6 @@ NOT_TEXT = {"audio", "origin", MINE, "id", "title", "started_at", "kind", "class
 TEXTS = (".md", ".srt", ".notes.md", ".otter.txt", ".import.txt", ".otter-summary.txt", ".import-summary.txt")
 FAMILY = (".json", *TEXTS, ".fast.json", ".fast.md", ".fast.srt", ".slides.json", ".slides")
 NAME = "\ue000name\ue000"   # stands for the lecture's name in its Markdown
-SF_DATALESS = 0x40000000    # the contents are in iCloud only
 
 HEAD = ("source", "duration", "engine", "asr_model", "class", "audio", "speakers", "id", "title", "started_at", "kind", "course", "room",
         "scheduled_start", "meeting", "schema_version", "status", "ready", "accurate_model", "model", "draft_turns_kept", "pipeline",
@@ -62,7 +63,7 @@ class Trouble(Exception):
 
 
 def dataless(st: os.stat_result) -> bool:
-    return bool(st.st_flags & SF_DATALESS)
+    return osdep.in_cloud_only(st)
 
 
 def compact(value) -> str:
@@ -90,6 +91,117 @@ def good_name(name, longest: int = 1000) -> str:
     return tm.nfc(name)
 
 
+def possible(name: str) -> str:
+    """The name Lectern gives a file or folder here, when it is this elsewhere. On the Mac it is the same one."""
+    if not osdep.WINDOWS_NAMES:
+        return name
+    name = osdep.possible_name(name)
+    if name.startswith("."):   # what is left of "?.": Lectern does not look at such a file
+        name = f"_{name}"
+    return f"{name}_" if name.lower().endswith((".fast", ".slides")) else name
+
+
+# {class here: class everywhere else}, for the few whose name Windows does not take. It is in the recordings folder, because it is about the
+# folders in there: another PC with the same folder needs it, and so does this one after Lectern was removed and came back. Each lecture
+# of such a class says it too (see Shelf.learn), for when the file is gone or has not arrived yet.
+_classes: tuple[tuple | None, dict[str, str]] = (None, {})   # what stat() said of the file, and what was in it
+_learn = None      # finds these names in the lectures. Asked once before a name is given, and again when the file is gone
+_learned = False
+LONGEST_CLASS = 100   # on Windows, where the whole path counts
+
+
+def _classes_file() -> Path:
+    return tm.MEETINGS_DIR / "account-classes.json"
+
+
+def _class_names() -> dict[str, str]:
+    global _classes, _learned
+    path = _classes_file()
+    try:
+        st = path.stat()
+        now = (st.st_size, st.st_mtime_ns, st.st_ino)
+        if now != _classes[0]:
+            kept = json.loads(path.read_text(encoding="utf-8"))
+            _classes = now, {here: there for here, there in kept.items() if isinstance(there, str)}
+    except (FileNotFoundError, ValueError, AttributeError):   # gone or damaged: the lectures know
+        if _classes[0] is not None:
+            _learned = False
+        _classes = None, {}
+    except OSError as e:   # going on would give these classes other names, here and elsewhere
+        raise Trouble("unreachable") from e
+    return _classes[1]
+
+
+def _keep_classes(more: dict[str, str]) -> None:
+    try:
+        tm.save((_classes_file(), json.dumps({**_class_names(), **more}, indent=2)))
+    except OSError as e:
+        raise Trouble(kind_of(e)) from e
+
+
+def class_there(name: str | None) -> str | None:
+    """What a class of this machine is called on the others."""
+    if not name or not osdep.WINDOWS_NAMES:
+        return name
+    want = tm.nfc(name).casefold()
+    return next((there for here, there in _class_names().items() if here.casefold() == want), name)
+
+
+def class_here(name: str | None, others: frozenset = frozenset()) -> str | None:
+    """What a class of the others is called here. Two of theirs are never one here. `others`: names that are in use besides."""
+    if not name or not osdep.WINDOWS_NAMES:
+        return name
+    global _learned
+    known = _class_names()
+    if _learn and not _learned:
+        _learned = True
+        try:
+            _learn()
+        except BaseException:
+            _learned = False
+            raise
+        known = _class_names()
+    for here, there in known.items():
+        if there == name:
+            return here
+    fits = fit_name(possible(name), LONGEST_CLASS).rstrip(" .")
+    taken = {here.casefold() for here in known}
+    if fits == name and name.casefold() not in taken:
+        return name
+    taken |= others
+    with contextlib.suppress(OSError):
+        taken |= {tm.nfc(p.name).casefold() for p in tm.TRANSCRIPTS.iterdir() if p.is_dir()}
+    with contextlib.suppress(OSError):
+        taken |= {tm.nfc(p.name[:-len(".txt")]).casefold() for p in tm.VOCAB.glob("*.txt")}
+    here, n = fits, 2
+    while here.casefold() in taken:
+        here, n = f"{fits} ({n})", n + 1
+    _keep_classes({here: name})   # before anything is called so, or a power cut would make two of it
+    return here
+
+
+def classes_here(names: list) -> list[str]:
+    """For the app, which keeps colours and icons by class. They can come before the first lecture of their class does."""
+    def good(name) -> bool:
+        try:
+            return good_class(name) is not None
+        except Trouble:
+            return False
+    plain = frozenset(n.casefold() for n in names if good(n) and possible(n) == n)
+    return [class_here(n, plain) if good(n) else n for n in names]
+
+
+def class_dir(name: str | None) -> Path:
+    """The folder of a class, in whatever spelling the disk has it: Windows takes é as one letter and as two for different names."""
+    if not name:
+        return tm.TRANSCRIPTS
+    folder = tm.TRANSCRIPTS / name
+    if osdep.WINDOWS_NAMES and not folder.exists():
+        with contextlib.suppress(OSError):
+            return next((p for p in tm.TRANSCRIPTS.iterdir() if p.is_dir() and tm.nfc(p.name).casefold() == name.casefold()), folder)
+    return folder
+
+
 def good_class(name) -> str | None:
     if name is None:
         return None
@@ -111,7 +223,7 @@ def good_item(raw: dict) -> dict:
             raise Trouble("damaged")
         if kind == "words":
             good_class(key)
-            return {"kind": kind, "id": key, "text": text}
+            return {"kind": kind, "id": class_here(key), "text": text}
         if kind != "lecture":
             raise Trouble("damaged")
         body = json.loads(text)
@@ -128,7 +240,7 @@ def good_item(raw: dict) -> dict:
         for m in marks:
             if not math.isfinite(m["t"]) or not isinstance(m["label"], str):
                 raise Trouble("damaged")
-        return {"kind": kind, "id": key, "name": good_name(fields["name"]), "class": good_class(fields["class"]),
+        return {"kind": kind, "id": key, "name": good_name(fields["name"]), "class": class_here(good_class(fields["class"])),
                 "marks": marks, "text": text}
     except Trouble:
         raise
@@ -138,9 +250,18 @@ def good_item(raw: dict) -> dict:
 
 def packed(item: dict) -> dict:
     """The other way round: what the app reads as an AccountItem."""
-    fields = {k: compact(item[k]) for k in ("name", "class", "marks") if k in item}
-    return {"format": FORMAT, "ref": {"kind": item["kind"], "id": item["id"]}, "fields": fields,
+    fields = {k: compact(class_there(item[k]) if k == "class" else item[k]) for k in ("name", "class", "marks") if k in item}
+    return {"format": FORMAT, "ref": sent_ref(item["kind"], item["id"]), "fields": fields,
             "text": base64.b64encode(item["text"]).decode(), "rank": rank(item)}
+
+
+def sent_ref(kind: str, key: str) -> dict:
+    return {"kind": kind, "id": class_there(key) if kind == "words" else key}
+
+
+def own_ref(ref: dict) -> dict:
+    """The other way round, for what the app asks about."""
+    return {**ref, "id": class_here(ref["id"])} if ref.get("kind") == "words" else ref
 
 
 def rank(item: dict) -> int:
@@ -168,6 +289,10 @@ def without_paths(value):
     if isinstance(value, str):
         if re.match(r"file://\S|~?/[^/\s]", value):
             return value.rstrip("/").rsplit("/", 1)[-1]
+        if osdep.WINDOWS:
+            if re.match(r"[A-Za-z]:[\\/]|\\\\[^\\\s]|~\\", value):
+                return re.split(r"[\\/]", value.rstrip("\\/"))[-1]
+            return re.sub(re.escape(str(Path.home())), "~", value, flags=re.I)
         return value.replace(str(Path.home()), "~")
     if isinstance(value, list):
         return [without_paths(v) for v in value]
@@ -230,7 +355,7 @@ def alone() -> Iterator[None]:
     with open(tm.CACHES / "meeting-transcriber-account.lock", "a") as f:
         for _ in range(600):
             try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                osdep.lock(f)
                 break
             except OSError:
                 time.sleep(0.1)
@@ -249,7 +374,7 @@ def passes_rest() -> Iterator[bool]:
             path.parent.mkdir(parents=True, exist_ok=True)
             f = held.enter_context(open(path, "a"))
             try:
-                fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                osdep.lock_shared(f)
             except OSError:
                 free = False
                 break
@@ -275,6 +400,12 @@ def own_id(d: dict) -> str | None:
     return key if isinstance(key, str) and key.strip() and len(key) <= 200 else None
 
 
+def label_of(d: dict) -> list | None:
+    """[its class here, its class everywhere else], where Windows does not take the name of the class."""
+    mine = d.get(MINE) if osdep.WINDOWS_NAMES and isinstance(d.get(MINE), dict) else {}
+    return [mine["class_here"], mine["class"]] if all(isinstance(mine.get(k), str) for k in ("class_here", "class")) else None
+
+
 def numbered(name: str) -> str:
     return re.sub(r" \(\d+\)$", "", name)
 
@@ -292,6 +423,8 @@ class Shelf:
         self.deleted_folder = tm.REPLACED / "Deleted"
         self.where: dict[str, Path] = {}
         self.owes_index = self.known_changed = False
+        global _learn
+        _learn = self.lectures
         try:
             kept = json.loads(self.known_file.read_text())
             self.known = {k: dict(kept.get(k) or {}) if kept["version"] == 1 else {} for k in KNOWN}
@@ -323,7 +456,7 @@ class Shelf:
                                 todo.append(folder / e.name)
                             continue
                         with contextlib.suppress(FileNotFoundError):   # deleted meanwhile
-                            here[e.name] = e.stat()
+                            here[e.name] = osdep.stat_entry(e)
         except OSError as e:
             raise Trouble("unreachable") from e
         return found
@@ -346,13 +479,14 @@ class Shelf:
     def catalogue(self) -> dict[str, str]:
         """{path in Transcripts: id} from index.json, for what is in iCloud only."""
         try:
-            return {e["json"]: e["id"] for e in json.loads((tm.TRANSCRIPTS / "index.json").read_text())["lectures"] if e.get("id")}
+            return {str(Path(e["json"])): e["id"] for e in json.loads((tm.TRANSCRIPTS / "index.json").read_text())["lectures"] if e.get("id")}
         except (OSError, ValueError, KeyError, TypeError):
             return {}
 
     def lectures(self) -> dict[str, tuple[Path, str]]:
         """{id: (its .json, stamp)}. Reads only what this Mac has not seen yet or what has changed."""
         entries, catalogue, seen, nameless = {}, None, self.known["lectures"], []
+        silent = []   # of a class with another name here, and don't say so
         for folder, files in self.look().items():
             away = {n[1:-len(".icloud")] for n in files if n.startswith(".") and n.endswith(".icloud")}   # older macOS
             names = [n for n in {*files, *away} if n.endswith(".json") and not n.startswith(".") and not n.endswith((".fast.json", ".slides.json"))]
@@ -363,7 +497,7 @@ class Shelf:
                     continue
                 known = seen.get(rel) or {"files": {}}
                 if st is None or dataless(st):
-                    key, said = known.get("id"), known.get("class")
+                    key, said, label = known.get("id"), known.get("class"), known.get("label")
                     if not key:
                         catalogue = self.catalogue() if catalogue is None else catalogue
                         key = catalogue.get(rel)
@@ -382,7 +516,7 @@ class Shelf:
                             except OSError as e:
                                 raise Trouble("unreachable") from e
                         continue   # another program's file, or a damaged one
-                    key, said = own_id(head), head.get("class")
+                    key, said, label = own_id(head), head.get("class"), label_of(head)
                     if not key:
                         key = known.get("id") or made_id(tm.read_lecture(j) or {})
                         nameless.append((j, key))
@@ -398,9 +532,11 @@ class Shelf:
                             raise Trouble("unreachable") from e
                     elif n in away:
                         marks[ending] = known["files"].get(ending) or [None, None, "away"]
-                entries[rel] = {"id": key, "class": said, "files": marks}
+                entries[rel] = {"id": key, "class": said, "files": marks, **({"label": label} if label else {})}
         if entries != seen:
             self.known["lectures"], self.known_changed = entries, True
+        if osdep.WINDOWS_NAMES:
+            silent = self.learn(entries)
         out: dict[str, tuple[Path, str]] = {}
         with_id: dict[str, list[str]] = {}
         for rel in sorted(entries, key=lambda r: (len(r), r)):
@@ -416,7 +552,38 @@ class Shelf:
         self.where = {key: j for key, (j, _) in out.items()}
         if nameless:
             self.give_ids(nameless)
+        if silent:
+            self.label(silent)
         return out
+
+    def learn(self, entries: dict) -> list[Path]:
+        """The names of classes that the lectures say and the file does not. Returns the lectures that should say it and don't."""
+        known, new, silent = {here.casefold(): there for here, there in _class_names().items()}, {}, []
+        ours = []
+        for rel, e in entries.items():
+            cls = tm.nfc(tm.draft_class(tm.TRANSCRIPTS / rel, {"class": e["class"]}) or "")
+            ours.append((rel, e, cls))
+            label = e.get("label")   # one that was moved to another class since still names the old one
+            if label and cls and label[0].casefold() == cls.casefold() and cls.casefold() not in known:
+                known[cls.casefold()] = new[cls] = label[1]
+        if new:
+            _keep_classes(new)
+        for rel, e, cls in ours:
+            if cls.casefold() in known and e.get("label") != [cls, known[cls.casefold()]] and not self.in_cloud(rel):
+                silent.append(tm.TRANSCRIPTS / rel)
+        return silent
+
+    @staticmethod
+    def label(lectures: list[Path]) -> None:
+        """Such as one that was recorded here. Nothing of this leaves the PC."""
+        with passes_rest() as free:
+            for j in lectures if free else []:
+                d = tm.read_lecture(j)
+                cls = tm.nfc(tm.draft_class(j, d) or "") if d is not None else ""
+                if class_there(cls) != cls:
+                    mine = d.get(MINE) if isinstance(d.get(MINE), dict) else {}
+                    with contextlib.suppress(OSError):
+                        tm.write_json(j, in_order({**d, MINE: {**mine, "class": class_there(cls), "class_here": cls}}, HEAD, TAIL), dated=j)
 
     def pick(self, key: str, rels: list[str], seen: dict) -> str | None:
         """Which of the files with this id is the lecture: Duplicate in Finder makes two, and so can a slow iCloud. It stays the
@@ -499,8 +666,8 @@ class Shelf:
 
     def arriving(self, item: dict) -> bool:
         """Files of this name without their .json, which came a moment ago: iCloud is still bringing the lecture itself."""
-        folder = tm.TRANSCRIPTS / item["class"] if item["class"] else tm.TRANSCRIPTS
-        stem = self.short(item["name"])
+        folder = class_dir(item["class"])
+        stem = self.short(item["name"], folder)
         parts = [folder / f"{stem}{ending}" for ending in (".md", ".srt")]   # each lecture has these. Notes can be all that is left of one
         return not (folder / f"{stem}.json").exists() and any(self.came_just_now(p) for p in parts)
 
@@ -518,7 +685,7 @@ class Shelf:
         out, seen, marks = {}, self.known["words"], {}
         try:
             with os.scandir(tm.VOCAB) as entries:
-                files = [(e.name, e.stat()) for e in entries if e.is_file()]
+                files = [(e.name, osdep.stat_entry(e)) for e in entries if e.is_file()]
         except FileNotFoundError:
             files = []
         except OSError as e:
@@ -663,7 +830,8 @@ class Shelf:
                 j = self.find(item["id"])
                 now, d = self.read_at(j, item["id"]) if j else (None, None)
                 started = j and all(now[k] in (item[k], over[k]) for k in ("class", "marks", "text")) and (
-                    now["name"] in (item["name"], over["name"]) or numbered(now["name"]) == numbered(self.short(item["name"])))
+                    now["name"] in (item["name"], over["name"])
+                    or numbered(now["name"]) in {numbered(self.short(item["name"], f)) for f in (j.parent, class_dir(item["class"]))})
                 if started and not alike(now, over):   # also when it is the item: a copy may still have to go
                     self.change(j, d, now, item, named=now["name"] != over["name"])
         except OSError as e:   # no room, say: the next time
@@ -674,7 +842,9 @@ class Shelf:
         self.pending_file.unlink(missing_ok=True)
 
     @staticmethod
-    def short(name: str) -> str:
+    def short(name: str, folder: Path) -> str:
+        if osdep.WINDOWS_NAMES:
+            return possible(fit_name(possible(name), tm.longest_stem(folder) - 1).rstrip(" ."))
         return fit_name(name, tm.LONGEST_STEM)
 
     def free_stem(self, folder: Path, name: str, but: Path | None = None) -> str:
@@ -685,12 +855,20 @@ class Shelf:
             taken = set()
         if but and but.parent == folder:
             taken -= {tm.nfc(f"{but.stem}{ending}").lower() for ending in FAMILY}
-        name = self.short(name)
+        name = self.short(name, folder)
         stem, n = name, 2
         while f"{stem.lower()}.json" == "index.json" and folder == tm.TRANSCRIPTS or any(
-                f"{stem.lower()}{ending}" in taken or f"{stem.lower()}{ending}.icloud" in taken for ending in FAMILY):
+                f"{stem.lower()}{ending}" in taken or f"{stem.lower()}{ending}.icloud" in taken for ending in FAMILY) or self.another(folder, stem, but):
             stem, n = f"{name} ({n})", n + 1
         return stem
+
+    @staticmethod
+    def another(folder: Path, stem: str, but: Path | None) -> bool:
+        """Whether Windows finds a file under this name although none is called so: LIMITS~1.JSON is the short name of another."""
+        if not osdep.WINDOWS_NAMES or "~" not in stem:
+            return False
+        mine = {tm.nfc(f"{but.stem}{ending}").lower() for ending in FAMILY} if but and but.parent == folder else set()
+        return any(f"{stem}{ending}".lower() not in mine and os.path.lexists(folder / f"{stem}{ending}") for ending in FAMILY)
 
     def built(self, item: dict, j: Path, old: dict | None, audio: str | None = None) -> tuple[dict, dict[str, bytes]]:
         """The JSON and the other files of this item as the lecture j. What only this Mac knows is kept from `old`."""
@@ -719,6 +897,11 @@ class Shelf:
         mine = dict(old.get(MINE) or {}) if old and isinstance(old.get(MINE), dict) else {} if old else {"elsewhere": True}
         for k in ("name", "here", "files"):
             mine.pop(k, None)
+        if osdep.WINDOWS_NAMES:
+            for k in ("class", "class_here"):
+                mine.pop(k, None)
+            if (there := class_there(item["class"])) != item["class"]:
+                mine.update({"class": there, "class_here": tm.nfc(item["class"])})
         stem = tm.nfc(j.stem)
         if stem != item["name"]:
             mine.update(name=item["name"], here=stem)
@@ -735,7 +918,7 @@ class Shelf:
         return in_order(data, HEAD, TAIL), {k: v.encode("utf-8", "surrogateescape") for k, v in said.items()}
 
     def create(self, item: dict, audio: str | None = None) -> Path:
-        folder = tm.TRANSCRIPTS / item["class"] if item["class"] else tm.TRANSCRIPTS
+        folder = class_dir(item["class"])
         os.scandir(tm.MEETINGS_DIR).close()   # or its disk is gone, and this would make a folder in its place
         with tm.naming():
             j = folder / f"{self.free_stem(folder, item['name'])}.json"
@@ -752,7 +935,7 @@ class Shelf:
         self.owes_index = True
         self.pay(j)   # from a run that was stopped
         moves = now["class"] != item["class"]
-        folder = j.parent if not moves else tm.TRANSCRIPTS / item["class"] if item["class"] else tm.TRANSCRIPTS
+        folder = j.parent if not moves else class_dir(item["class"])
         if now["name"] != item["name"] and not named or moves:
             want = item["name"] if now["name"] != item["name"] and not named else j.stem
             stem = self.free_stem(folder, want, but=j)
@@ -818,7 +1001,8 @@ class Shelf:
             self.recover()
             what = tm.digest(compact(packed(item)).encode())
             if item["kind"] == "words":   # with a _ it is no class: with two lists for one class nothing would be sorted into it
-                name = f"_{fit_name(item['id'].lstrip('_'), 200)} (other version)"
+                name = f"_{fit_name(class_there(item['id']).lstrip('_'), 200)} (other version)"
+                name = class_here(name)
                 n, free = 2, name
                 while (path := self.list_file(free)) and self.words_at(path, free)[0]["text"] != item["text"]:
                     free, n = f"{name} ({n})", n + 1
@@ -905,10 +1089,14 @@ class Shelf:
                 now, d = self.words_at(path, key) if kind == "words" else self.read_at(path, key)
                 if not everywhere and not alike(now, over):
                     return False
-                folder = self.deleted_folder / path.stem
+                name = path.stem
+                if osdep.WINDOWS_NAMES:   # the path gets longer by the folder. Its files need room for "Course folder", and that of slides for its pictures
+                    room = osdep.PATH_LIMIT - len(os.path.abspath(self.deleted_folder)) - len(name) - 40
+                    name = fit_name(name, max(12, room)).rstrip(" .") or "_"
+                folder = self.deleted_folder / name
                 n = 2
                 while any(p.is_file() for p in folder.rglob("*")):   # an empty one is from a run that was stopped
-                    folder, n = self.deleted_folder / f"{path.stem} ({n})", n + 1
+                    folder, n = self.deleted_folder / f"{name} ({n})", n + 1
                 folder.mkdir(parents=True, exist_ok=True)
                 steps, gone = [(folder / path.name, path)], []
                 if kind == "lecture":
@@ -945,7 +1133,7 @@ class Shelf:
         with contextlib.suppress(OSError):
             plans = [p.read_text() for p in tm.SAVES.iterdir()] if tm.SAVES.is_dir() else []
             for p in sorted(self.deleted_folder.iterdir()) if self.deleted_folder.is_dir() else []:
-                if p.is_dir() and not any(json.dumps(f"{p}/")[:-1] in plan for plan in plans):
+                if p.is_dir() and not any(json.dumps(f"{p}{os.sep}")[:-1] in plan for plan in plans):
                     if any(f.is_file() for f in p.rglob("*")):
                         out.append(str(p))
                     else:
@@ -1052,10 +1240,10 @@ def marked_subtitles(srt: str, marks: list[dict]) -> str:
 
 
 def answer(shelf: Shelf, asked: dict) -> dict:
-    do, ref = asked["do"], asked.get("ref") or {}
+    do, ref = asked["do"], own_ref(asked.get("ref") or {})
     over = good_item(asked["over"]) if asked.get("over") else None
     if do == "list":
-        return {"things": shelf.list(), "to_trash": shelf.to_trash()}
+        return {"things": [[kind, sent_ref(kind, key)["id"], stamp] for kind, key, stamp in shelf.list()], "to_trash": shelf.to_trash()}
     if do == "read":
         item = shelf.read(ref["kind"], ref["id"])
         return {"item": packed(item) if item else None}
@@ -1063,14 +1251,16 @@ def answer(shelf: Shelf, asked: dict) -> dict:
         return {"done": shelf.write(good_item(asked["item"]), over)}
     if do == "beside":
         kind, key = shelf.beside(good_item(asked["item"]))
-        return {"ref": {"kind": kind, "id": key}}
+        return {"ref": sent_ref(kind, key)}
     if do == "trash":
         return {"done": over is not None and shelf.trash(ref["kind"], ref["id"], over), "to_trash": shelf.to_trash()}
     if do == "delete":
         return {"done": shelf.trash(ref["kind"], ref["id"], None, everywhere=True, at=asked.get("path")), "to_trash": shelf.to_trash()}
+    if do == "classes":
+        return {"names": classes_here(asked["names"])}
     if do == "deletions":
         shelf.recover()
-        return {"refs": shelf.deletions()}
+        return {"refs": [sent_ref(r["kind"], r["id"]) for r in shelf.deletions()]}
     if do == "forget":
         shelf.forget(ref)
         return {}
@@ -1081,8 +1271,10 @@ def kind_of(e: BaseException) -> str:
     if isinstance(e, Trouble):
         return str(e)
     if isinstance(e, OSError):
-        if e.errno in (errno.ENOSPC, errno.EDQUOT):
+        if e.errno in (errno.ENOSPC, errno.EDQUOT) or getattr(e, "winerror", None) in (39, 112):   # ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL
             return "full"
+        if osdep.WINDOWS and getattr(e, "winerror", None) in (32, 33):   # another program has it open
+            return "busy"
         if isinstance(e, PermissionError) and tm.MEETINGS_DIR.is_dir() and not tm.away():
             return "locked"
         return "unreachable"
@@ -1092,7 +1284,7 @@ def kind_of(e: BaseException) -> str:
 def serve() -> int:
     """Until stdin is closed. What is printed on the way goes to stderr, which the app sends to the log."""
     sys.stdout.flush()
-    out = os.fdopen(os.dup(1), "w")
+    out = os.fdopen(os.dup(1), "w", newline="\n")
     os.dup2(2, 1)
     shelf, buffer = Shelf(), bytearray()
     looked = 0
@@ -1100,9 +1292,9 @@ def serve() -> int:
         end = buffer.find(b"\n", looked)
         if end < 0:
             looked = len(buffer)
-            if not select.select([0], [], [], 1)[0]:
+            if not osdep.readable(0, 1):
                 shelf.rest()
-                select.select([0], [], [])
+                osdep.readable(0)
             more = os.read(0, 1 << 20)
             if not more:
                 shelf.rest()

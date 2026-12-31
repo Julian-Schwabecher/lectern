@@ -1118,8 +1118,17 @@ def _read_words(path: Path) -> Words:
     if suf in (".docx", ".doc", ".rtf"):
         with open(path, "rb"):  # textutil says nothing when it may not
             pass
-        raw = osdep.document_text(path) if osdep.WINDOWS else decode(
-            subprocess.run(["textutil", "-convert", "txt", "-stdout", str(path)], capture_output=True).stdout)
+        if osdep.WINDOWS:
+            try:
+                raw = osdep.document_text(path)
+            except OSError:
+                raise
+            except ValueError as e:   # says itself what is wrong
+                return Words("", problem=str(e))
+            except Exception as e:   # a damaged or encrypted zip fails in many ways, and is one file of many here
+                return Words("", problem=f"it is damaged or protected with a password ({type(e).__name__})")
+        else:
+            raw = decode(subprocess.run(["textutil", "-convert", "txt", "-stdout", str(path)], capture_output=True).stdout)
     else:
         raw = decode(path.read_bytes())
     if suf in (".json", ".csv"):
@@ -1799,7 +1808,7 @@ def land(lec: dict, inbox: Path, source: str = "auto") -> dict:
             break
         n += 1
     at = {key: str(dests[Path(lec[key])]) if lec.get(key) else None for key in ("audio", "transcript", "summary")}
-    row = {"title": lec["title"], "date": lec.get("date"), "source": lec.get("source"), **at, "text_only": not audio,
+    row = {"id": lec.get("id"), "title": lec["title"], "date": lec.get("date"), "source": lec.get("source"), **at, "text_only": not audio,
            "files": [p.name for p in filter(None, (*dests.values(), job))]}
     done: list[Path] = []
     try:

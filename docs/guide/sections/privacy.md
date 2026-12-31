@@ -2,7 +2,7 @@
 
 See what stays on the Mac, and which optional extras send data elsewhere.
 
-By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account. The [link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad), off until you turn it on, also stores data in your private iCloud database.
+By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account. The [link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad), which can't be turned on in 0.0.22 yet, will also store data in your private iCloud database.
 
 <span id="default-everything-stays-on-this-mac"></span>
 
@@ -19,7 +19,7 @@ With the defaults, every step from the microphone to the transcript runs on this
 - Canvas documents, once downloaded, stay in `Meetings/Canvas/`, beside your recordings.
 - A PDF or PowerPoint deck you attach to a recording stays beside that recording. Lectern uses it as extra context for that lecture.
 
-Lectern downloads the models the current choice needs. That download is the model files, and it needs no Hugging Face token. A released Lectern also checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once an hour for a newer GitHub release. Those checks fetch an update feed. They do not send recordings.
+Lectern downloads the programs it works with, and the models the current choice needs: Python from GitHub, ffmpeg from `ffmpeg.martin-riedl.de`, other tools from PyPI, and the models from Hugging Face. That needs no Hugging Face token, and none of your recordings or text is sent. A released Lectern also checks `https://julian-schwabecher.github.io/lectern/appcast.xml` (on an Intel Mac `appcast-intel.xml`) about once an hour for a newer GitHub release. Those checks fetch an update feed, and a newer version is downloaded from GitHub by itself. They do not send recordings.
 
 A new Lectern doesn't look at your calendar. When you choose **Use calendar**, it reads the calendars in the macOS Calendar app, and macOS asks you first. On a Mac with a Google Calendar MCP sign-in in `~/.config/google-calendar-mcp/`, **Use calendar** reads that Google account through Google's API instead. Up to version 0.0.21, Lectern read it from the first launch on. A Mac where it already does keeps doing so, until you choose **Clear schedule** on **Schedule**. The calendar is used for names and reminders.
 
@@ -29,23 +29,23 @@ Each of these is off until you turn it on.
 
 | Choice in the app | What leaves the Mac |
 |---|---|
-| Settings → General → Accurate pass → Another machine | The recording goes over SSH to your own GPU machine for the accurate pass, with its draft transcript, up to 120 terms of the class's word list, and the distinctive words of an attached deck |
-| Settings → Models → Cloud clients | Audio for the assigned pass goes to that transcription API, with up to 40 terms: the class's word list first and then, for the accurate pass, words from an attached deck. Speaker labels still run on this Mac |
+| Settings → General → Accurate pass → Another machine | The recording goes over SSH to your own GPU machine for the accurate pass, with its draft transcript, the class's language, up to 120 terms of its word list, and the distinctive words of an attached deck |
+| Settings → Models → Cloud clients | Audio for the assigned pass goes to that transcription API, with the class's language and up to 40 terms: the class's word list first and then, for the accurate pass, words from an attached deck. Speaker labels still run on this Mac |
 | Settings → General → Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class. With them go the recording's title, start time and length, which classes met in that weekly slot before, and each class's name, `@about:` line and first 25 terms |
-| Settings → General → Claude → Write study notes | The whole transcript goes to Claude to write study notes, with its speakers and times, the slide markers, and the course name and date. The audio stays here |
-| Settings → Integrations → iPhone and iPad | The transcript and state of each recording from your iPhone or iPad, and this Mac's name, go to your private iCloud database. [What is stored](#the-link-to-your-iphone-and-ipad) |
+| Settings → General → Claude → Write study notes | The whole transcript goes to Claude to write study notes, with its speakers' names and times, the slide markers, the class's name, the name of the folder its course folder is in, and the lecture's date and time (or its name, without a date). The audio stays here |
+| Settings → Integrations → iPhone and iPad (not in 0.0.22 yet) | The transcript and state of each recording from your iPhone or iPad, and this Mac's name, go to your private iCloud database. [What is stored](#the-link-to-your-iphone-and-ipad) |
 | Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists beside your recordings |
 | Schedule → Timetable → Google Calendar…, with a Google client of your own | A sign-in to Google, then read-only requests for the account's calendars and their events. Calendars in the macOS Calendar app need no such sign-in |
 
-A GPU machine is a computer you name. The audio travels over SSH. A VPN such as Tailscale keeps it off the open internet. See [How transcription works](pipeline.html).
+A GPU machine is a computer you name. The audio travels over SSH. A VPN such as Tailscale keeps it off the open internet. If you set `SLIDE_TERMS` to `1` in [Advanced settings…](settings.html#advanced-settings), words from the course's slides go to that machine or to the cloud client too. See [How transcription works](pipeline.html).
 
 A cloud client is a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible server. The draft and the accurate pass each stay **On this Mac** until you assign a client. The draft of a long recording is sent in pieces of up to ten minutes, the accurate pass in pieces of up to 30 seconds. Until the draft is saved, what the client has read of a long recording is kept on this Mac, in `~/Library/Caches/meeting-transcriber-cloud-draft/`. With OpenAI's `gpt-transcribe`, which gives no times, that goes for every recording, and the words this Mac heard itself are kept there too. The file is removed when the draft is saved or has failed. One that is left behind, because its recording was deleted, say, is removed when a recording is sent more than 7 days later. What the client has read for the accurate pass is kept on this Mac, in `~/Library/Caches/meeting-transcriber-cloud/`, until that lecture is done, or until no cloud client does the accurate pass any more. See [Models](models.html).
 
-Haiku sorting and study notes run on the claude.ai login that Claude Code uses. Any `ANTHROPIC_API_KEY` in the environment is removed for the call, so it cannot bill per token. If Claude cannot be reached, the rules sort instead, and nothing leaves the Mac.
+Haiku sorting and study notes run on the claude.ai login that Claude Code uses. Any `ANTHROPIC_API_KEY` in the environment is removed for the call, so it cannot bill per token. If Claude cannot be reached or gives no usable answer, the rules sort instead.
 
-Study notes send only the transcript's text. A 50-minute lecture takes about 25 seconds. Unticking **Write study notes** turns them off.
+Study notes never send the audio. A 50-minute lecture takes about 25 seconds. Unticking **Write study notes** turns them off.
 
-Both boxes hold for everything Lectern does: recordings, imported transcripts, the accurate pass, and commands you run in Terminal. A setting that is missing or can't be read counts as unticked. When you untick a box while Lectern is working, the lecture Claude is reading at that moment is the last one it gets. An unticked box also holds when macOS still runs one of Lectern's background agents with the settings it had before.
+Both boxes hold for everything Lectern does: recordings, imported transcripts, the accurate pass, and commands you run in Terminal, unless you type `CLASSIFIER=haiku` or `NOTES=1` for one of them. A setting that is missing or can't be read counts as unticked. When you untick a box while Lectern is working, the lecture Claude is reading at that moment is the last one it gets. An unticked box also holds when macOS still runs one of Lectern's background agents with the settings it had before.
 
 In 0.0.18 two things could still reach Claude with the boxes unticked, on a Mac that has Claude Code installed: an imported transcript whose title named no class (about 1,000 words of it), and commands run in Terminal. Later versions send neither. If you still have 0.0.18, [Running a script by hand](settings.html#running-a-script-by-hand) has the line that keeps Terminal commands on the Mac.
 
@@ -85,7 +85,7 @@ If you ever reset the encrypted data of your Apple Account, nobody can read what
 
 **Report a problem…** and **Suggest something…** in the **Help** menu, and the button at the bottom of **Activity**, open a form on GitHub in your browser. The link says which form to open, and these facts. GitHub gets them when the page opens, before you submit anything:
 
-- the version of Lectern, for example `0.0.21 (20)`
+- the version of Lectern, for example `0.0.22 (21)`
 - for a problem, also the version of macOS, the chip, and the memory, for example `27.3` and `Apple M1 Max, 64 GB`
 
 Nothing about your lectures, classes or files is in the link, nor your name, the name of your Mac, or anything from the log. Lectern itself sends nothing, and nothing is posted until you submit the form. It becomes a public page on GitHub then, under the name of your GitHub account.

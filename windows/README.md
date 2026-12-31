@@ -1,7 +1,9 @@
 # Lectern for Windows
 
 A native app for Windows 10 (2004 and later) and 11 on x64, with the same Python engine as the Mac app. It is a test version:
-nothing here is released. The guide gets a page about it when there is a release.
+[its releases](https://github.com/Julian-Schwabecher/lectern/releases?q=windows-v) are pre-releases, and the notes of each say what is missing and what nobody has tried on a real PC. The
+guide is about the Mac app and has no page about this one yet. [CONTRIBUTING.md](../CONTRIBUTING.md) has the rules for code that both use, and
+[RELEASING.md](RELEASING.md) the steps of a release.
 
 ## What is where
 
@@ -11,6 +13,7 @@ nothing here is released. The guide gets a page about it when there is a release
 | `app/Lectern.Windows` | sound, power, Task Scheduler, notifications, shortcuts |
 | `app/Lectern.App` | `Lectern.exe`: the window (WPF), the tray icon, and the switches below |
 | `app/Lectern.Tests` | tests of the core. They run on Linux too |
+| `app/Lectern.Windows.Tests` | tests of `Lectern.Windows`, only on Windows |
 | `engine/` | what the engine needs only on Windows. The engine itself is the `*.py` in the root of the repository |
 | `setup/` | the installer, the accurate pass's tools, and the tests of both |
 
@@ -31,7 +34,7 @@ that folder too and nowhere else.
 - **The app**, published with its own .NET.
 - **The engine**: `transcribe_meetings.py`, `models.py`, `accurate_worker.py` and every module of ours they import. A new module comes
   along by itself.
-- **The runtime**: CPython 3.12 with sherpa-onnx, numpy and pypdf in it, Microsoft's C++ runtime, and an LGPL build of ffmpeg.
+- **The runtime**: CPython 3.12 with sherpa-onnx, transcribe.cpp, numpy and pypdf in it, Microsoft's C++ runtime, and an LGPL build of ffmpeg.
   The build stops if a program in it needs a DLL that a new Windows does not have. GitHub's machines have many of those and would not
   notice.
 - **The licences** of all of it.
@@ -70,15 +73,18 @@ added to `models.json` needs its line there. Settings → About opens the file.
 
 ## Tests
 
-Every push that touches `windows/`, the engine or `models.json` runs [windows-tests.yml](../.github/workflows/windows-tests.yml) on
-four of GitHub's Windows machines:
+A change that can reach this app, in `windows/`, the engine or `models.json`, runs
+[windows-tests.yml](../.github/workflows/windows-tests.yml) on GitHub's Windows machines, also in a pull request from a fork:
 
-| Machine | What it does |
+| Job | What it does |
 |---|---|
-| App | builds, `Lectern.Tests`, `Lectern.exe --selftest`, `app/tests-of-the-exe.ps1`, `--uitest` (every page as a picture, artifact `pages`) |
-| Sound | `Lectern.Windows.Tests`, with a sound card made of software |
+| App | builds everything, `Lectern.Tests`, `Lectern.exe --selftest`, `app/tests-of-the-exe.ps1` |
+| Window | `Lectern.exe --uitest`: every page as a picture, on six machines: light, dark and high contrast, in two parts each (artifacts `window-pictures-<look>-<part>`) |
+| Sound | `Lectern.Windows.Tests`, with a sound card made of software, and the reader's player with a real file |
 | Engine | `engine/test.py` with the installer's own Python and ffmpeg, and `setup/test_accurate.py` |
-| Installer | builds it (artifact `Lectern-Setup`), then `setup/test_install.py` twice |
+| Installer | builds it (artifact `Lectern-Setup`), then `setup/test_install.py` twice (artifact `setup-logs`) |
+
+**Windows tests result** sums them up, and always answers.
 
 `test_install.py` first puts a stand-in in the place of `Lectern.exe` and checks the promises above: an update during a recording, a Lectern
 that won't close, a power cut, uninstalling. Then it installs the real app, updates it while it records, puts a spoken clip into the Inbox,

@@ -4,6 +4,8 @@ Record one short lecture from the menu bar and read the draft.
 
 Install Lectern and answer its [two questions](install.html) first. A first recording can be a few sentences spoken at your desk. You can make it while the models are still downloading: it waits in the Inbox and is transcribed when they are here. Classes, Canvas, and a timetable can wait until that first draft exists.
 
+On an [Intel Mac](intel.html) there is no draft: record as described here, leave the Mac open and plugged in overnight, and read the transcript in the morning.
+
 ## Before you record
 
 Many schools require the instructor's permission to record a class, and some courses forbid uploading course material to AI services. Check your school's and your instructors' rules before you record.

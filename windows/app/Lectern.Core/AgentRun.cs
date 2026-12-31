@@ -1,15 +1,21 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json.Nodes;
 
 namespace Lectern.Core;
 
-/// <summary>`Lectern.exe --agent draft|nightly|nightly-now`: no window. Sets up what the engine is started with, runs one pass and
+/// <summary>`Lectern.exe --agent draft|nightly|nightly-now|night`: no window. Sets up what the engine is started with, runs one pass and
 /// writes what it says into the log.</summary>
 public static class AgentRun
 {
     /// <summary>`stop` is for Lectern.exe --quit: the pass is ended, and its exit code comes back.</summary>
     public static int Run(string which, LecternPaths paths, IChildProcesses children, CancellationToken stop = default)
     {
+        if (which == "night")   // the PC was woken: the drafts that waited for it, then the accurate pass
+        {
+            var draft = Run("draft", paths, children, stop);
+            return stop.IsCancellationRequested ? draft : Run("nightly", paths, children, stop);
+        }
         var now = which == "nightly-now";   // Run now: whatever the hour
         if (now) which = "nightly";
         if (which is not ("draft" or "nightly")) return 2;
@@ -24,6 +30,14 @@ public static class AgentRun
         var start = Python(paths, paths.Script(), now ? ["--nightly", "--force"] : which == "nightly" ? ["--nightly"] : []);
         Prepare(start, which, paths);
         start.Environment["LECTERN_AGENT"] = which;   // an agent's own run needs its yes to Claude on disk
+        // What the watchdog reads of how this went. When a pass began it hears from the engine, which has the lock.
+        int Ended(int code)
+        {
+            // One that --quit ended is no failure, and one that found another at work says nothing about that one.
+            var another = code == 0 && Engine.Held(Path.Combine(paths.Caches(), which == "nightly" ? Engine.NightLock : Engine.DraftLock));
+            if (!stop.IsCancellationRequested && !another) Note(which, paths, code);
+            return code;
+        }
         try
         {
             using var python = new Process { StartInfo = start };
@@ -44,13 +58,22 @@ public static class AgentRun
                 End(python);
                 python.WaitForExit();
             }
-            return python.ExitCode;
+            return Ended(python.ExitCode);
         }
         catch (System.ComponentModel.Win32Exception e)
         {
             Log.Write($"the transcriber could not be started: {e.Message}");
-            return 1;
+            return Ended(1);
         }
+    }
+
+    static string RunFile(string which, LecternPaths paths) => Path.Combine(paths.Caches(), $"agent-{which}.json");
+
+    static void Note(string which, LecternPaths paths, int code)
+    {
+        var run = new JsonObject { ["ended"] = DateTimeOffset.Now.ToUnixTimeSeconds(), ["code"] = code };
+        try { Files.WriteWhole(RunFile(which, paths), run.ToJsonString() + "\n"); }
+        catch (Exception e) when (Files.IsBusy(e)) { }   // never fails a run
     }
 
     /// <summary>Ending the process is how every command of the engine is stopped: what it started ends with it, its locks
@@ -77,7 +100,8 @@ public static class AgentRun
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        start.ArgumentList.Add(script);
+        // As a module of the folder it works in: Python has a compiled copy of those, and compiles a script anew at each start.
+        start.ArgumentList.Add("-m" + Path.GetFileNameWithoutExtension(script));
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         return start;
     }

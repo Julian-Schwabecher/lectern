@@ -139,5 +139,5 @@ public static class Icons
         Copy = "\uE8C8", Folder = "\uE8B7", Rename = "\uE8AC", Delete = "\uE74D", Move = "\uE8DE", Contents = "\uE8FD", Add = "\uE710",
         Import = "\uE8B5", Retry = "\uE72C", Download = "\uE896", Night = "\uE708", Power = "\uE7E8", Lock = "\uE72E", Cloud = "\uE753",
         Bell = "\uEA8F", Keyboard = "\uE765", Document = "\uE7C3", Inbox = "\uE7B8", Edit = "\uE70F", Link = "\uE71B", Model = "\uE950", Open = "\uE8A7",
-        Notes = "\uE70B", Larger = "\uE8E8", Smaller = "\uE8E7";
+        Notes = "\uE70B", Larger = "\uE8E8", Smaller = "\uE8E7", Share = "\uE72D", Export = "\uEDE1";
 }

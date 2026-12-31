@@ -39,6 +39,8 @@ public interface ICapture : IDisposable
     string Name { get; }
     /// <summary>An app that plays nothing can send nothing. A microphone always sends something.</summary>
     bool CanPause { get; }
+    /// <summary>While it hands over sound: when the first of it was heard, in seconds on the clock of TimeProvider.System.</summary>
+    double? HeardAt => null;
     /// <summary>Throws when it cannot start. `ended` comes at most once, when it stops by itself.</summary>
     void Start(SoundHandler heard, Action<Exception?> ended);
 }
@@ -49,6 +51,9 @@ public interface ISoundDevices
     IReadOnlyList<AudioSource> Apps();
     ICapture OpenMicrophone(string id);
     ICapture OpenApp(string id);
+    /// <summary>The level of a microphone, 0 to 1. Null: it has none that can be set.</summary>
+    double? Volume(string id) => null;
+    void SetVolume(string id, double volume) { }
 }
 
 public enum PowerChange { Sleep, Wake, SessionEnd }

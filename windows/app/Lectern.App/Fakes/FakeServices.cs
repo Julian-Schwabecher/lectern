@@ -4,9 +4,9 @@ using Lectern.Core;
 
 namespace Lectern.App.Fakes;
 
-public sealed class FakeServices  
+public sealed partial class FakeServices  
 {
-    public Services Services { get; }
+    public Services Services { get; private set; }
     public FakeRecorder Recorder { get; } = new();
     public FakeLibrary Library { get; } = new();
     public FakeSchedule Schedule { get; }
@@ -20,7 +20,13 @@ public sealed class FakeServices
         if (Directory.Exists(root)) Directory.Delete(root, true);
         var paths = new LecternPaths(Path.Combine(root, "Support"), Path.Combine(root, "Lectern"), Path.Combine(root, "engine"));
         Schedule = new(Library);
-        Services = new(paths, Recorder, Library, Schedule, Engine, Settings);
+        Services = new(paths, Recorder, Library, Schedule, Engine, Settings) { Spelling = new FakeSpelling() };
+        AddCalendars(empty);
+        AddClasses(empty);
+        AddStudy(empty);
+        AddModels(empty);
+        AddApp(empty);
+        AddAccount(empty);
         Settings.Set(s => s with { MeetingsFolder = paths.Meetings, DraftModel = "cohere-nano", AccurateModel = "cohere2", SetUp = !empty });
         if (empty) { Library.Clear(); Schedule.Clear(); return; }
         Directory.CreateDirectory(paths.Vocab);
@@ -28,9 +34,16 @@ public sealed class FakeServices
         Engine.Jobs = Sample.Jobs;
     }
 
+    // Parts with a file of their own, Fakes/Fake<name>.cs.
+    partial void AddCalendars(bool empty);
+    partial void AddClasses(bool empty);
+    partial void AddStudy(bool empty);
+    partial void AddModels(bool empty);
+    partial void AddApp(bool empty);
+    partial void AddAccount(bool empty);
 }
 
-public sealed class FakeRecorder : IRecorder
+public sealed partial class FakeRecorder : IRecorder
 {
     private DateTime began;
     private double before;
@@ -76,7 +89,7 @@ public sealed class FakeRecorder : IRecorder
     }
 }
 
-public sealed class FakeLibrary : ILibrary
+public sealed partial class FakeLibrary : ILibrary
 {
     private List<Lecture> lectures = [.. Sample.Lectures()];
     public IReadOnlyList<Lecture> Lectures => lectures;
@@ -87,7 +100,7 @@ public sealed class FakeLibrary : ILibrary
     public void Clear() { lectures = []; Classes = []; Changed?.Invoke(); }
     public void Add(Lecture lecture) { lectures.Insert(0, lecture); Changed?.Invoke(); }
 
-    public Transcript Open(Lecture lecture) => Sample.Transcript(lecture);
+    public Transcript Open(Lecture lecture) => Edited(lecture);
 
     public IReadOnlyList<SearchHit> Search(string query, string? inClass = null, CancellationToken stop = default)
     {
@@ -120,7 +133,7 @@ public sealed class FakeLibrary : ILibrary
     public Task ImportAsync(IReadOnlyList<string> files, string? toClass) { Done.Add($"import {files.Count} {toClass}"); return Task.CompletedTask; }
 }
 
-public sealed class FakeSchedule(FakeLibrary library) : ISchedule
+public sealed partial class FakeSchedule(FakeLibrary library) : ISchedule
 {
     public IReadOnlyList<ClassTime> Times { get; private set; } = Sample.Times;
     public event Action? Changed;
@@ -152,7 +165,7 @@ public sealed class FakeSchedule(FakeLibrary library) : ISchedule
     public Session? Now => Between(Clock.Today, Clock.Today.AddDays(1)).FirstOrDefault(s => s.Start <= Clock.Now && s.End > Clock.Now);
 }
 
-public sealed class FakeEngine : IEngine
+public sealed partial class FakeEngine : IEngine
 {
     private IReadOnlyList<Job> jobs = [];
     public IReadOnlyList<Job> Jobs { get => jobs; set { jobs = value; Changed?.Invoke(); } }
@@ -163,16 +176,19 @@ public sealed class FakeEngine : IEngine
     public event Action? Changed;
     public bool ModelsReady { get; set; } = true;
     public bool HasGpu { get; set; } = true;
+    /// <summary>The accurate model that needs no card is offered too.</summary>
+    public bool OnProcessor { get; set; }
     public List<string> Done { get; } = [];
 
     public IReadOnlyList<ModelChoice> DraftModels() =>
     [
-        new("cohere-nano", "Cohere Nano", "The best draft on any PC.", 528_000_000, ModelsReady, true),
-        new("v2", "Parakeet v2", "English only, with more mistakes.", 730_000_000, false, true),
+        new("cohere-nano", "Cohere Nano", "The best draft on any PC.", 528_000_000, ModelsReady, true) { Languages = 14, MemoryGb = 1, Recommended = true },
+        new("v2", "Parakeet v2", "English only, with more mistakes.", 730_000_000, false, true) { MemoryGb = 1.5 },
     ];
     public IReadOnlyList<ModelChoice> AccurateModels() =>
     [
-        new("cohere2", "Cohere Transcribe 2.0", "A slower second pass on your graphics card, overnight.", 4_800_000_000, ModelsReady, HasGpu),
+        new("cohere2", "Cohere Transcribe 2.0", "A slower second pass on your graphics card, overnight.", 4_800_000_000, ModelsReady, HasGpu) { Languages = 14, MemoryGb = 8, OnCard = true, Recommended = HasGpu, WhyNot = HasGpu ? "" : "This PC has no NVIDIA graphics card that Lectern can use." },
+        .. OnProcessor ? [new ModelChoice("cohere2-cpu", "Cohere Transcribe 2.0 on the processor", "As exact, and slower.", 2_352_000_000, false, true) { Languages = 14, MemoryGb = 11, Recommended = !HasGpu }] : (ModelChoice[])[],
         new("qwen3", "Qwen3-ASR", "An alternative for lectures the first one gets wrong.", 3_900_000_000, false, false),
     ];
     public async Task DownloadAsync(CancellationToken stop = default)
@@ -189,7 +205,7 @@ public sealed class FakeEngine : IEngine
     public void Retry(Job job) { Done.Add($"retry {job.Name}"); Jobs = [.. jobs.Select(j => j == job ? j with { Stage = JobStage.Waiting, Detail = null } : j)]; }
 }
 
-public sealed class FakeSettings : ISettingsStore
+public sealed partial class FakeSettings : ISettingsStore
 {
     public Settings Current { get; private set; } = new();
     public event Action<Settings>? Changed;

@@ -94,6 +94,18 @@ interface IAudioCaptureClient
     [PreserveSig] int GetNextPacketSize(out uint frames);
 }
 
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("5CDF2C82-841E-4546-9722-0CF74078229A")]
+interface IAudioEndpointVolume
+{
+    [PreserveSig] int RegisterControlChangeNotify(IntPtr notify);
+    [PreserveSig] int UnregisterControlChangeNotify(IntPtr notify);
+    [PreserveSig] int GetChannelCount(out uint channels);
+    [PreserveSig] int SetMasterVolumeLevel(float decibels, IntPtr context);
+    [PreserveSig] int SetMasterVolumeLevelScalar(float level, IntPtr context);
+    [PreserveSig] int GetMasterVolumeLevel(out float decibels);
+    [PreserveSig] int GetMasterVolumeLevelScalar(out float level);
+}
+
 [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")]
 interface IAudioSessionManager2
 {

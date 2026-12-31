@@ -30,8 +30,9 @@ What the link to your iPhone and iPad put in iCloud can stay too: recordings tha
 
 These stay too. Delete them in Finder if you want nothing left (**Go → Go to Folder…** takes the path):
 
-- `~/Library/Application Support/Lectern/`: the app's choices, its private Python and ffmpeg, the accurate pass's tools, cloud client keys, and the Canvas and Google sign-ins. A recording that was never saved would be here as well.
+- `~/Library/Application Support/Lectern/`: the app's choices, its private Python and ffmpeg, the accurate pass's tools, cloud client keys, the Canvas and Google sign-ins, and copies of recordings with [your typing softened](recording.html#your-own-typing). A recording that was never saved would be here as well.
 - `~/Library/Logs/meeting-transcriber.log`, and in `~/Library/Caches/` everything that starts with `meeting-transcriber` or `lectern`: the log and the caches.
+- `~/Library/Caches/pip/`: what is left from installing the accurate pass's tools. Other Python programs on this Mac use the same folder.
 - In `~/Library/Preferences/`, `Caches/`, `HTTPStorages/`, and `WebKit/`, the items with `com.julian.lectern` or `meeting-recorder` in their names: the app's own preferences.
 
 ## Downloaded models
