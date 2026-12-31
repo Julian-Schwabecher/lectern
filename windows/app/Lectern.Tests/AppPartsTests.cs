@@ -45,6 +45,64 @@ public class AppPartsTests : IDisposable
         Assert.Contains("D:/Lectures", File.ReadAllText(p.SettingsFile()));
     }
 
+    /// <summary>A file that can't be deleted while `on`. Read-only does it on Windows, a folder without the right to write elsewhere.</summary>
+    static void Hold(string file, bool on)
+    {
+        if (OperatingSystem.IsWindows()) File.SetAttributes(file, on ? FileAttributes.ReadOnly : FileAttributes.Normal);
+        else File.SetUnixFileMode(Path.GetDirectoryName(file)!, UnixFileMode.UserRead | UnixFileMode.UserExecute | (on ? 0 : UnixFileMode.UserWrite));
+    }
+
+    [Fact]
+    public void AFileThatStaysDoesNotMakeItResetAgain()
+    {
+        var p = _place.Paths;
+        Directory.CreateDirectory(p.Agents());
+        var held = Path.Combine(p.Agents(), "meeting-transcriber.json");
+        var classes = Path.Combine(p.Support, "classes.json");
+        File.WriteAllText(held, "{}");
+        File.WriteAllText(classes, "[\"old\"]");
+        FactoryReset.Order(p.Support, new Settings { MeetingsFolder = "D:/Old", SetUp = true });
+        Hold(held, true);
+        try
+        {
+            Assert.True(FactoryReset.Run(p.Support));
+            Assert.False(File.Exists(classes));
+            Assert.True(File.Exists(held));
+
+            // The user goes on, and Lectern starts again, twice.
+            File.WriteAllText(classes, "[\"new\"]");
+            Files.WriteJson(p.SettingsFile(), new Settings { MeetingsFolder = "D:/New", SetUp = true });
+            for (var i = 0; i < 2; i++)
+            {
+                Assert.False(FactoryReset.Run(p.Support));
+                Assert.Equal("[\"new\"]", File.ReadAllText(classes));
+                Assert.Equal("D:/New", Files.ReadJson<Settings>(p.SettingsFile())!.MeetingsFolder);
+            }
+        }
+        finally { Hold(held, false); }
+
+        FactoryReset.Run(p.Support);   // now it can go
+        Assert.False(File.Exists(held));
+        Assert.True(File.Exists(classes));
+        Assert.False(File.Exists(Path.Combine(p.Support, "factory-reset.json")));
+    }
+
+    [Fact]
+    public void ALeftoverThatWasMadeAnewStays()
+    {
+        var p = _place.Paths;
+        Directory.CreateDirectory(p.Agents());
+        var held = Path.Combine(p.Agents(), "meeting-transcriber.json");
+        File.WriteAllText(held, "{}");
+        FactoryReset.Order(p.Support, new Settings());
+        Hold(held, true);
+        try { FactoryReset.Run(p.Support); } finally { Hold(held, false); }
+        File.WriteAllText(held, "{\"mine\": 1}");
+        FactoryReset.Run(p.Support);
+        Assert.Contains("mine", File.ReadAllText(held));
+        Assert.False(File.Exists(Path.Combine(p.Support, "factory-reset.json")));
+    }
+
     // MARK: forms
 
     [Fact]

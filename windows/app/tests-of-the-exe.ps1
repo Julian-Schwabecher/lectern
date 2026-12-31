@@ -62,7 +62,7 @@ $null = $app.WaitForExit(5000)
 
 # A factory reset that the window ordered is done by the next start.
 [IO.File]::WriteAllText("$root\support\naming.json", '{}')
-[IO.File]::WriteAllText("$root\support\factory-reset.json", '{"setUp": false, "audioQuality": "high"}')
+[IO.File]::WriteAllText("$root\support\factory-reset.json", '{"after": {"setUp": false, "audioQuality": "high"}}')
 $app = Start-Process $exe -ArgumentList '--background', '--file-mic', "`"$root\quiet.wav`"" -PassThru
 Start-Sleep 4
 Check 'the reset took the names' (Test-Path "$root\support\naming.json") $false

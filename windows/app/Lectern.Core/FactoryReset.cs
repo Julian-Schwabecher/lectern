@@ -24,6 +24,8 @@ public static class FactoryReset
         Path.Combine("agents", "meeting-transcriber.watchdog.json"), Path.Combine("agents", "tasks.json"),
     ];
 
+    sealed record Work(Settings? After, string? Was = null, Dictionary<string, string>? Left = null);
+
     static string Ticket(string support) => Path.Combine(support, "factory-reset.json");
 
     /// <summary>The settings after a reset: the defaults, the folder as it is, and models that fit this PC.</summary>
@@ -34,32 +36,52 @@ public static class FactoryReset
         AccurateModel = accurates.FirstOrDefault(m => m.FitsThisPc)?.Id ?? "off",
     };
 
-    public static void Order(string support, Settings after) => Files.WriteJson(Ticket(support), after);
+    public static void Order(string support, Settings after) => Files.WriteJson(Ticket(support), new Work(after));
 
-    /// <summary>For the start of Lectern, once it is the only one and before it reads anything. True when it did reset.</summary>
+    /// <summary>Changes with every writing of the file. "" without one.</summary>
+    static string Print(string file) => new FileInfo(file) is { Exists: true } f ? $"{f.Length} {f.LastWriteTimeUtc.Ticks}" : "";
+
+    /// <summary>
+    /// For the start of Lectern, once it is the only one and before it reads anything. True when it did reset. What may go is
+    /// written down first, each file as it is now. So whatever cannot be done today is tried again at the next start, and
+    /// nothing that was made since then is ever taken for the old one.
+    /// </summary>
     public static bool Run(string support)
     {
         var ticket = Ticket(support);
         if (!File.Exists(ticket)) return false;
-        if (Files.ReadJson<Settings>(ticket) is not { } after)
-        {
-            // Without the settings to begin with the folder of the recordings would be lost, so nothing happens.
-            Log.Write("factory reset: what to begin with could not be read, so nothing was reset");
-            try { File.Delete(ticket); } catch (Exception e) when (Files.IsBusy(e)) { }
-            return false;
-        }
-        var all = true;
-        foreach (var name in Goes)
-            try { Files.Retry(() => { if (File.Exists(Path.Combine(support, name))) File.Delete(Path.Combine(support, name)); }); }
-            catch (Exception e) when (Files.IsBusy(e)) { all = false; Log.Write($"factory reset: {name} stays: {e.Message}"); }
+        string At(string name) => Path.Combine(support, name);
         try
         {
-            Files.Retry(() => File.Delete(Path.Combine(support, "settings.json")));
-            Files.WriteJson(Path.Combine(support, "settings.json"), after);
-            // Last. A file that somebody held is tried again at the next start.
-            if (all) Files.Retry(() => File.Delete(ticket));
+            if (Files.ReadJson<Work>(ticket) is not { After: { } after } work)
+            {
+                // Without the settings to begin with the folder of the recordings would be lost, so nothing happens.
+                Log.Write("factory reset: what to begin with could not be read, so nothing was reset");
+                Files.Retry(() => File.Delete(ticket));
+                return false;
+            }
+            if (work.Left is null)
+            {
+                work = work with
+                {
+                    Was = Print(At("settings.json")),
+                    Left = Goes.Select(name => (name, print: Print(At(name)))).Where(f => f.print != "").ToDictionary(f => f.name, f => f.print),
+                };
+                Files.WriteJson(ticket, work);
+            }
+            var left = work.Left!;
+            var reset = Print(At("settings.json")) == work.Was;
+            if (reset) Files.WriteJson(At("settings.json"), after);
+            foreach (var (name, print) in left.ToList())
+                try
+                {
+                    Files.Retry(() => { if (Print(At(name)) == print) File.Delete(At(name)); });
+                    left.Remove(name);
+                }
+                catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"factory reset: {name} stays for now: {e.Message}"); }
+            if (left.Count == 0) Files.Retry(() => File.Delete(ticket));
+            return reset;
         }
-        catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"factory reset: {e.Message}"); }
-        return true;
+        catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"factory reset: {e.Message}"); return false; }
     }
 }
