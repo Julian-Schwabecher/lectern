@@ -1112,7 +1112,7 @@ One schema covers the draft, `.fast.json`, and the accurate file.
 read this file instead of walking folders. Lectern replaces it atomically whenever
 it writes or renames a transcript. It holds `updated`, the time of that write in
 seconds since 1970, and `lectures`, newest first. Each entry has `stem`, `id`,
-`class`, and `unsorted`; the `json`, `md` and `srt` paths relative to
+`class`, `language` when it is not English, and `unsorted`; the `json`, `md` and `srt` paths relative to
 `Transcripts/`; `pass`, which is `accurate` after the accurate pass and `draft`
 for everything else, also when that pass is off; `quality`, the audio-quality
 rating, `null` on a draft; `alternate_of`, `null` except on the second recording
