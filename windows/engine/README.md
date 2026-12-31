@@ -119,6 +119,12 @@ PATH is a file, folder or zip. Both print one JSON object. The preview changes n
 The import copies into the Inbox and prints `{"landed": […], "skipped": […], "failed": [{"title", "why"}]}`; start a draft pass when something landed.
 Never copy into the Inbox by hand what the preview paired: the pairs would lose each other.
 
+## Documents of a class
+
+`PY ENGINE\read_documents.py` takes a JSON list of paths on standard input and prints one line of JSON for each file, in their order:
+`{"path", "text"}`, or `{"path", "error"}` for one that can't be read. It reads PDF, PPTX, DOCX, RTF and plain text; HTML comes back with its tags.
+The app picks the words for the word lists out of it.
+
 ## Speech and speaker labels
 
 Both run in `intel_engine.py` on the processor, below normal priority, on as many threads as it has cores, 8 at most: Cohere and

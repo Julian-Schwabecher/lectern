@@ -659,6 +659,30 @@ def an_import():
     same(len(box.lectures()), 1, said)
 
 
+@case()
+def documents_of_a_class():
+    "The text of a PDF, a deck, a Word file and an old text file, for the word lists. A damaged one does not stop the others."
+    box = Box("documents")
+    sys.path.insert(0, str(ROOT / "app/testdata/canvas"))
+    import zipfile
+    import import_transfer
+    import serve
+    files = [box.root / name for name in ("wéek.pdf", "damaged.pdf", "deck.pptx", "notes.docx", "old.txt")]
+    files[0].write_bytes(serve.SLIDES_PDF)
+    files[1].write_bytes(b"%PDF-1.4 nothing")
+    with zipfile.ZipFile(files[2], "w") as z:
+        z.writestr("ppt/slides/slide1.xml", "<p:sld xmlns:a='a' xmlns:p='p'><a:t>Fourier series</a:t></p:sld>")
+    import_transfer.write_minimal_docx(files[3], "Eigenvalue decomposition")
+    files[4].write_bytes("théorème".encode("cp1252"))
+    done = subprocess.run([sys.executable, str(HERE / "read_documents.py")], env={**box.env, "PYTHONPATH": os.pathsep.join([str(ROOT), box.env.get("PYTHONPATH", "")])},
+                          input=json.dumps([str(f) for f in files]), capture_output=True, text=True, encoding="utf-8", timeout=120, check=True)
+    said = [json.loads(line) for line in done.stdout.splitlines()]
+    same([Path(s["path"]).name for s in said], [f.name for f in files], "one line for each, in order")
+    true("moment of inertia" in said[0]["text"] and "Rolling without slipping" in said[0]["text"], f"both pages of the PDF: {said[0]}")
+    true("error" in said[1], "the damaged one says so")
+    same([s["text"].strip() for s in said[2:]], ["Fourier series", "Eigenvalue decomposition", "théorème"], "the others")
+
+
 @case(alone=True)
 def a_full_disk():
     "On a disk that is full the recording waits in the Inbox, whole, with the reason, and is done when there is room."
