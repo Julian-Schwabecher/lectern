@@ -123,10 +123,10 @@ full notes. Write those notes in `docs/releases/<version>.md` first.
 `app/release.sh 0.0.12 11` builds `Lectern-0.0.12.zip` and `Lectern-0.0.12.dmg`, and the same for Intel Macs (`Lectern-Intel-0.0.12.zip`, …), has Apple notarize them, signs the zips with the Sparkle
 key in the login keychain, and adds that version and its notes to `docs/appcast.xml` and `docs/appcast-intel.xml`. It needs a Developer ID (see
 [NOTARIZING.md](https://github.com/Julian-Schwabecher/lectern/blob/main/app/NOTARIZING.md)). Without one, `app/release.sh --not-notarized 0.0.12 11` makes a release with the ad-hoc
-signature, as up to now. If Apple takes too long to answer, `--continue` goes on later with the same build. Then commit `app/Info.plist`, both feeds and
+signature, as up to 0.0.21. If Apple takes too long to answer, `--continue` goes on later with the same build. Then commit `app/Info.plist`, both feeds and
 `docs/releases/`, push that commit to the branch `mac-tests/<version>` and wait for the Mac tests, publish both zips and all four DMGs on the GitHub
-release `v0.0.12` with its tag on that commit (`--target`), and push the same commit to `main` last, so Pages serves the
-new feeds only once the files are there. The private key stays in the keychain; the public key is `SUPublicEDKey` in the app.
+release `v0.0.12` with its tag on that commit (`--target`), and push the same commit to `main` and to the branch `website` last
+(`git push origin HEAD:main HEAD:website`). Pages serves `website`, so the new feeds are there only once the files are. The private key stays in the keychain; the public key is `SUPublicEDKey` in the app.
 
 `install-agents.sh` only builds FluidAudio. Lectern.app points the agents at the pipeline in its own bundle, and
 does so again at every launch. An agent that already exists keeps its settings.
@@ -211,8 +211,8 @@ notification when:
   cloud client does that pass, the message names it. If the overnight model isn't on this Mac
   yet, the message says that instead. With the accurate pass off, or **Fast drafts only** in
   Settings → General, no draft is late;
-- the transcriber says what stops it: macOS doesn't let it open the recordings folder, or its
-  speech model isn't on this Mac yet;
+- the transcriber says what stops it: macOS doesn't let it open the recordings folder, its
+  speech model isn't on this Mac yet, the cloud client can't be reached or refuses its key, or the disk is full;
 - the recordings folder has been opening for more than half a minute. macOS may be asking whether
   python3 may open it (below).
 
@@ -367,7 +367,7 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
   lists the chapters, your marks, and the questions students asked; click one to go there.
   Copying a selection writes the
   speaker and timestamp with the text, as `**Instructor** [00:00]: …`. Click a speaker's name to
-  change it. **Show file** lists the files that
+  change it. To [correct a paragraph](#correct-a-paragraph), point at it and click the pencil, or press ⌘E. **Show file** lists the files that
   belong to that lecture and are still on this Mac: the transcript, the recording, notes,
   subtitles, JSON, and the copy in the course folder. Each item shows its path; pick one
   to reveal it in Finder.
@@ -375,7 +375,7 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
   it found; **Edit → Find in Transcript…** (⌘F) searches the open one.
   The line under the title says **Draft** or **Final**.
   Draft is the fast pass's text, which the accurate pass replaces when it runs; Final means
-  the accurate pass wrote it, so it won't change. To use a transcript in another app:
+  the accurate pass wrote it, so no later pass replaces it. To use a transcript in another app:
   **Copy** (⇧⌘C) puts its Markdown on the clipboard, or the notes' Markdown while
   the notes are showing. **Share** (the arrow icon) hands the `.md` file to the share menu
   (Mail, Messages, AirDrop, Notes and so on). Dragging a row out of the list drops the
@@ -405,6 +405,7 @@ In **Settings**:
   `Meetings/Vocab/<Class>.txt`, which is the list a lecture of that class uses
   when it is parsed. The pane shows the terms Lectern gathered as wrapping chips
   grouped by source: Canvas documents, a syllabus, or a hand-edited word list.
+  **Language** is what the class's lectures are in: see [Languages](#languages).
   **Refresh from documents** reads that class's Canvas
   files, syllabus, or `@sources:` folder and adds new terms. **Open word list**
   opens the same file so it can still be edited by hand.
@@ -422,7 +423,8 @@ In **Settings**:
   from the syllabus, files and pages. A word two classes share is left out.
   The class list can collapse. **Remove** drops a Canvas course that is not a class. **iPhone and iPad**
   has one switch, off until you turn it on: [Recordings from your iPhone or iPad](#recordings-from-your-iphone-or-ipad).
-- **Recording:** the audio input, its volume, recording quality, the microphone mode, a global shortcut that starts a
+- **Recording:** the audio input, its volume, recording quality, the microphone mode, **Soften my typing** (off by default: a second copy for
+  playback, with the clicks of your own keys turned down), a global shortcut that starts a
   recording, whether this Mac asks to record when a class starts,
   how long after the start it asks (10 minutes by default), and **Naming scheme**
   for lecture names. **Edit naming scheme…** opens an editor where the name is a string: type static text and drag in blocks such as Date or Content. **Automatic** uses this
@@ -463,8 +465,8 @@ order. **Stop & save** stays on the recording menu even if every other item is
 off. If **Open Lectern** is off the menu, the Dock icon and the app window still
 open Lectern.
 
-The first **Record** asks for microphone permission, and macOS can ask again after Lectern
-is updated or rebuilt. **Record system audio** asks for Screen & System Audio Recording (macOS uses that setting
+The first **Record** asks for microphone permission. macOS asks once more after the update to 0.0.22,
+the first notarized version. Later updates should not ask again, but a copy you rebuild yourself can. **Record system audio** asks for Screen & System Audio Recording (macOS uses that setting
 for system audio; Lectern saves only the audio, not the screen). If permission
 was denied, Lectern opens that Settings pane and does not start. The Mac won't
 idle-sleep while recording. Lectern never starts either mode on its own. While
@@ -496,8 +498,8 @@ awake. Further guards:
 - after 10 s of absolute silence (`averagePower` below `-100`: muted or wrong
   microphone, closed lid, or nothing playing in the chosen app) Lectern shows a
   silent warning. The status text says `No audio is reaching the mic: is the lid
-  closed or the input muted?` for a microphone recording, or `No audio is playing
-  in …` for system audio. When the recording display is on, the menu bar shows
+  closed or the input muted?` for a microphone recording, `No audio is coming
+  from …` when the microphone delivers nothing at all, or `No audio is playing in …` for system audio. When the recording display is on, the menu bar shows
   `⚠ no audio`. Silent spans are still written into the capture sidecar. There
   is no alert sound.
 
@@ -565,8 +567,8 @@ By hand:
 3. Rename it like Lectern's own recordings, for example `2026-11-04 14.10 Calculus.caf`. The
    name gives the transcript its date, time and class.
 4. Move it into `Meetings/Inbox/`. It is transcribed like any other recording.
-5. When the transcript is there, delete what is left of that recording. Lectern mentions it
-   each time it opens until it is gone.
+5. When the transcript is there, delete what is left of that recording. The `.m4a` of system audio
+   stays on the list on **Today** until it is gone.
 
 If the disk is full when you stop a system-audio recording, Lectern saves the `.live.caf` by itself,
 up to the moment the disk was full. The `.m4a` stays in the folder, because it can hold a little
@@ -746,7 +748,7 @@ labs, office hours and the like are left out.
     back.
     **Clear schedule** forgets the upload and the class times: no reminders until you upload or paste a
     schedule, or choose **Use calendar**. You can also drop a timetable anywhere on the window to upload it. Ten minutes into each
-    class, a banner asks you to record it (macOS won't post a system notification for this app).
+    class, a banner asks you to record it.
   - **Canvas.** Paste the school's Canvas address and an access token in **Settings → Integrations**.
     **Connect** checks the token and lists your active classes. **Make word lists** then
     pulls each class's syllabus, files and pages onto this Mac and writes
@@ -791,7 +793,7 @@ labs, office hours and the like are left out.
   of the window. `app/testbed/README.md` says what each suite covers and how to add
   a case.
   GitHub runs the test bed on two of its own Macs and three Linux machines for `main` and for every pull
-  request that is ready for review (`.github/workflows/mac-tests.yml` says how to start it
+  request that is ready for review and changes something they read (`.github/workflows/mac-tests.yml` says how to start it
   for another branch), so it need not run on yours: `gh run watch` follows
   a run, `gh run download` fetches its logs and pictures. The cases that play a lecture
   clip are skipped there. Models and the microphone are only tested on a real Mac.
@@ -1985,10 +1987,11 @@ in iCloud can stay too; [this says how to delete it](#recordings-from-your-iphon
 stay as well; delete them if you want nothing left:
 
 - `~/Library/Application Support/Lectern/`: the app's choices, its private Python and ffmpeg, the
-  accurate pass's tools, cloud client keys, and the Canvas and Google sign-ins. A recording that was
-  never saved would be here as well.
+  accurate pass's tools, cloud client keys, the Canvas and Google sign-ins, and copies of recordings
+  with your typing softened. A recording that was never saved would be here as well.
 - `~/Library/Logs/meeting-transcriber.log`, and in `~/Library/Caches/` everything that starts with
-  `meeting-transcriber` or `lectern`.
+  `meeting-transcriber` or `lectern`. `~/Library/Caches/pip/` has what is left from installing the accurate
+  pass's tools; other Python programs on this Mac use the same folder.
 - In `~/Library/Preferences/`, `Caches/`, `HTTPStorages/` and `WebKit/`, the items with
   `com.julian.lectern` or `meeting-recorder` in their names: the app's own preferences.
 - The models. **Settings → Models** removes only those the current choice does not use. The rest are
@@ -2123,8 +2126,8 @@ A recording belongs to a class if, checked in this order:
    the Mac's on-device sentence embedding. Nothing is uploaded. The nearest class
    is used only when it scores at least 0.55 (`SEM_MIN`), leads the runner-up by
    0.05 (`SEM_GAP`), and is closer than a club meeting, a conference talk, or a
-   deadline announcement. A recording whose name already contains the class is not
-   re-sorted. **Record** with **New recording** is the path that uses this.
+   deadline announcement. This rule works for lectures in English only. A recording whose name already contains the class is not
+   re-sorted. **New recording** on **Today** names no class, so these rules sort it.
 
 If the timetable and the content each name a different class, the file is left
 unsorted. Unsorted files land in `Transcripts/` directly and the log says why
@@ -2152,7 +2155,8 @@ A class's word list can name the folder where you keep its lectures:
 
 After the fast pass, the transcript `.md`, the current `.json`, the `.srt`, study
 notes, and the summary of an imported lecture are copied there. The accurate pass
-overwrites those copies when it upgrades the draft. The draft kept as `.fast.json`
+replaces those copies when it upgrades the draft. If you corrected one, your version is kept first, in
+`Meetings/Replaced/<Class>/` as `<name> (course folder).md`, and the log says so. The draft kept as `.fast.json`
 stays in `Meetings/Transcripts/` only. `Meetings/Transcripts/` remains the source of
 truth, so deleting a copy in the course folder loses nothing. While the folder can't be reached,
 because its disk is not connected, the lecture is finished without the copy, and each later run
