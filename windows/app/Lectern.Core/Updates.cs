@@ -10,6 +10,8 @@ public interface IUpdateHost
     int WindowsBuild { get; }
     /// <summary>Makes the folder so that no other account can write in it.</summary>
     void MakePrivate(string folder);
+    /// <summary>In bytes, on the disk of this folder.</summary>
+    long Free(string folder);
     /// <summary>Why no update can start now, in a sentence, or null. `byItself`: nobody asked for it, so also not while
     /// Lectern is being used or a class is about to begin.</summary>
     string? InTheWay(bool byItself);
@@ -215,6 +217,8 @@ public sealed class Updates : IUpdates, IDisposable
 
     async Task<string> Download(UpdateOffer offer)
     {
+        // The installer, and all that is in it beside what is there now. Setup counts exactly, before it changes anything.
+        if (_host.Free(_folder) < offer.Size * 4) throw new InvalidDataException($"The update needs {offer.Size * 4 / 1_000_000} MB of free space. Lectern stays as it is.");
         _host.MakePrivate(_folder);
         var file = Path.Combine(_folder, $"Lectern-Setup-{offer.Version}.exe");
         using var answer = await Get(offer.Url, _stop.Token);

@@ -72,6 +72,8 @@ public sealed partial class LecternServices
 
         public void MakePrivate(string folder) => LecternServices.MakePrivate(folder);
 
+        public long Free(string folder) => new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!).AvailableFreeSpace;
+
         public string? InTheWay(bool byItself)
         {
             var state = all.Recorder.Status.State;

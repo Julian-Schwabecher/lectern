@@ -281,6 +281,15 @@ def runtime_version() -> str:
     return hashlib.sha256(recipe.encode()).hexdigest()[:16]
 
 
+def write_sizes(payload: Path) -> None:
+    """What Setup needs to know before it starts: how many MB the parts take on a disk that counts in 4 KB."""
+    def mb(*folders: str) -> int:
+        files = [p for name in folders for p in (payload / name).rglob("*") if p.is_file()]
+        return sum(-(-p.stat().st_size // 4096) * 4096 for p in files) // (1 << 20) + 1
+    (payload / "sizes.iss").write_text(
+        f"#define AppMB {mb('app', 'engine', 'licences')}\n#define RuntimeMB {mb('runtime')}\n", "ascii")
+
+
 def make_icon(dest: Path) -> None:
     """An .ico is a small table in front of PNGs."""
     pictures = [(size, (REPO / f"docs/images/icon-{size}.png").read_bytes()) for size in (64, 256)]
@@ -348,6 +357,7 @@ def main() -> None:
         return
     make_licences(payload / "licences", payload / "runtime", files)
     make_icon(payload / "Lectern.ico")
+    write_sizes(payload)
     size = sum(p.stat().st_size for p in payload.rglob("*") if p.is_file())
     print(f"Payload: {size / 1e6:.0f} MB in {payload}", flush=True)
     if args.payload_only:

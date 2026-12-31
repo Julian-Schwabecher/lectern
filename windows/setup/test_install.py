@@ -102,6 +102,85 @@ def installed(exe: Path, log: Path) -> None:
     sound.unlink(missing_ok=True)
 
 
+def halfway(exe: Path, work: Path, key: str) -> None:
+    """Whatever stops an update, the Lectern that was there works afterwards, all of it."""
+    import winreg
+
+    def value(path: str, name: str) -> str | None:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as opened:
+                return winreg.QueryValueEx(opened, name)[0]
+        except FileNotFoundError:
+            return None
+
+    def files() -> dict[str, int]:
+        return {str(p.relative_to(LOCAL)): p.stat().st_size for folder in (APP, RUNTIME) for p in folder.rglob("*")
+                if p.is_file() and not p.name.startswith("unins") and "__pycache__" not in p.parts}
+
+    # The old version differs from the new one in these, so a mixture shows.
+    (APP / "old.txt").write_text("old")
+    (RUNTIME / "old.txt").write_text("old")
+    (RUNTIME / "version.txt").write_text("old")
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_SET_VALUE) as opened:
+        winreg.SetValueEx(opened, "DisplayVersion", 0, winreg.REG_SZ, "0.0.1")
+    before = files()
+
+    def as_before(how: str) -> None:
+        now = files()
+        check(f"{how}: the old Lectern is whole", now == before, sorted(set(now.items()) ^ set(before.items()))[:6])
+        check(f"{how}: and its Python runs", PYTHON.is_file() and run(PYTHON, "-B", "-c", "import numpy", env=BARE).returncode == 0)
+
+    once = SIGN_IN + "Once"
+    print("Update that dies between two renames, and Windows takes it back at the next sign-in")
+    for after in ("runtime", "app"):
+        check(f"Setup died after {after}", setup(exe, work / f"died-{after}.log", f"/breakoff={after}") not in (0, 7, 20))
+        check(f"{after}: it was in the middle", files() != before)
+        command = value(once, "LecternSetup")
+        check(f"{after}: something is left to do at sign-in", command)
+        if command:
+            subprocess.run(command, timeout=60)
+        as_before(after)
+        check(f"{after}: the script is gone", not (SUPPORT / "setup-repair.cmd").exists())
+
+    if not WINE:  # there a folder with an open file in it can be renamed, and no disk can be filled
+        print("Update while another program holds a file")
+        with open(APP / "engine/models.json"):
+            check("Setup says so", setup(exe, work / "held.log") == 20)
+        as_before("held")
+        check("Windows still lists the old version", value(key, "DisplayVersion") == "0.0.1", value(key, "DisplayVersion"))
+        check("nothing is left to do", value(once, "LecternSetup") is None and not list(APP.parent.glob("Lectern.*")))
+
+        print("Update that is killed while it unpacks")
+        killed = subprocess.Popen([str(exe), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
+        for _ in range(1200):
+            if Path(f"{APP}.new/Lectern.exe").exists():
+                break
+            time.sleep(0.05)
+        check("it was unpacking", killed.poll() is None)
+        run("taskkill", "/F", "/T", "/PID", killed.pid)
+        killed.wait(20)
+        time.sleep(1)
+        as_before("killed")
+
+        print("Update without room on the disk")
+        full = SUPPORT / "full.bin"
+        try:
+            with open(full, "wb") as big:
+                big.truncate(shutil.disk_usage(LOCAL).free - 200 * 1024 * 1024)
+            check("Setup gives up", setup(exe, work / "full.log") == 7)
+        finally:
+            full.unlink(missing_ok=True)
+        as_before("no room")
+
+    print("Update after one that died")
+    setup(exe, work / "died-again.log", "/breakoff=app")
+    check("the next one succeeds", setup(exe, work / "after.log") == 0)
+    check("everything is the new one", not (APP / "old.txt").exists() and not (RUNTIME / "old.txt").exists() and PYTHON.is_file())
+    check("nothing is left behind", value(once, "LecternSetup") is None and not list(APP.parent.glob("Lectern.*"))
+          and not list(SUPPORT.glob("runtime.*")) and not (SUPPORT / "setup-repair.cmd").exists())
+    # The dead ones left the tasks at rest. Lectern turns them on when it starts; the stand-in does not.
+
+
 def with_stub(exe: Path, stub: Path, work: Path) -> None:
     """Setup's own promises, with a Lectern that does as it is told."""
     state = work / "stub"
@@ -199,6 +278,8 @@ def with_stub(exe: Path, stub: Path, work: Path) -> None:
     check("the runtime was left alone", (RUNTIME / "same").exists())
     check("a file that is no longer part of Lectern is gone", not (APP / "engine/gone.py").exists())
 
+    unharmed()
+    halfway(exe, work, key)
     unharmed()
 
     print("Uninstall")

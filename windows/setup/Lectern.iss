@@ -4,13 +4,17 @@
 ; and settings the app keeps there. No admin rights, nothing outside the user's own folders.
 ;
 ; Two rules decide the code below. A recording is never lost: Setup asks Lectern to save and end, and changes nothing
-; when it doesn't. And the runtime is never half replaced: the new one is unpacked beside the old one and renamed.
+; when it doesn't. And nothing is ever half replaced: the new app and the new runtime are unpacked beside the old ones, and
+; take their places by renaming when everything is there. Until then the old Lectern works.
 
 #ifndef Fast
   #define Pack "lzma2/normal"
 #else
   #define Pack "zip/1"
 #endif
+
+; How much room the parts take, from build.py.
+#include AddBackslash(Payload) + "sizes.iss"
 
 [Setup]
 AppId={{7B0E4C52-6E0C-4B7B-9B53-3C1E0B7A9D11}
@@ -47,15 +51,11 @@ LZMAUseSeparateProcess=yes
 WizardStyle=modern
 
 [Files]
-Source: "{#Payload}\app\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
-Source: "{#Payload}\engine\*"; DestDir: "{app}\engine"; Flags: recursesubdirs ignoreversion
-Source: "{#Payload}\licences\*"; DestDir: "{app}\licences"; Flags: recursesubdirs ignoreversion
+; The uninstaller removes both folders by itself: they have other names by then.
+Source: "{#Payload}\app\*"; DestDir: "{app}.new"; Flags: recursesubdirs ignoreversion uninsneveruninstall
+Source: "{#Payload}\engine\*"; DestDir: "{app}.new\engine"; Flags: recursesubdirs ignoreversion uninsneveruninstall
+Source: "{#Payload}\licences\*"; DestDir: "{app}.new\licences"; Flags: recursesubdirs ignoreversion uninsneveruninstall
 Source: "{#Payload}\runtime\*"; DestDir: "{localappdata}\Lectern\runtime.new"; Flags: recursesubdirs ignoreversion uninsneveruninstall; Check: NewRuntime
-
-[InstallDelete]
-; What an older version had and this one doesn't.
-Type: files; Name: "{app}\*.dll"
-Type: filesandordirs; Name: "{app}\engine"
 
 [Icons]
 ; The id is the one Lectern shows notifications under.
@@ -64,18 +64,25 @@ Name: "{autoprograms}\Lectern"; Filename: "{app}\Lectern.exe"; AppUserModelID: "
 [Run]
 Filename: "{app}\Lectern.exe"; Description: "Open Lectern"; Flags: nowait postinstall skipifsilent
 
-[UninstallDelete]
-Type: filesandordirs; Name: "{app}\engine"
-
 [Code]
 var
   Paused: TStringList;       // the scheduled tasks that Setup turned off, to turn on again
   RuntimeIsNew: Boolean;
   SwapFailed: Boolean;
+  Before: String;            // the version that is replaced, or empty
+
+const
+  Uninstaller = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B0E4C52-6E0C-4B7B-9B53-3C1E0B7A9D11}_is1';
+  RunOnce = 'Software\Microsoft\Windows\CurrentVersion\RunOnce';
 
 function Support: String;
 begin
   Result := ExpandConstant('{localappdata}\Lectern');
+end;
+
+function App: String;
+begin
+  Result := ExpandConstant('{localappdata}\Programs\Lectern');
 end;
 
 function RemoveFolder(const Path: String): Boolean;
@@ -168,7 +175,7 @@ begin
   Result := '';
   if Running = 0 then
     Exit;
-  Exe := ExpandConstant('{localappdata}\Programs\Lectern\Lectern.exe');
+  Exe := App + '\Lectern.exe';
   Code := 0;
   if FileExists(Exe) then begin
     if not Exec(Exe, '--quit', '', SW_SHOWNORMAL, ewWaitUntilTerminated, Code) then
@@ -220,59 +227,184 @@ begin
   Result := RuntimeIsNew;
 end;
 
-// Two renames. A PC that loses power between them has the old one as runtime.old, and the next Setup puts it back.
-function SwapRuntime: Boolean;
+// ---- Taking the places of the old ones
+//
+// The order: runtime to runtime.old, runtime.new to runtime, Lectern to Lectern.old, Lectern.new to Lectern. With the last one
+// the update is done. If Setup or the PC dies before that, all of it is taken back, by the next Setup or by Windows at the
+// next sign-in, whichever is first. Setup leaves a small script for that, which is also the sign that there is something to do.
+
+function Repair: String;
+begin
+  Result := Support + '\setup-repair.cmd';
+end;
+
+procedure ForgetRepair;
+begin
+  DeleteFile(Repair);
+  RegDeleteValue(HKCU, RunOnce, 'LecternSetup');
+end;
+
+function LeaveRepair: Boolean;
+begin
+  // Paths by variable: a user's name can have letters that a script can't.
+  Result := SaveStringToFile(Repair,
+    '@echo off' + #13#10
+    + 'cd /d "%LOCALAPPDATA%" || exit /b 1' + #13#10
+    + 'if not exist Programs\Lectern if exist Programs\Lectern.old\Lectern.exe ren Programs\Lectern.old Lectern' + #13#10
+    + 'if exist Programs\Lectern.old goto done' + #13#10
+    + 'if exist Lectern\runtime.old if exist Lectern\runtime ren Lectern\runtime runtime.new' + #13#10
+    + 'if exist Lectern\runtime.old if not exist Lectern\runtime ren Lectern\runtime.old runtime' + #13#10
+    + ':done' + #13#10
+    + '(goto) 2>nul & del "%~f0"' + #13#10, False)   // ends the script first, which would else miss its own next line
+    and RegWriteStringValue(HKCU, RunOnce, 'LecternSetup', 'cmd.exe /d /c "%LOCALAPPDATA%\Lectern\setup-repair.cmd"');
+end;
+
+// The same as the script. True when nothing is left to take back.
+function TakeBack: Boolean;
+begin
+  Result := True;
+  if FileExists(Repair) then begin
+    if not DirExists(App) and FileExists(App + '.old\Lectern.exe') then
+      Result := RenameFile(App + '.old', App);
+    if Result and not DirExists(App + '.old') and DirExists(Support + '\runtime.old') then begin
+      if DirExists(Support + '\runtime') and RemoveFolder(Support + '\runtime.new') then
+        RenameFile(Support + '\runtime', Support + '\runtime.new');
+      Result := RenameFile(Support + '\runtime.old', Support + '\runtime');
+    end;
+    if Result then
+      ForgetRepair;
+  end else if not DirExists(Support + '\runtime') and DirExists(Support + '\runtime.old') then
+    Result := RenameFile(Support + '\runtime.old', Support + '\runtime');
+end;
+
+procedure ExitProcess(Code: Cardinal); external 'ExitProcess@kernel32.dll stdcall';
+
+// For test_install.py: /breakoff=runtime or =app ends Setup between two renames, as a power cut would.
+procedure BreakOff(const After: String);
+begin
+  if ExpandConstant('{param:breakoff|no}') = After then
+    ExitProcess(99);
+end;
+
+function Replace(const Folder: String): Boolean;
 var
   Tries: Integer;
 begin
   Result := False;
   for Tries := 1 to 20 do begin
-    if not DirExists(Support + '\runtime') or RenameFile(Support + '\runtime', Support + '\runtime.old') then begin
-      Result := RenameFile(Support + '\runtime.new', Support + '\runtime');
+    if not DirExists(Folder) or RenameFile(Folder, Folder + '.old') then begin
+      if Folder = App then
+        BreakOff('app');
+      Result := RenameFile(Folder + '.new', Folder);
       if Result then
-        Break;
-      RenameFile(Support + '\runtime.old', Support + '\runtime');
+        Exit;
+      RenameFile(Folder + '.old', Folder);
     end;
     Sleep(500);  // a virus scanner reads new files, and holds the folder meanwhile
   end;
-  if Result then
-    RemoveFolder(Support + '\runtime.old');
+end;
+
+// The uninstaller and its list are in the app's folder, and Setup has just written them there.
+function BringUninstaller: Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := FindFirst(App + '\unins*', Found);
+  if Result then begin
+    repeat
+      Result := CopyFile(App + '\' + Found.Name, App + '.new\' + Found.Name, False);
+    until not Result or not FindNext(Found);
+    FindClose(Found);
+  end;
+end;
+
+// False: nothing was replaced.
+function Swap: Boolean;
+begin
+  // Someone can have opened Lectern while Setup was unpacking.
+  Result := (CloseLectern = '') and BringUninstaller and LeaveRepair;
+  if not Result then begin
+    if Running > 0 then
+      Postpone;
+    ForgetRepair;
+    Exit;
+  end;
+  if RuntimeIsNew then
+    Result := Replace(Support + '\runtime');
+  if Result then begin
+    BreakOff('runtime');
+    Result := Replace(App);
+  end;
+  if not Result then begin
+    if Running > 0 then
+      Postpone;
+    TakeBack;
+    Exit;
+  end;
+  ForgetRepair;
+  RemoveFolder(Support + '\runtime.old');
+  RemoveFolder(App + '.old');
 end;
 
 // ---- Setup
 
+procedure ChooseRuntime;
+begin
+  // An update leaves a runtime that is right alone, which saves a minute. Installing the same version again repairs it.
+  RuntimeIsNew := (RuntimeVersion <> '{#RuntimeVersion}') or (Before = '{#AppVersion}');
+end;
+
 function InitializeSetup: Boolean;
-var
-  Before: String;
 begin
   Paused := TStringList.Create;
-  if not DirExists(Support + '\runtime') and DirExists(Support + '\runtime.old') then
-    RenameFile(Support + '\runtime.old', Support + '\runtime');
-  // An update leaves a runtime that is right alone, which saves a minute. Installing the same version again repairs it.
+  TakeBack;
   Before := '';
-  RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B0E4C52-6E0C-4B7B-9B53-3C1E0B7A9D11}_is1',
-    'DisplayVersion', Before);
-  RuntimeIsNew := (RuntimeVersion <> '{#RuntimeVersion}') or (Before = '{#AppVersion}');
+  RegQueryStringValue(HKCU, Uninstaller, 'DisplayVersion', Before);
+  ChooseRuntime;
   Result := True;
+end;
+
+// Empty when the new files fit beside the old ones.
+function Room: String;
+var
+  Free, Total: Int64;
+  Needed: Integer;
+begin
+  Result := '';
+  Needed := {#AppMB} + 100;
+  if RuntimeIsNew then
+    Needed := Needed + {#RuntimeMB};
+  if GetSpaceOnDisk64(ExpandConstant('{localappdata}'), Free, Total) and (Free div 1048576 < Needed) then
+    Result := 'This disk has too little room for Lectern, so nothing was changed. Make ' + IntToStr(Needed) + ' MB free, and start this again.';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  Result := Room;
+  if Result <> '' then
+    Exit;
   EachTask('pause');
   Result := CloseLectern;
-  if (Result = '') and not RemoveFolder(Support + '\runtime.new') then
-    Result := 'Setup could not remove ' + Support + '\runtime.new. Restart the PC and start this again.';
+  // What could not be taken back at the start, because it was in use.
+  if (Result = '') and not (TakeBack and RemoveFolder(Support + '\runtime.new') and RemoveFolder(App + '.new')
+     and RemoveFolder(Support + '\runtime.old') and RemoveFolder(App + '.old')) then
+    Result := 'Setup could not clear away what an earlier one left behind. Restart the PC and start this again.';
   if Result = '' then
-    RemoveFolder(Support + '\runtime.old')
+    ChooseRuntime
   else
     EachTask('resume');
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and RuntimeIsNew and not SwapRuntime then begin
+  if (CurStep = ssPostInstall) and not Swap then begin
     SwapFailed := True;
-    SuppressibleMsgBox('Setup could not replace Lectern''s Python and ffmpeg, because another program is using them. '
+    // It is still the version it was.
+    if Before <> '' then
+      RegWriteStringValue(HKCU, Uninstaller, 'DisplayVersion', Before);
+    RemoveFolder(Support + '\runtime.new');
+    RemoveFolder(App + '.new');
+    SuppressibleMsgBox('Setup could not replace Lectern, because Lectern or another program is using its files. Nothing was changed. '
       + 'Restart the PC and start Setup again. Your recordings are safe.', mbError, MB_OK, IDOK);
   end;
 end;
@@ -292,7 +424,7 @@ var
   Code: Integer;
 begin
   How := ExpandConstant('{param:startagain|no}');
-  Exe := ExpandConstant('{localappdata}\Programs\Lectern\Lectern.exe');
+  Exe := App + '\Lectern.exe';
   if ((How <> 'window') and (How <> 'background')) or not FileExists(Exe) then
     Exit;
   // It is open already, and its window must not come up in the middle of a lecture.
@@ -386,6 +518,31 @@ begin
   end;
 end;
 
+// All of the app but the uninstaller, which removes itself at the end.
+procedure RemoveApp;
+var
+  Found: TFindRec;
+  Names: TStringList;
+  I: Integer;
+begin
+  RemoveFolder(App + '.new');
+  RemoveFolder(App + '.old');
+  ForgetRepair;
+  // First the names, then the removing: a folder that changes while it is listed can leave some out.
+  Names := TStringList.Create;
+  if FindFirst(App + '\*', Found) then begin
+    repeat
+      if (Found.Name <> '.') and (Found.Name <> '..') and (Pos('unins', Lowercase(Found.Name)) <> 1) then
+        Names.Add(Found.Name);
+    until not FindNext(Found);
+    FindClose(Found);
+  end;
+  for I := 0 to Names.Count - 1 do
+    if not DelTree(App + '\' + Names[I], DirExists(App + '\' + Names[I]), True, True) then
+      Log('Could not remove all of ' + Names[I]);
+  Names.Free;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Problem: String;
@@ -404,12 +561,14 @@ begin
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Lectern');
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\AppUserModelId\Lectern');  // its notifications
   end;
+  if CurUninstallStep = usUninstall then
+    RemoveApp;
   if CurUninstallStep = usPostUninstall then begin
     // Programs. The rest of the folder is the user's: only what is named here goes, and only after a yes. A recording
     // that was never saved is in the folder Recording, and that stays whatever the answer is.
     Forget('runtime'); Forget('runtime.new'); Forget('runtime.old');
     Forget('venv'); Forget('venv.new'); Forget('venv.old');
-    Forget('Updates');
+    Forget('Updates'); Forget('update-postponed');
     // A save that was cut off is finished by the next Lectern, from what is noted here. Without it a lecture stays half moved.
     if not HasFiles(Support + '\Caches\meeting-transcriber-saves') then
       Forget('Caches');

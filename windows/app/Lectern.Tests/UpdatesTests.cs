@@ -196,6 +196,19 @@ public class UpdatesTests : IDisposable
     }
 
     [Fact]
+    public async Task WithoutRoomNothingIsDownloaded()
+    {
+        Serve();
+        _host.Room = _installer.Length * 3;
+        var updates = New();
+        await updates.CheckAsync();
+        await updates.InstallAsync();
+        Assert.Equal((UpdatePhase.Offered, 0), (updates.Status.Phase, _host.Left));
+        Assert.Contains("free space", updates.Status.Problem);
+        Assert.DoesNotContain(_net.Asked, a => a.Contains("releases"));
+    }
+
+    [Fact]
     public async Task AFileSwappedAfterTheDownloadIsNotStarted()
     {
         Serve();
@@ -306,6 +319,8 @@ public class UpdatesTests : IDisposable
         public int WindowsBuild => 26100;
         public string? Way, Ran;
         public int Left;
+        public long Room = 1_000_000_000;
+        public long Free(string folder) => Room;
         public Action? End;
         public IReadOnlyList<string> With = [];
         public void MakePrivate(string folder) => Directory.CreateDirectory(folder);
