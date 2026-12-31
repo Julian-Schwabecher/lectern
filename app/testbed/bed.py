@@ -79,7 +79,7 @@ class Case:
     known: str = ""               # a known bug: the case must keep failing until the mark is removed
     batch: Callable | None = None  # several cases answered by one process: batch(cases) -> rows
     file: str = ""                # the suite file it was registered in, such as suites.windows
-    linux: bool = False           # on GitHub a Linux machine runs it, and the Macs leave it out (--without-linux)
+    mac: bool = False             # GitHub's Macs keep it, even if it would pass on Linux (see linux.json)
 
     def __post_init__(self) -> None:
         frame = sys._getframe(1)
@@ -92,11 +92,11 @@ CASES: list[Case] = []
 
 
 def case(suite: str, name: str, *, timeout: int = 60, serial: bool = False, known: str = "", args: tuple = (),
-         linux: bool = False):
+         mac: bool = False):
     """Register a case. `args` are passed after the box, for cases made in a loop."""
     def add(fn: Callable) -> Callable:
         CASES.append(Case(suite, f"{suite}-{name}" if not name.startswith(f"{suite}-") else name,
-                          (lambda box: fn(box, *args)), (fn.__doc__ or "").strip(), timeout, serial, known, linux=linux))
+                          (lambda box: fn(box, *args)), (fn.__doc__ or "").strip(), timeout, serial, known, mac=mac))
         return fn
     return add
 

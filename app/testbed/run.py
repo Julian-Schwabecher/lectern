@@ -9,6 +9,7 @@
     app/testbed.sh --coverage          and list the code no case reaches
     app/testbed.sh --part 1/3          a third of the work, so that several Macs share a run
     app/testbed.sh --without-linux     leave out what a Linux machine runs in the same run on GitHub
+    app/testbed.sh --learn-linux <folder>  which cases those are, from reports of runs on Linux
     app/testbed.sh --times <folder>    learn how long each case takes from GitHub's reports
     app/testbed.sh --list
 """
@@ -42,7 +43,12 @@ from bed import CACHE, CASES, RESULTS, RUN, Box, Case, judge, row, running  # no
 OPTIONAL = {"transcribe", "accuracy", "hardware"}
 STATE = RESULTS / "state.json"      # the latest result of every case, across runs
 SUMMARY = RESULTS / "summary.json"  # this run
-ON_LINUX = {"saving"}               # the suites that need neither the app nor macOS
+LINUX_CASES = bed.BED / "linux.json"  # the cases that GitHub's Linux machines run and its Macs leave out, see --learn-linux
+# Suites with cases of the pipeline alone. What the others check is the app, the scripts or macOS, whatever passes elsewhere.
+LINUX_SUITES = {"saving", "nightly", "fastpass", "remote", "tools", "classify", "jobs", "corrections", "edits", "imports",
+                "handover", "live", "questions", "pipeline"}
+# What a case is about when it stays on the Macs although it passes on Linux: there it would say nothing about a Mac.
+MACS_OWN = re.compile(r"\b(macOS|Mac|Mac's|Finder|iCloud|disks?|disk's|locked|accents?|accented|name as long|names? is nearly)\b", re.I)
 TIMES = bed.BED / "times.json"      # how many seconds each case takes on GitHub's Macs, see --times
 
 
@@ -145,6 +151,30 @@ def learn_times(folder: Path) -> str:
             times[c.id] = known[c.id] / 1000
     TIMES.write_text(json.dumps(times, indent=0, sort_keys=True) + "\n")
     return f"{sum(c.id in seen for c in CASES)} of {len(CASES)} cases timed, in {TIMES}"
+
+
+def on_linux() -> set[str]:
+    """The cases that Linux runs for the Macs. A list that can't be read, or with a case that does not exist here, ends the
+    run: a case that one machine leaves out has to be one that the other runs."""
+    listed = json.loads(LINUX_CASES.read_text())
+    if gone := sorted(set(listed) - {c.id for c in CASES}):
+        sys.exit(f"{LINUX_CASES.name} has cases that do not exist: {', '.join(gone[:9])}. Take them off the list.")
+    return set(listed)
+
+
+def learn_linux(folder: Path) -> str:
+    """Write linux.json anew: what passed each time in the reports of runs on Linux in this folder, and is not a Mac's own."""
+    reports, passed, other = 0, set(), set()
+    for path in sorted(folder.rglob("*.json")):
+        said = json.loads(path.read_text())
+        if said["system"] == "linux":
+            reports += 1
+            for r in said["results"]:
+                (passed if r["status"] == "ok" else other).add(r["id"])
+    always = passed - other
+    chosen = sorted(c.id for c in CASES if c.id in always and c.suite in LINUX_SUITES and not (c.mac or c.serial or MACS_OWN.search(c.about)))
+    LINUX_CASES.write_text(json.dumps(chosen, indent=0) + "\n")
+    return f"{len(chosen)} of {len(CASES)} cases run on Linux, by {reports} reports, in {LINUX_CASES}"
 
 
 def stale_build() -> str:
@@ -295,7 +325,10 @@ def main() -> int:
     parser.add_argument("--known", action="store_true", help="the known bugs")
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--part", help="1/3 for the first of three machines that share a run")
-    parser.add_argument("--without-linux", action="store_true", help="leave out the cases that a Linux machine runs in the same run on GitHub")
+    share_of = parser.add_mutually_exclusive_group()
+    share_of.add_argument("--without-linux", action="store_true", help="leave out the cases that a Linux machine runs in the same run on GitHub")
+    share_of.add_argument("--linux", action="store_true", help="only those cases")
+    parser.add_argument("--learn-linux", type=Path, metavar="FOLDER", help="write linux.json from the reports of runs on Linux in this folder")
     parser.add_argument("--times", type=Path, metavar="FOLDER", help="write times.json from the reports of GitHub's runs in this folder")
     parser.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 2))
     parser.add_argument("--build", action="store_true", help="build the app first when the code is newer")
@@ -309,6 +342,9 @@ def main() -> int:
     if args.times:
         print(learn_times(args.times))
         return 0
+    if args.learn_linux:
+        print(learn_linux(args.learn_linux))
+        return 0
     state = read_state()
     if args.targets or args.suite or args.failed:
         for r in broken:
@@ -316,11 +352,9 @@ def main() -> int:
         # What failed may be in the suite that no longer loads, so --failed keeps every broken one.
         broken = [r for r in broken if args.failed or r["suite"] in args.targets]
     chosen = select(args, state, {r["suite"] for r in broken})
-    if bed.LINUX:
-        if other := sorted({c.suite for c in chosen} - ON_LINUX):
-            sys.exit(f"On Linux only these suites run: {', '.join(sorted(ON_LINUX))}. Not {', '.join(other)}.")
-    if args.without_linux:
-        chosen = [c for c in chosen if not c.linux]
+    if args.linux or args.without_linux:
+        theirs = on_linux()
+        chosen = [c for c in chosen if (c.id in theirs) == args.linux]
     if args.part:
         chosen = share(chosen, args.part)
     if args.list:
@@ -414,6 +448,9 @@ def main() -> int:
         else:
             shutil.rmtree(RUN.folder, ignore_errors=True)
 
+    for r in report.rows if args.linux else []:
+        if r["status"] == "skip":   # the Macs leave it out, so nobody ran it
+            r.update(ok=False, status="fail", detail=f"it was skipped on Linux, and the Macs leave it out: {r['detail']}")
     return finish(report.rows, state, time.monotonic() - started)
 
 
