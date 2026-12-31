@@ -2,7 +2,8 @@
 # on the Mac being worked on. At most 5 Macs work at a time, for all branches together, so not every push gets them:
 #   a pull request that is ready     when it is opened or marked ready, and at every push to it; not one with a merge conflict
 #   main                             every push, but of those that wait for a running one only the newest, and none whose very
-#                                    files have passed before, as those of a pull request that was up to date have
+#                                    files have passed before, as those of a pull request that was up to date have, or
+#                                    where only things that no Mac test reads are new since files that passed
 #   by hand, any branch              gh workflow run mac-tests.yml --ref <branch>
 #   by hand, without gh              git push -f origin HEAD:refs/heads/mac-tests/<name>
 #                                    and once it has its answer: git push origin :refs/heads/mac-tests/<name>
@@ -27,7 +28,7 @@ permissions:
 # A newer push to a pull request ends the run of the older one. On main a run that has begun is finished: merges come
 # faster than answers, and ending it each time left main without any.
 # A pull request shares the group of its branch, so a run by hand of the same branch is not a second one. A draft
-# starts nothing and must end nothing, and a fork's branch may be called main.
+# tests nothing and must end nothing, and a fork's branch may be called main.
 concurrency:
   group: >-
     mac-tests-${{ github.event.pull_request.draft && github.run_id
@@ -51,11 +52,13 @@ jobs:
       - id: look
         env:
           GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             .github/mac-tests-needed.sh | tee -a "$GITHUB_OUTPUT"
           else
-            .github/mac-tests-passed.sh | tee -a "$GITHUB_OUTPUT"
+            git fetch -q --depth=1 origin "$BEFORE" || true   # without it, only the very same files count
+            .github/mac-tests-passed.sh "$BEFORE" | tee -a "$GITHUB_OUTPUT"
           fi
 
   test:
@@ -243,14 +246,17 @@ jobs:
           key: ${{ steps.app.outputs.key }}
 
   # One name that always reports, for a branch rule: the parts have no result of their own when no Mac was needed.
+  # On a draft it has another name. GitHub takes a skipped check for a passed one, and the draft's would still count
+  # after "Ready for review", until the tests are done.
   result:
-    name: Mac tests result
+    name: ${{ github.event.pull_request.draft && 'Mac tests wait until this is ready' || 'Mac tests result' }}
     needs: [needed, test, linux]
-    if: ${{ always() && !github.event.pull_request.draft }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - env:
+      - if: ${{ !github.event.pull_request.draft }}
+        env:
           RUN: ${{ needs.needed.outputs.run }}
           TEST: ${{ needs.test.result }}
           LINUX: ${{ needs.linux.result }}
@@ -259,9 +265,10 @@ jobs:
           [[ "$TEST $LINUX" == "success success" || ( "$RUN" == false && "$TEST $LINUX" == "skipped skipped" ) ]]
 
       # An artifact whose name says which files passed: git's number for all of them together (.github/mac-tests-passed.sh).
+      # On main also when no Mac was needed, because then files that passed differ only in what no Mac test reads.
       - name: Note what passed
         id: note
-        if: ${{ success() && needs.test.result == 'success' && needs.linux.result == 'success' }}
+        if: ${{ success() && (needs.test.result == 'success' && needs.linux.result == 'success' || github.ref == 'refs/heads/main' && needs.needed.outputs.run == 'false') }}
         continue-on-error: true   # without the note, main only tests them again
         env:
           GH_TOKEN: ${{ github.token }}

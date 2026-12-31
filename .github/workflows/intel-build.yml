@@ -22,7 +22,7 @@ permissions:
 
 concurrency:
   group: intel-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}   # on main a run that has begun is finished, as in mac-tests.yml
 
 jobs:
   build:
