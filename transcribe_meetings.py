@@ -7283,7 +7283,7 @@ def upgrade(j: Path, audio: Path) -> Path:
             job_stage("rereading")
             told = run([python, HERE / "accurate_worker.py", tmp / "audio.wav", tmp / "segments.json",
                         tmp / "acc.json"], timeout=WORKER_TIMEOUT or max(3600, 3 * duration)).stderr
-            told = [line for line in told.splitlines() if re.match(r"\d+ (pieces|sentences)\b", line)]
+            told = [line for line in told.splitlines() if re.match(r"\d+ (pieces|sentences|clips)\b", line)]
             if told:
                 log(f"accurate pass: {j.stem}: {', '.join(told)}")
             payload = json.loads((tmp / "acc.json").read_text())

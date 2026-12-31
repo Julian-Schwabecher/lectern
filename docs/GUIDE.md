@@ -1489,7 +1489,7 @@ Every recording is transcribed twice:
    name is not as long as the transcript, or when its course folder is on a disk that is not
    connected. While the accurate pass is Off, the command changes nothing. With **Fast drafts
    only**, the lectures stay drafts until you press **Run now** on **Activity**.
-   A 50-minute lecture takes about two and a half minutes on an M3 Mac, and less on a GPU host.
+   Transcribing a 50-minute lecture takes about a minute and a half on an M3 Mac, and less on a GPU host.
 
    It stops at 07:00, or when you unplug, and picks up where it left off the
    next night.
