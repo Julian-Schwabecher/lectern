@@ -4,5 +4,64 @@
     <title>Lectern for Intel Macs</title>
     <link>https://julian-schwabecher.github.io/lectern/appcast-intel.xml</link>
     <description>Lectern updates for Intel Macs. Each item is a signed Lectern.app zip from a GitHub release.</description>
+    <item>
+      <title>Lectern 0.0.22</title>
+      <sparkle:version>21</sparkle:version>
+      <sparkle:shortVersionString>0.0.22</sparkle:shortVersionString>
+      <pubDate>Thu, 31 Dec 2026 04:50:29 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.22
+
+You can now correct a transcript and name its speakers in Lectern, choose a language for each class, and put a class's lectures into one file for a study tool. This is also the first version that Apple has checked (notarized), so macOS asks for some permissions once more: see the end. Your recordings, transcripts, word lists and settings stay as they are.
+
+Transcripts
+
+- Correct a paragraph: point at it and click the pencil, or press ⌘E. The new text goes into every file of the lecture, and Undo takes it back.
+- Click a speaker's name to change it, in every file of the lecture.
+- The accurate pass keeps your corrections and names. Where it can't tell where one belongs, it doesn't guess, and a line above the transcript tells you.
+- After a correction, Lectern can offer the word to the class's word list. It adds nothing until you click.
+- Hand Over Lectures, in the Lecture menu, puts the transcripts of a class into one text file for Gemini Notebook, ChatGPT or Claude. Lectern itself sends nothing.
+
+Languages
+
+- A class can have a language other than English, in Settings, Dictionary. The menu has the languages that both of your models know.
+- This was measured on sentences read aloud, not on real lectures. Slide markers, spoken maths and a few other things work in English only.
+
+Recording and slides
+
+- Smart glasses are treated like a headset: Automatic prefers the Mac's own microphone or a desk microphone. You can still choose the glasses yourself. This goes by their name and was not tried with real glasses.
+- PDF slides give slide markers without Homebrew or any other extra program.
+
+Transcribing
+
+- With the Cohere models, the accurate pass on a Mac transcribes in about a quarter less time, with practically the same accuracy.
+- A Mac with 8 GB of memory can now make the accurate version with the full Cohere Transcribe 2.0, in 8 bits. On 26 public recordings it got 10.4% of the words wrong, and the smaller Nano 12.9%. A new setup gets it by itself. If Lectern is set up already, choose Use recommended in Settings, Models: that downloads about 2.6 GB. It was tested on virtual Macs with 7 GB, not on a real one with 8 GB.
+- Every speech model Lectern downloads by itself comes in one exact version. Models you already have stay in use.
+- OpenAI switches off whisper-1 in February 2027. New OpenAI clients use gpt-transcribe, and saved ones are moved to it. This was not tried with a real OpenAI account.
+
+Setup and help
+
+- Lectern says when macOS may be waiting for you to allow the recordings folder, and what to click.
+- Help has Report a problem and Suggest something. They open a form on GitHub, with the version of Lectern filled in, and for a problem also your macOS, chip and memory. Nothing is posted until you submit it.
+
+Intel Macs
+
+- There is now a version for Macs with an Intel processor, with its own download: Lectern-Intel.dmg. It needs macOS 14 or later.
+- It records by day and transcribes only at night, between 1:00 and 7:00, while the Mac is awake and plugged in with the lid open. You read the lecture the next morning.
+- It makes one transcript, in English only, with a smaller choice of features: no live draft, no accurate pass on the Mac itself and no chapters. What this page says about other languages and the Cohere models is for Apple Silicon.
+- This is its first version. It was tested on GitHub's Intel Macs, which are desktop machines, and not yet on a laptop or through a whole night. Keep your recordings until you have seen their transcripts.
+
+After the update
+
+- macOS asks for the microphone once more. Before your next class, press Record, click Allow, then stop the recording.
+- If you record system audio, turn Lectern on again in System Settings, Privacy & Security, Screen & System Audio Recording, then quit and reopen Lectern. If it looks on already, turn it off and on.
+- Click Allow if macOS asks about your calendar or the folder of your recordings.
+- Later updates should not ask again.
+- Lectern downloads an update by itself and installs it when you choose Quit. Closing the window is not enough.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://lecternrecord.app/releases/0.0.22.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://lecternrecord.app/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.22/Lectern-Intel-0.0.22.zip" sparkle:edSignature="Q+mXcwl/8Qp+YsCRFLdFJd7SFJcEnSrkB/wgMfthg4xIwPWWsvLzBOYHIGHC+drokOzXjhi0N6hKUXT9oZ3YAQ==" length="8055160" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>

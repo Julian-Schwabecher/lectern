@@ -48,7 +48,14 @@ PAGES = [
         "title": "Install",
         "group": "Start",
         "kind": "Tutorial",
-        "blurb": "Download Lectern on an Apple Silicon Mac, answer two questions, and record.",
+        "blurb": "Download Lectern on your Mac, answer two questions, and record.",
+    },
+    {
+        "slug": "intel",
+        "title": "Lectern on an Intel Mac",
+        "group": "Start",
+        "kind": "How-to",
+        "blurb": "Which download to take, what is different, and what to do each night.",
     },
     {
         "slug": "first-recording",
@@ -823,7 +830,7 @@ def search_payload(pages: list[list], sections: list[list]) -> str:
 
 
 def not_found_html() -> str:
-    """A self-contained page. It is served for any missing address under /lectern/, at any depth,
+    """A self-contained page. It is served for any missing address on the website, at any depth,
     so it has inline CSS and absolute links."""
     meta = head_meta(
         "Page not found · Lectern",

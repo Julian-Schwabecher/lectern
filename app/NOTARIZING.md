@@ -1,6 +1,7 @@
 # Notarizing Lectern
 
 How to get from an Apple Developer membership to a release that opens on any Mac without **Privacy & Security**.
+Lectern 0.0.22 was the first release made this way.
 Do the steps in order. Steps 1 to 4 are done once, step 5 before the first release, and 6 to 8 are the release itself.
 [The link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad) needs a few steps more, once, before the first release that has it.
 Checked against Apple's pages on 30 December 2026.
@@ -121,7 +122,8 @@ images. `--continue` skips what is finished. Each version has its own feed, `doc
 written at the very end. To check the Intel app by hand as in step 5, build it with `LECTERN_ARCH=x86_64 app/build.sh --build-only` and use
 `app/build/intel/Lectern.app`. In step 7, an Intel Mac needs `Lectern-Intel.dmg` and `appcast-intel.xml`.
 
-The first notarized version changes the signature, and macOS remembers most permissions by that. Its notes have to say:
+The first notarized version, 0.0.22, changed the signature, and macOS remembers most permissions by that. So its notes say what follows. A
+later release needs this only if it is the first with a certificate of another team:
 
 - macOS asks for the microphone once more. Before your next class, press Record, click Allow, then stop the recording.
 - If you record system audio, turn Lectern on again in System Settings → Privacy & Security → Screen & System Audio Recording, then quit
@@ -144,10 +146,10 @@ Sparkle [takes an update](https://sparkle-project.org/documentation/#rotating-si
    must not send you to **Privacy & Security**.
 3. Record something, and wait for the transcript.
 
-**The update from 0.0.21, before anyone is offered it.** Publish the files, but not as the latest release: the website's download and the
+**The update from the last release, before anyone is offered it.** Publish the files, but not as the latest release: the website's download and the
 feed still have the old version then. `gh release edit "v$VERSION" --draft=false --latest=false`
 
-On a Mac with 0.0.21, installed and used:
+On a Mac with the last release, installed and used:
 
 1. Let that one Lectern read the feed from the branch you pushed, with the branch's name in place of `<branch>`:
 
@@ -163,34 +165,21 @@ On a Mac with 0.0.21, installed and used:
    say.
 3. Look at **Today** after the draft and after the night: the background jobs have to run too.
 
-If both tests are good, `gh release edit "v$VERSION" --latest`, and push the commit to `main` and to `website` (`git push origin HEAD:main HEAD:website`). The push to `website` puts the new version in the feed.
+If both tests are good, `gh release edit "v$VERSION" --latest`, and push the commit to `main` and to `website` (`git push --atomic origin HEAD:main HEAD:website`). The push to `website` puts the new version in the feed.
 
 If one fails, don't push to `website` or `main`: no other Lectern gets the update. Delete that release, repair it and release a higher version.
 
-## 8. Change the text, and close the issue
+## 8. Look at the texts
 
-The README, the website and the guide still explain how to get past the block. The new text is ready in `tools/notarized-docs.patch`.
-Apply it once the notarized release is out and tested, not before: these pages are public and have to be true.
+The README, the website and the guide have said since 0.0.22 that macOS only asks before the first opening. Nothing may be left that tells
+people to get past a block:
 
 ```sh
-git apply --check tools/notarized-docs.patch && git apply tools/notarized-docs.patch
-python3 tools/build_docs.py && python3 tools/check_docs.py
-git rm tools/notarized-docs.patch
+grep -rniE "open anyway|not notarized|ad-hoc signed|macOS (will )?blocks? it" README.md docs --include='*.md' --include='*.html' --exclude-dir=releases
 ```
 
-The patch has only the texts that are written by hand. `tools/build_docs.py` makes the pages and the search index from them, so commit
-those too.
-
-- If a version after 0.0.21 went out without notarization, change "0.0.21 and earlier" in `docs/guide/sections/install.md` and
-  `docs/GUIDE.md`.
-- If the patch no longer applies, one of those texts has changed. `git apply --3way tools/notarized-docs.patch` applies the rest and marks the
-  conflicts. Take the patch's side where the text is about the block, and keep the newer text everywhere else.
-- Either way, nothing may be left that tells people to get past a block:
-  `grep -rniE "open anyway|not notarized|ad-hoc signed|macOS (will )?blocks? it" README.md docs --include='*.md' --include='*.html' --exclude-dir=releases`.
-  What stays is that 0.0.21 and earlier were not notarized, and one **Open Anyway** in the install guide, which says that it should
-  not be needed.
-
-Push it, look at the website, and close the issue: `gh issue close 17`.
+What stays is that 0.0.21 and earlier were not notarized, and one **Open Anyway** in the install guide, which says that it should not be
+needed. If a later version goes out without notarization, say so in `docs/guide/sections/install.md` and `docs/GUIDE.md`.
 
 ## The link to your iPhone and iPad
 

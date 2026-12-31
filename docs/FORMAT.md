@@ -63,7 +63,7 @@ Read `status` and `ready` rather than inferring them from `engine` or from a `.f
 | `status` | `ready` | Meaning |
 |---|---|---|
 | `draft` | `false` | Fast draft. The accurate pass is still due. `.fast.json` stays `draft`, and so does a draft written before the accurate pass was turned off |
-| `draft-only` | `true` | The accurate pass is off, so the draft is the finished transcript. Imported text without a recording always says this |
+| `draft-only` | `true` | The accurate pass is off, or its model does not know the lecture's language, so the draft is the finished transcript. Imported text without a recording always says this |
 | `accurate` | `true` | The accurate pass wrote this file |
 
 ## Versioning
@@ -78,7 +78,7 @@ Read `status` and `ready` rather than inferring them from `engine` or from a `.f
 
 ## Spoken maths
 
-`turns[].text` is always what was said. After a lecture is written, Lectern may add:
+`turns[].text` is always what was said. After a lecture in English is written, Lectern may add:
 
 - `math`: the same turn with formulas as LaTeX in `$...$`
 - `math_spans`: `{from, to, latex}` — `from`/`to` are whitespace-token indexes into `text`

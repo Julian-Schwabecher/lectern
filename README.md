@@ -14,7 +14,8 @@
 </p>
 
 <p align="center">
-  For lectures in English, on a Mac with an M1 chip or newer.
+  For lectures in English, on a Mac with an M1 chip or newer.<br>
+  Intel Mac? <a href="https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern-Intel.dmg">Download the version for Intel</a>, which <a href="https://lecternrecord.app/guide/intel.html">transcribes only at night</a>.
 </p>
 
 <p align="center">
@@ -31,7 +32,7 @@
 
 <p align="center">
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple">
-  <img alt="Apple Silicon required" src="https://img.shields.io/badge/Apple%20Silicon-required-black">
+  <img alt="Apple Silicon or Intel" src="https://img.shields.io/badge/Mac-Apple%20Silicon%20or%20Intel-black">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Transcribed on your Mac" src="https://img.shields.io/badge/transcribed-on%20your%20Mac-2ea44f">
 </p>
@@ -42,6 +43,8 @@
 </p>
 
 Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English, a class can have [another language](https://lecternrecord.app/guide/models.html#languages), and it is made for the Mac. For Windows there is a [test version](https://github.com/Julian-Schwabecher/lectern/releases?q=windows-v), which isn't ready to rely on.
+
+What follows is about Macs with Apple Silicon. On an Intel Mac, Lectern records by day and transcribes once, at night: [what is different there](https://lecternrecord.app/guide/intel.html).
 
 ## What it does for you
 
@@ -71,6 +74,7 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
 - **Read it the same day.** Lectern writes the draft while it records, so it is ready a few minutes after you stop, with a label for each speaker. From students, a lecture's transcript keeps only the questions; the rest stays in the JSON file.
 - **Find it under the right class.** Each lecture gets a title and is filed for you, or left unsorted if Lectern can't tell. In one student's semester, 37 of 42 were filed correctly and 5 were left unsorted.
 - **Wake up to a better version.** While your Mac charges overnight, a slower second pass replaces the draft. Where it can't follow a sentence, the draft's words stay and are marked `[unclear]`, so you know where to listen again. Other mistakes aren't marked.
+- **Correct it.** Fix a paragraph or [name a speaker](https://lecternrecord.app/guide/transcripts.html#names-and-speakers) in Lectern. The second pass keeps your changes, or tells you which it could not place.
 - **See what you missed.** Classes without a recording are marked on a calendar. Add a classmate's recording and it is transcribed like your own.
 
 ### When you study
@@ -80,6 +84,7 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
 - **Jump around a long lecture** by its chapters, your marks and the questions students asked.\*
 - **Read maths as maths.** "x squared" is shown as x².
 - **Get study notes and flashcards.**\* A summary, key terms, formulas, deadlines and Anki cards, written by Claude from the transcript. This is [off until you turn it on](https://lecternrecord.app/guide/transcripts.html#study-notes) and needs Claude Code on your Mac.
+- **Use your own study tool.** [Put a class's transcripts into one file](https://lecternrecord.app/guide/study-tools.html) for Gemini Notebook, ChatGPT or Claude. Lectern itself sends nothing.
 - **Bring your old lectures**, as audio or video files or as [exports](https://lecternrecord.app/guide/import.html) from Otter, Zoom, Teams and other apps.
 - **Keep everything.** Each lecture is saved as plain files in a folder you choose: subtitles (`.srt`), JSON, and Markdown that opens in any notes app:
 
@@ -95,7 +100,12 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
 
 ## Install
 
-You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models are a one-time download: about 3.7 GB on a Mac with 8 GB of memory, 5.4 GB with 16 GB or more.
+You need a Mac with macOS 14 or later. **Apple menu → About This Mac** shows its version and its chip.
+
+- **Apple M1 or later:** take Lectern.dmg, below.
+- **Intel:** take [Lectern-Intel.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern-Intel.dmg) instead, and read [Lectern on an Intel Mac](https://lecternrecord.app/guide/intel.html). It records by day and makes its transcripts at night, while the Mac is awake, plugged in and open. It downloads about 0.8 GB.
+
+On Apple Silicon the models are a one-time download: about 3.7 GB on a Mac with 8 GB of memory, 5.4 GB with 16 GB or more.
 
 1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**.
 2. Open Lectern. The first time, macOS says that it was downloaded from the Internet and asks if you want to open it. Click **Open**.
@@ -130,10 +140,12 @@ These features do send something. Each is off until you set it up:
 | Your own GPU machine | The audio and its draft, with terms from the class's word list and slides, over SSH, to a computer you run | Settings → General → Transcription |
 | Cloud transcription | The audio, with up to 40 terms from the class's word list and slides, to the service you pick | Settings → Models |
 | Sorting with Claude | About 1,000 words of each lecture whose name doesn't already give its class, with its name, time and length, which classes you recorded at that hour before, and each class's name, description and terms | Settings → General → Claude |
-| Study notes from Claude | The transcript's text, never the audio | Settings → General → Claude |
+| Study notes from Claude | The transcript's text with the speakers' names and times, the slide markers, the class's name, the name of the folder its course folder is in, and the lecture's date and time (or its name, without a date), never the audio | Settings → General → Claude |
 | Canvas | Your access token, to your school's Canvas | Settings → Integrations |
-| The link to your iPhone and iPad | The transcript and state of each recording from your iPhone or iPad, and this Mac's name, to your own private iCloud | Settings → Integrations |
+| The link to your iPhone and iPad, which can't be turned on in 0.0.22 yet | The transcript and state of each recording from your iPhone or iPad, and this Mac's name, to your own private iCloud | Settings → Integrations |
 | Google Calendar, signed in to directly | A sign-in with a Google client of your own, and read-only requests for your events. A Google account in the Mac's Calendar app needs none of this | Schedule |
+
+**Report a problem…** and **Suggest something…** in the Help menu open a form on GitHub in your browser. The link holds the version of Lectern and, for a problem, your macOS, chip and memory.
 
 ## How accurate is it?
 
@@ -174,7 +186,7 @@ If Lectern is useful to you, a star on this page helps other students find it.
 
 | To | Read |
 |---|---|
-| Get started | [Install](https://lecternrecord.app/guide/install.html) · [First recording](https://lecternrecord.app/guide/first-recording.html) |
+| Get started | [Install](https://lecternrecord.app/guide/install.html) · [Intel Mac](https://lecternrecord.app/guide/intel.html) · [First recording](https://lecternrecord.app/guide/first-recording.html) |
 | Use it every day | [Recording](https://lecternrecord.app/guide/recording.html) · [Classes and word lists](https://lecternrecord.app/guide/classes.html) · [Schedule and reminders](https://lecternrecord.app/guide/schedule.html) · [Import recordings](https://lecternrecord.app/guide/import.html) · [Transcripts](https://lecternrecord.app/guide/transcripts.html) |
 | Know how it works | [How transcription works](https://lecternrecord.app/guide/pipeline.html) · [Models](https://lecternrecord.app/guide/models.html) · [Accuracy](https://lecternrecord.app/guide/accuracy.html) · [Privacy](https://lecternrecord.app/guide/privacy.html) |
 | Look something up | [Settings](https://lecternrecord.app/guide/settings.html) · [Troubleshooting](https://lecternrecord.app/guide/troubleshooting.html) · [Uninstall](https://lecternrecord.app/guide/uninstall.html) |
@@ -184,7 +196,7 @@ The whole guide is also [one Markdown file](docs/GUIDE.md).
 
 ## Build from source
 
-Install Apple's Command Line Tools with `xcode-select --install`, then:
+Install Apple's Command Line Tools with `xcode-select --install`. Lectern needs Swift 6.3, which comes with version 26.4 of the tools and needs macOS 26.2. An Intel Mac on macOS 14 or 15 has to use the download. Then:
 
 ```sh
 git clone https://github.com/Julian-Schwabecher/lectern.git
@@ -196,7 +208,7 @@ This puts Lectern in `~/Applications`. The tests run with `app/testbed.sh --buil
 
 ## Credits
 
-Lectern is built on [FluidAudio](https://github.com/FluidInference/FluidAudio), [mlx-audio](https://github.com/Blaizzy/mlx-audio) and [Sparkle](https://sparkle-project.org). It runs [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), [Qwen3](https://huggingface.co/Qwen/Qwen3-0.6B) and [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) (Apache 2.0), and [pyannote community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) and [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). Their licences apply to those parts.
+Lectern is built on [FluidAudio](https://github.com/FluidInference/FluidAudio), [mlx-audio](https://github.com/Neywa-Labs/mlx-audio) and [Sparkle](https://sparkle-project.org). It runs [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), [Qwen3](https://huggingface.co/Qwen/Qwen3-0.6B) and [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) (Apache 2.0), and [pyannote community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) and [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). On an Intel Mac it runs with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) instead of FluidAudio and mlx-audio, and uses [NVIDIA Parakeet v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) (CC BY 4.0), [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) (MIT) and [WeSpeaker's ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM), trained on VoxCeleb (CC BY 4.0). Their licences apply to those parts.
 
 ## License
 

@@ -15,7 +15,7 @@
       "const": 1
     },
     "status": {
-      "description": "draft while the accurate pass is still due, draft-only when that pass is off and the draft is the transcript, accurate after the accurate pass.",
+      "description": "draft while the accurate pass is still due, draft-only when that pass is off, or its model does not know the lecture's language, and the draft is the transcript, accurate after the accurate pass.",
       "enum": ["draft", "draft-only", "accurate"]
     },
     "ready": {
@@ -179,7 +179,7 @@
       }
     },
     "math_version": {
-      "description": "Spoken-maths converter version. Omitted on transcripts written before that pass. turns[].text stays the spoken words.",
+      "description": "Spoken-maths converter version. Omitted on transcripts written before that pass, and on lectures in another language than English. turns[].text stays the spoken words.",
       "type": "integer",
       "minimum": 1
     }
