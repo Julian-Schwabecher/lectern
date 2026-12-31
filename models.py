@@ -323,7 +323,6 @@ HF_PREFIXES = (
     "Qwen/Qwen3-ASR",
     "mlx-community/Qwen3-0.6B",
     "Qwen/Qwen3-0.6B",
-    "unsloth/Qwen3-0.6B",
     "beshkenadze/cohere-transcribe",
     "handy-computer/cohere-transcribe",
 )
@@ -748,6 +747,15 @@ def check_windows() -> None:
                 osdep.write_agent_settings("meeting-transcriber.nightly", {"ACCURATE_HOST": "me@gpu"})
                 activate()
                 assert (gpu_host(), accurate_id) == ("me@gpu", "cohere2"), "the nightly agent's file names it"
+            told.update({name: os.environ.pop(name, None) for name in ("FLUIDAUDIO_MODELS", "HUGGINGFACE_HUB_CACHE", "HF_HUB_CACHE")})
+            os.environ["FLUIDAUDIO_MODELS"], os.environ["HF_HUB_CACHE"] = str(Path(tmp) / "models"), str(Path(tmp) / "hub")   # shared with other programs
+            own, stranger = (hf_repo_dir(repo) for repo in (text_repo(), "unsloth/Qwen3-0.6B-unsloth-bnb-4bit"))
+            for folder in (own, stranger):
+                folder.mkdir(parents=True)
+                (folder / "model.safetensors").write_bytes(b"u" * 7000)
+            assert [it["role"] for it in inventory()["items"]] == ["Lecture naming"], inventory()["items"]
+            prune_unused()
+            assert own.is_dir() and stranger.is_dir(), "unused models of another program were removed"
             data = download_status("cohere-nano", "off", None, "", no_fast=True)
             assert not any(m.startswith("draft:") for m in data["missing"]), data
             assert [name for name, _, _ in wanted_files(data, True, False, no_fast=True) if name != "Speaker labels"] == []
@@ -887,6 +895,10 @@ def check_apple() -> None:
         other = hf_repo_dir("intfloat/multilingual-e5-small", hub)
         other.mkdir(parents=True)
         (other / "model.safetensors").write_bytes(b"e" * 9000)
+        strangers = [hf_repo_dir(f"unsloth/Qwen3-0.6B{end}", hub) for end in ("-GGUF", "-unsloth-bnb-4bit")]   # another program's
+        for stranger in strangers:
+            stranger.mkdir(parents=True)
+            (stranger / "model.safetensors").write_bytes(b"u" * 7000)
         _catalog = None
         activate()
         inv = inventory()
@@ -919,6 +931,7 @@ def check_apple() -> None:
         assert not cohere.exists()
         assert not leftover.exists()
         assert other.exists()
+        assert all(stranger.exists() for stranger in strangers), "unused models of another program were removed"
         assert pruned["unused_bytes"] == 0
         after_namer = remove_model("hf:mlx-community/Qwen3-0.6B-4bit")
         assert not namer.exists()
