@@ -49,7 +49,7 @@ While it records, Lectern needs about 0.4 GB an hour on the startup disk. **Toda
 
 **Record** on the menu bar, **Record** in the window, and the global shortcut all start a microphone recording. Use this for a class in the room.
 
-The first **Record** asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. If access was denied, Lectern opens System Settings → Privacy & Security → Microphone and does not start.
+The first **Record** asks for microphone permission. macOS asks once more after the update to 0.0.22, the first notarized version. Later updates should not ask again, but a copy you rebuild yourself can. If access was denied, Lectern opens System Settings → Privacy & Security → Microphone and does not start.
 
 The menu under the class on **Today** names the microphone Lectern will use, and changes it. Input volume, quality and the [microphone mode](#microphone-mode) are in **Settings → Recording**. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.
 

@@ -107,9 +107,9 @@ The rules look, in order, at:
 
 1. **A weekly slot that has always been one class.** The start time comes from the file name (`2026-10-02 14.11 …`, which the menu bar recorder produces). If at least 2 earlier recordings began on the same weekday within 25 minutes, and all are in one class, that is the class. Nothing to configure: the timetable is read from what is already sorted.
 2. **Content that matches one class's vocabulary clearly.** After the fast pass, the transcript is scored against every `Vocab/<Class>.txt`. The winner must beat the runner-up by 2× and score at least 0.8 itself. The score is vocabulary hits per 1,000 words, scaled down when fewer than 10 different terms are heard. Real lectures score a median of about 11.
-3. **What was said is semantically close to one class.** When the word list does not decide, the transcript is compared with each class's `@about` line and terms by the Mac's on-device sentence embedding. Nothing is uploaded. The nearest class is used only when it scores at least 0.55, leads the runner-up by 0.05, and is closer than a club meeting, a conference talk, or a deadline announcement.
+3. **What was said is semantically close to one class.** When the word list does not decide, the transcript is compared with each class's `@about` line and terms by the Mac's on-device sentence embedding. Nothing is uploaded. The nearest class is used only when it scores at least 0.55, leads the runner-up by 0.05, and is closer than a club meeting, a conference talk, or a deadline announcement. This rule works for lectures in English only.
 
-A recording whose name already contains the class is not re-sorted. **Record** with **New recording** is the path that uses content matching.
+A recording whose name already contains the class is not re-sorted. **New recording** on **Today** names no class, so these rules sort it.
 
 If the timetable and the content each name a different class, the file is left unsorted. Unsorted files land in `Transcripts/` directly, and the log says why.
 
