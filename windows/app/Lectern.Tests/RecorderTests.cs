@@ -426,6 +426,17 @@ public class RecorderTests : RecorderTestBase
     }
 
     [Theory]
+    [InlineData("Microphone (Nreal Air)", "USB")]
+    [InlineData("Microphone (XREAL One)", "USB")]
+    [InlineData("Headset (Ray-Ban Meta)", "BTHENUM")]
+    public void GlassesAreNotADeskMicrophone(string name, string bus)
+    {
+        Microphone glasses = new("g", name, bus, IsDefault: true), inside = new("c", "Microphone Array", "INTELAUDIO"), desk = new("d", "Microphone (USB Audio)", "USB");
+        Assert.Equal(["d", "c", "g"], Microphone.Ranked([glasses, inside, desk], null).Select(m => m.Id));
+        Assert.Equal("g", Microphone.Ranked([glasses, inside], "g")[0].Id);
+    }
+
+    [Theory]
     [InlineData(30.0, 0.0, "This disk is full")]
     [InlineData(600.0, 0.0, "almost full: 10 min")]
     [InlineData(4000.0, 8000.0, "Only 1 h 6 min")]

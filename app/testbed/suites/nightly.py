@@ -2071,6 +2071,60 @@ for repo, asks, again in ((COHERE, [COHERE_ASKS], None),   # it has no repetitio
         same(got, [[["Hello.", None]], [[again, None]], [256 << 20, repo, *asks]], "the answers, and what the model was given")
 
 
+@case("nightly", "worker-clips-together")
+def worker_together(box: Box):
+    "Cohere writes down up to eight clips at once, in the lecture's language: each gets its own text wherever it ends, and a batch that fails, a clip on its own and one that is too long are read one by one."
+    venv = REAL_SUPPORT / "venv/bin/python"
+    if not venv.exists():
+        raise Skip("Lectern's venv is not installed, and the batches are made with its mlx")
+    got = box.python("""
+import types, mlx.core as mx, numpy as np, accurate_worker as w, languages
+END, sizes, told = 3, [], []
+class Cache:
+    keys = values = None
+class Decoder:  # clip n says n + 10 for n steps, and then ends. A row knows its clip from its memory, its cache and its cross-attention alike.
+    config = types.SimpleNamespace(eos_token_id=END, decoder_config={})
+    def prompt_tokens(self, language, mode):
+        told.append(language)
+        return [1, 2]
+    def make_cache(self): return [{"self": Cache(), "cross": None}]
+    def decode(self, ids, memory, valid, cache):
+        c, n = cache[0], memory[:, 0, 0]
+        sizes.append(len(n))
+        if c["cross"] is None:
+            c["cross"], c["self"].keys, c["self"].values = (n, n), n * 0, n
+        assert mx.all(c["cross"][0] == n) and mx.all(c["self"].values == n) and mx.all(valid.sum(axis=1) == n)
+        c["self"].keys = c["self"].keys + 1
+        said = mx.where(c["self"].keys > n, END, n + 10).astype(mx.int32)
+        return mx.eye(40)[said][:, None]
+m = w.CohereMLXModel.__new__(w.CohereMLXModel)
+m.model = Decoder()
+long = [5, 1, 9, 2, 2, 7]
+with languages.spoken("fr"):
+    tokens = m.write(mx.array(long)[:, None, None], mx.arange(9)[None] < mx.array(long)[:, None])
+m.model._tokenizer = types.SimpleNamespace(decode=lambda tokens, **kw: " Bonjour. ")
+m.model._alignment_logits = lambda *a: (None, None)
+m.aligner = types.SimpleNamespace(align_across=lambda text, language, chunks: told.append(language) or ([("Bonjour.", 0.123, 0.5)], [], None))
+with languages.spoken("fr"):
+    timed = m.timed(np.zeros(w.SR, dtype="float32"), [], None, None, 100)
+asked, alone = [], []
+def together(clips):
+    asked.append([len(c) // w.SR for c in clips])
+    if len(asked) == 2: raise MemoryError("full")
+    return [(f"{len(c) // w.SR} s", None) for c in clips]
+m.together, m.alone = together, lambda c: alone.append(len(c) // w.SR) or (f"{len(c) // w.SR} s", None)
+seconds = [40, *range(20, 3, -1)]
+texts = [t for t, _ in m.transcribe([np.zeros(n * w.SR, dtype="float32") for n in seconds], None)]
+out({"tokens": tokens, "told": told, "timed": timed, "sizes": sizes, "asked": asked, "alone": alone, "texts": texts == [f"{n} s" for n in seconds]})
+""", python=venv)
+    same(got["tokens"], [[n + 10] * n for n in (5, 1, 9, 2, 2, 7)], "what each clip says")
+    same((got["told"], got["timed"]), (["fr", "fr"], ["Bonjour.", [{"text": "Bonjour.", "start": 0.12, "end": 0.5}]]), "the lecture's language for the text and for the times")
+    same(got["sizes"], [6] * 3 + [3] * 5 + [1] * 2, "the clips still being written at each step")
+    same(got["asked"], [list(range(4, 12)), list(range(12, 20))], "the batches")
+    same(got["alone"], [40, *range(20, 11, -1)], "clips read one by one, in the recording's order")
+    same(got["texts"], True, "each clip has its own text")
+
+
 @case("nightly", "worker-checks")
 def worker_checks(box: Box):
     "Loops, echoed word lists and implausible lengths are told from ordinary speech, and word times are read from both model libraries."

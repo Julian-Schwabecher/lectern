@@ -93,7 +93,7 @@ In the window, ⌥⌘1, ⌥⌘2 and ⌥⌘3 make the same marks. **Today** lists
 
 A microphone recording uses the input chosen on **Today** or in **Settings → Recording**. It is the same choice.
 
-**Automatic** picks the input: this Mac's built-in microphone when AirPods or another headset is connected, so a class in the room is captured, or a USB or Thunderbolt desk mic when one is plugged in. A named input is used until it is unplugged. AirPods stay the system default for playback and for other apps.
+**Automatic** picks the input: this Mac's built-in microphone when AirPods, smart glasses or another headset is connected, so a class in the room is captured, or a USB or Thunderbolt desk mic when one is plugged in. A named input is used until it is unplugged. AirPods stay the system default for playback and for other apps.
 
 A MacBook disconnects its built-in microphone in hardware when the lid closes, so anything recorded after that would be digital silence. Lectern checks the lid once a second while that microphone is recording and, when it closes, stops and saves to the Inbox exactly as **Stop & save** would. With the lid closed, a recording from the built-in microphone does not start: Lectern says `The lid is closed, and that switches off this Mac's own microphone.`
 
@@ -105,6 +105,16 @@ These guards apply to either mode:
 - When the lid, sleep or an unplugged microphone ended a recording and its class is still on, Lectern asks at the top right of the screen to record the rest once you are back at the Mac. **Record** saves it under the same class, as a second recording. **Not now** ends the question.
 - After 10 seconds of absolute silence (muted or wrong microphone, or nothing playing in the chosen app) Lectern shows a silent warning. For a microphone recording the status text says `No audio is reaching the mic: is the lid closed or the input muted?`. When the microphone has stopped delivering anything at all, it says `No audio is coming from …`. Silent spans are still written into the capture sidecar. There is no alert sound.
 - When the microphone is unplugged, the recording is stopped and saved, and the status says `Microphone stopped: … was disconnected.`
+
+### Smart glasses
+
+Record the class with the Mac's own microphone, or a USB desk mic, and leave the glasses for listening or as a screen. The microphones in glasses are there for the voice of the person wearing them, so a lecturer across the room is likely to come out worse.
+
+- **Automatic** does this for you. It passes over glasses that connect by Bluetooth, such as Ray-Ban Meta, and display glasses on USB that it knows by name: XREAL (Nreal), VITURE, RayNeo and Rokid. This goes by the name the glasses give the Mac and has not been tried with every model, so check the microphone named on **Today** before class. If it is the glasses, choose the Mac's microphone there.
+- **To record with the glasses anyway**, choose them on **Today** or in **Settings → Recording**. They have to show up as an input in **System Settings → Sound**. Glasses that only work with a phone app don't.
+- **With the lid closed** and the glasses as your screen, the Mac's own microphone is off. Open the lid, plug in a desk mic, or choose the glasses.
+
+Lectern has no app on the glasses themselves. To bring in a transcript or a video from them, see [Import recordings](import.html#smart-glasses).
 
 ### Microphone mode
 

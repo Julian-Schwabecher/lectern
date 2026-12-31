@@ -139,7 +139,7 @@ If the Mac goes to sleep, either recording is stopped and saved first. When you 
 
 After 10 s of absolute silence (`averagePower` below `-100`: muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. The status text says `No audio is reaching the mic: is the lid closed or the input muted?` for a microphone recording, `No audio is coming from …` when the microphone delivers nothing at all, or `No audio is playing in …` for system audio. When the recording display is on, the menu bar shows `⚠ no audio`. Silent spans are still written into the capture sidecar. There is no alert sound.
 
-A lecture is recorded from this Mac's microphone, or a USB desk mic, even when AirPods are connected. **Today** names the input, and **Settings → Recording** has the rest of the audio choices. See [Recording](recording.html).
+A lecture is recorded from this Mac's microphone, or a USB desk mic, even when AirPods or smart glasses are connected. **Today** names the input, and **Settings → Recording** has the rest of the audio choices. See [Recording](recording.html).
 
 If the lecturer is faint or cut off while people near the Mac are clear, look at **Settings → Recording → Microphone mode**. Voice Isolation keeps the voice nearest to the Mac and filters out the rest. Standard and Wide Spectrum keep the room.
 

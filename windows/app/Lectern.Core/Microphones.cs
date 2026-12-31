@@ -7,6 +7,8 @@ public sealed record Microphone(string Id, string Name, string Bus, bool IsDefau
     internal enum Kind { Virtual, Wearable, Other, BuiltIn, Desk }
 
     static readonly string[] Worn = ["airpod", "beats", "headset", "headphone", "earpod", "earbud", "buds", "hands-free", "handsfree"];
+    // Display glasses hang on USB like a desk microphone, but hear the one who wears them.
+    static readonly string[] Glasses = ["glasses", "nreal", "xreal", "viture", "rayneo", "tcl air", "rokid"];
     static readonly string[] NoMicrophone = ["virtual", "cable output", "stereo mix", "what u hear", "wave out", "voicemeeter", "line in", "loopback"];
 
     internal Kind Is
@@ -16,7 +18,7 @@ public sealed record Microphone(string Id, string Name, string Bus, bool IsDefau
             bool Has(string[] words) => words.Any(w => Name.Contains(w, StringComparison.OrdinalIgnoreCase));
             var bus = Bus.ToUpperInvariant();
             if (Has(NoMicrophone) || bus == "ROOT") return Kind.Virtual;
-            if (Has(Worn) || IsHeadset) return Kind.Wearable;
+            if (Has(Worn) || Has(Glasses) || IsHeadset) return Kind.Wearable;
             if (bus.StartsWith("BTH")) return Has(["speakerphone", "conference"]) ? Kind.Desk : Kind.Wearable;
             if (bus == "USB") return Kind.Desk;
             return bus is "HDAUDIO" or "INTELAUDIO" or "PCI" or "ACPI" or "AMDI" or "SOUNDWIRE" ? Kind.BuiltIn : Kind.Other;
