@@ -323,9 +323,10 @@ public sealed partial class Reader : Grid, IReaderState
             LetGo();
             shell.Say(why, Tone.Bad);
         };
+        var place = timeline.Time;   // loading says that something changed, and the timeline then goes to the start
         one.Load(ToPlay(audio));
         one.Rate = shell.State.Speed;
-        one.Position = timeline.Time;
+        one.Position = place;
         return true;
     }
 
