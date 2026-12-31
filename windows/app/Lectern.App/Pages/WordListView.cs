@@ -1,8 +1,10 @@
-// The words of one list as rows: add at the top, change and remove in place, a filter when there are many.
+// The words of one list as rows, by where they are from: add at the top, change and remove in place, a filter when
+// there are many.
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Lectern.App.Parts;
+using Lectern.Core;
 
 namespace Lectern.App.Pages;
 
@@ -14,7 +16,8 @@ public sealed class WordListView : StackPanel
     private readonly TextBox word = new TextBox().Named("Right word"), heard = new TextBox().Named("Misheard as"), filter = new TextBox().Named("Find a word");
     private readonly TextBlock wrong = Ui.Text("", "Quiet", "SystemFillColorCriticalBrush"), none = Ui.Text("No word matches.", "Quiet");
     private readonly StackPanel find = new() { Margin = new(0, 12, 0, 0) };
-    private readonly ContentControl rows = new() { Focusable = false, Margin = new(0, 12, 0, 0) };
+    private readonly StackPanel rows = new() { Margin = new(0, 12, 0, 0) };
+    private readonly List<(TextBlock? Head, Border Card, List<(FrameworkElement Row, int At)> Rows)> groups = [];
     private int editing = -1;
     private TextBox? editWord, editHeard;
 
@@ -129,8 +132,21 @@ public sealed class WordListView : StackPanel
     {
         var words = list.Words;
         find.Visibility = words.Count > Many ? Visibility.Visible : Visibility.Collapsed;
-        var made = words.Select(Row).ToArray();
-        rows.Content = made.Length == 0 ? Ui.Text("No words yet. Add the names it gets wrong.", "Quiet") : Ui.Card(made);
+        rows.Children.Clear();
+        groups.Clear();
+        var sources = words.Select((entry, at) => (Entry: entry, At: at)).GroupBy(w => w.Entry.Source).OrderBy(g => g.Key).ToList();
+        foreach (var source in sources)
+        {
+            // A list that is all typed by hand needs no heading.
+            var head = sources.Count == 1 && source.Key == TermSource.Hand ? null
+                : Ui.Text(source.Key switch { TermSource.Syllabus => "From the syllabus and course files", TermSource.Canvas => "From Canvas documents", _ => "Typed by hand" }, "Quiet").With(new(0, groups.Count == 0 ? 0 : 16, 0, 6));
+            var made = source.Select(w => (Row: Row(w.Entry, w.At), w.At)).ToList();
+            var card = Ui.Card([.. made.Select(m => m.Row)]);
+            if (head is not null) rows.Children.Add(head);
+            rows.Children.Add(card);
+            groups.Add((head, card, made));
+        }
+        if (groups.Count == 0) rows.Children.Add(Ui.Text("No words yet. Add the names it gets wrong.", "Quiet"));
         Filter();
         if (focus < 0) return;
         Dispatcher.BeginInvoke(() =>
@@ -182,21 +198,24 @@ public sealed class WordListView : StackPanel
     private void Filter()
     {
         var query = filter.Text.Trim();
-        var shown = 0;
-        if (rows.Content is Border { Child: StackPanel stack })
+        var all = 0;
+        foreach (var (head, card, made) in groups)
         {
-            for (var i = 0; i < stack.Children.Count; i += 2)   // a line lies between two rows
+            var shown = 0;
+            var lines = ((StackPanel)card.Child).Children;   // a line lies between two rows
+            for (var i = 0; i < made.Count; i++)
             {
-                var row = (FrameworkElement)stack.Children[i];
-                var entry = (WordEntry)row.Tag;
-                var fits = i / 2 == editing || query == "" || find.Visibility != Visibility.Visible
+                var entry = (WordEntry)made[i].Row.Tag;
+                var fits = made[i].At == editing || query == "" || find.Visibility != Visibility.Visible
                     || entry.Heard.Append(entry.Word).Any(w => w.Contains(query, StringComparison.CurrentCultureIgnoreCase));
-                row.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;
-                if (i > 0) stack.Children[i - 1].Visibility = fits && shown > 0 ? Visibility.Visible : Visibility.Collapsed;
+                made[i].Row.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;
+                if (i > 0) lines[i * 2 - 1].Visibility = fits && shown > 0 ? Visibility.Visible : Visibility.Collapsed;
                 if (fits) shown++;
             }
-            ((Border)rows.Content).Visibility = shown > 0 ? Visibility.Visible : Visibility.Collapsed;
+            card.Visibility = shown > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (head is not null) head.Visibility = card.Visibility;
+            all += shown;
         }
-        none.Visibility = rows.Content is Border && shown == 0 ? Visibility.Visible : Visibility.Collapsed;
+        none.Visibility = groups.Count > 0 && all == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }
