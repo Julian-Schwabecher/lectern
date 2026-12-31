@@ -94,11 +94,11 @@ public partial interface ISchedule
 
 public enum JobStage { Waiting, Draft, Accurate, Failed }
 
-public sealed record Job(string Name, JobStage Stage, double? Progress, string? Detail);
+public sealed partial record Job(string Name, JobStage Stage, double? Progress, string? Detail);
 
-public sealed record ModelChoice(string Id, string Name, string Description, long DownloadBytes, bool Ready, bool FitsThisPc);
+public sealed partial record ModelChoice(string Id, string Name, string Description, long DownloadBytes, bool Ready, bool FitsThisPc);
 
-public sealed record DownloadStatus(bool Running, string? What, double Progress, string? Error);
+public sealed partial record DownloadStatus(bool Running, string? What, double Progress, string? Error);
 
 public partial interface IEngine
 {

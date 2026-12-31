@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace Lectern.Core;
 
 /// <summary>settings.json in the support folder, and what follows from it: the agents' files and the scheduled tasks.</summary>
-public sealed class SettingsStore : ISettingsStore
+public sealed partial class SettingsStore : ISettingsStore
 {
     readonly LecternPaths _paths;
     readonly IScheduledTasks _tasks;

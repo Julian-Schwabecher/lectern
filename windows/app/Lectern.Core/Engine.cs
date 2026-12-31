@@ -7,7 +7,7 @@ namespace Lectern.Core;
 
 /// <summary>The window's side of the Python engine: reads the files a pass leaves, asks it about models, and starts
 /// passes and downloads. windows/engine/README.md says what the files and commands are.</summary>
-public sealed class Engine : IEngine, IDisposable
+public sealed partial class Engine : IEngine, IDisposable
 {
     const string DraftLock = "meeting-transcriber.lock", NightLock = "meeting-transcriber-nightly.lock";
     const string ImportJob = ".lectern-import.json";   // an import of a transcript without sound, in Failed
