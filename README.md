@@ -74,6 +74,7 @@ What follows is about Macs with Apple Silicon. On an Intel Mac, Lectern records 
 - **Read it the same day.** Lectern writes the draft while it records, so it is ready a few minutes after you stop, with a label for each speaker. From students, a lecture's transcript keeps only the questions; the rest stays in the JSON file.
 - **Find it under the right class.** Each lecture gets a title and is filed for you, or left unsorted if Lectern can't tell. In one student's semester, 37 of 42 were filed correctly and 5 were left unsorted.
 - **Wake up to a better version.** While your Mac charges overnight, a slower second pass replaces the draft. Where it can't follow a sentence, the draft's words stay and are marked `[unclear]`, so you know where to listen again. Other mistakes aren't marked.
+- **Correct it.** Fix a paragraph or [name a speaker](https://lecternrecord.app/guide/transcripts.html#names-and-speakers) in Lectern. The second pass keeps your changes, or tells you which it could not place.
 - **See what you missed.** Classes without a recording are marked on a calendar. Add a classmate's recording and it is transcribed like your own.
 
 ### When you study
@@ -83,6 +84,7 @@ What follows is about Macs with Apple Silicon. On an Intel Mac, Lectern records 
 - **Jump around a long lecture** by its chapters, your marks and the questions students asked.\*
 - **Read maths as maths.** "x squared" is shown as x².
 - **Get study notes and flashcards.**\* A summary, key terms, formulas, deadlines and Anki cards, written by Claude from the transcript. This is [off until you turn it on](https://lecternrecord.app/guide/transcripts.html#study-notes) and needs Claude Code on your Mac.
+- **Use your own study tool.** [Put a class's transcripts into one file](https://lecternrecord.app/guide/study-tools.html) for Gemini Notebook, ChatGPT or Claude. Lectern itself sends nothing.
 - **Bring your old lectures**, as audio or video files or as [exports](https://lecternrecord.app/guide/import.html) from Otter, Zoom, Teams and other apps.
 - **Keep everything.** Each lecture is saved as plain files in a folder you choose: subtitles (`.srt`), JSON, and Markdown that opens in any notes app:
 
@@ -136,10 +138,12 @@ These features do send something. Each is off until you set it up:
 | Your own GPU machine | The audio and its draft, with terms from the class's word list and slides, over SSH, to a computer you run | Settings → General → Transcription |
 | Cloud transcription | The audio, with up to 40 terms from the class's word list and slides, to the service you pick | Settings → Models |
 | Sorting with Claude | About 1,000 words of each lecture whose name doesn't already give its class, with its name, time and length, which classes you recorded at that hour before, and each class's name, description and terms | Settings → General → Claude |
-| Study notes from Claude | The transcript's text, never the audio | Settings → General → Claude |
+| Study notes from Claude | The transcript's text, with the class's name and the date, never the audio | Settings → General → Claude |
 | Canvas | Your access token, to your school's Canvas | Settings → Integrations |
-| The link to your iPhone and iPad | The transcript and state of each recording from your iPhone or iPad, and this Mac's name, to your own private iCloud | Settings → Integrations |
+| The link to your iPhone and iPad, which can't be turned on in 0.0.22 yet | The transcript and state of each recording from your iPhone or iPad, and this Mac's name, to your own private iCloud | Settings → Integrations |
 | Google Calendar, signed in to directly | A sign-in with a Google client of your own, and read-only requests for your events. A Google account in the Mac's Calendar app needs none of this | Schedule |
+
+**Report a problem…** and **Suggest something…** in the Help menu open a form on GitHub in your browser. The link holds the version of Lectern and, for a problem, your macOS, chip and memory.
 
 ## How accurate is it?
 
@@ -202,7 +206,7 @@ This puts Lectern in `~/Applications`. The tests run with `app/testbed.sh --buil
 
 ## Credits
 
-Lectern is built on [FluidAudio](https://github.com/FluidInference/FluidAudio), [mlx-audio](https://github.com/Blaizzy/mlx-audio) and [Sparkle](https://sparkle-project.org). It runs [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), [Qwen3](https://huggingface.co/Qwen/Qwen3-0.6B) and [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) (Apache 2.0), and [pyannote community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) and [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). On an Intel Mac it runs with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) instead of FluidAudio and mlx-audio, and uses [NVIDIA Parakeet v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) (CC BY 4.0), [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) (MIT) and [WeSpeaker's ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM), trained on VoxCeleb (CC BY 4.0). Their licences apply to those parts.
+Lectern is built on [FluidAudio](https://github.com/FluidInference/FluidAudio), [mlx-audio](https://github.com/Neywa-Labs/mlx-audio) and [Sparkle](https://sparkle-project.org). It runs [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), [Qwen3](https://huggingface.co/Qwen/Qwen3-0.6B) and [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) (Apache 2.0), and [pyannote community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) and [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). On an Intel Mac it runs with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) instead of FluidAudio and mlx-audio, and uses [NVIDIA Parakeet v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) (CC BY 4.0), [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) (MIT) and [WeSpeaker's ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM), trained on VoxCeleb (CC BY 4.0). Their licences apply to those parts.
 
 ## License
 

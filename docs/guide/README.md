@@ -83,7 +83,7 @@ The build writes:
 - the HTML pages in this folder;
 - `search.js`, the search index, with one entry per section: page, heading, anchor, and the text a
   reader sees (link targets and URLs left out);
-- `../404.html`, a self-contained page for any missing address under `/lectern/`;
+- `../404.html`, a self-contained page for any missing address on the website;
 - `../sitemap.xml`: the website, this guide, every guide page, and the release notes.
 
 `tools/check_docs.py` checks every link, anchor and image on the website, these pages, the release

@@ -865,7 +865,7 @@
               <div class="fr"><span class="tile" style="--t: #7d7d83"><svg aria-hidden="true" class="i"><use href="#i-clock"/></svg></span><span class="t">Last run</span><span class="v">13 h ago</span></div>
             </div>
             <p class="note">A second look at each draft. It also writes the final names and the notes.</p>
-            <p class="btns"><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-folder"/></svg>Transcripts</span><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-tray"/></svg>Inbox</span><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-doc"/></svg>Log</span></p>
+            <p class="btns"><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-folder"/></svg>Transcripts</span><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-tray"/></svg>Inbox</span><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-doc"/></svg>Log</span><span class="wb dup"><svg aria-hidden="true" class="i"><use href="#i-ask"/></svg>Report a problem…</span></p>
           </div>
 
           <div class="pg p-lectures lec" role="tabpanel" id="p-lectures" aria-labelledby="t-lectures">
@@ -1020,7 +1020,7 @@
       <ol class="stops" role="list">
         <li><span class="tm">10:10 a.m.</span><h3>You press Record</h3><p>About every 90 seconds, Lectern transcribes the stretch that just finished.</p></li>
         <li><span class="tm">11:03 a.m.</span><h3>The draft is ready</h3><p>Most of the lecture is already transcribed when you press Stop. The last stretch and the speaker labels take a few minutes more.</p></li>
-        <li><span class="tm">1:38 a.m.</span><h3>The second pass runs</h3><p>Between 1 and 7 a.m., while the Mac is awake and plugged in, every draft is transcribed again. Lectern keeps a plugged-in Mac awake until that is done. A Mac with 16 GB of memory uses a larger model for it.</p></li>
+        <li><span class="tm">1:38 a.m.</span><h3>The second pass runs</h3><p>Between 1 and 7 a.m., while the Mac is awake and plugged in, every draft is transcribed again. Lectern keeps a plugged-in Mac awake until that is done. It uses a larger model than the draft.</p></li>
         <li><span class="tm">Morning</span><h3>The final version is there</h3><p>It has taken the draft's place. The draft is kept next to it, in case you want to compare.</p></li>
       </ol>
     </div>
@@ -1157,6 +1157,8 @@ civility</pre></div>
     <dl class="more">
       <div><dt>Slides</dt><dd>Attach a PDF or PowerPoint deck, and the transcript shows where the lecture moves to another slide.</dd></div>
       <div><dt>Marks</dt><dd>Didn't follow, This matters, Deadline. One click while you record leaves a timestamp in the transcript.</dd></div>
+      <div><dt>Corrections</dt><dd>Correct a paragraph or name a speaker in Lectern. The second pass keeps your changes, or tells you which it could not place.</dd></div>
+      <div><dt>Study tools</dt><dd><a href="guide/study-tools.html">Put a class's transcripts into one file</a> for Gemini Notebook, ChatGPT or Claude. Lectern itself sends nothing.</dd></div>
       <div><dt>Old recordings</dt><dd>Drop in audio or video, or <a href="guide/import.html">import exports</a> from Otter, Zoom, Descript, Rev and other apps.</dd></div>
       <div><dt>Canvas</dt><dd>Start a class's word list from the documents your school keeps in Canvas.</dd></div>
       <div><dt>Online classes</dt><dd>Record the sound of one app on the Mac, such as a browser or a call.</dd></div>
@@ -1173,7 +1175,7 @@ civility</pre></div>
     <div>
       <h2 id="privacy-h">Nothing goes to an AI service unless you turn it on</h2>
       <p class="sub">By default, recording, both passes, speaker labels and sorting all run on your Mac. Lectern has no server and no accounts.</p>
-      <p class="sub">The first time you open Lectern, it asks where your lectures go. If you leave it at iCloud Drive, Apple syncs them to your own account. To keep them off iCloud, choose This Mac only. They then go in Documents, so check that iCloud isn't syncing Documents too. The link to your iPhone and iPad, off until you turn it on, uses your private iCloud whichever folder you choose. If you change this later, the lectures you have stay where they are, and Lectern shows only what is in the new folder. To see the old ones in Lectern again, <a href="guide/privacy.html#default-everything-runs-on-this-mac">move their files over</a>.</p>
+      <p class="sub">The first time you open Lectern, it asks where your lectures go. If you leave it at iCloud Drive, Apple syncs them to your own account. To keep them off iCloud, choose This Mac only. They then go in Documents, so check that iCloud isn't syncing Documents too. A link to your iPhone and iPad is planned. It can't be turned on in 0.0.22, and it will use your private iCloud whichever folder you choose. If you change this later, the lectures you have stay where they are, and Lectern shows only what is in the new folder. To see the old ones in Lectern again, <a href="guide/privacy.html#default-everything-runs-on-this-mac">move their files over</a>.</p>
       <p class="rules"><b>Ask before you record.</b> Many schools require the instructor's permission to record a class, and some courses forbid giving course material to AI services. Check the rules first, and check again before you turn on Claude or an online transcription service.</p>
     </div>
     <div class="pv">
@@ -1200,7 +1202,7 @@ civility</pre></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-3" aria-describedby="pd-3" data-to="Claude" data-moves></button>
       </div>
       <div class="pv-row">
-        <div><b id="pv-4">Write study notes and flashcards with Claude</b><p id="pd-4">The transcript's text goes to Claude. The audio never does.</p></div>
+        <div><b id="pv-4">Write study notes and flashcards with Claude</b><p id="pd-4">The transcript's text goes to Claude, with the class's name and the date. The audio never does.</p></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-4" aria-describedby="pd-4" data-to="Claude"></button>
       </div>
       <div class="pv-row">
@@ -1212,7 +1214,7 @@ civility</pre></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-6" aria-describedby="pd-6" data-to="Google"></button>
       </div>
       </div>
-      <p class="pv-note" id="pv-note">These switches only show what each choice sends. Lectern also checks for updates about once an hour and downloads its models once. Neither sends a recording. <a href="guide/privacy.html">Privacy in full</a></p>
+      <p class="pv-note" id="pv-note">These switches only show what each choice sends. Lectern also checks for updates about once an hour and downloads its models once. Neither sends a recording. Report a problem, in the Help menu, opens a form on GitHub with your versions of Lectern and macOS, your chip and your memory filled in. <a href="guide/privacy.html">Privacy in full</a></p>
     </div>
   </div>
 </section>
@@ -1313,7 +1315,7 @@ cd lectern
       </details>
       <details>
         <summary>Is there a version for iPhone, iPad or Windows?</summary>
-        <p>Lectern itself runs only on a Mac: one MacBook records and transcribes. A recording from your iPhone or iPad can <a href="guide/recording.html#recordings-from-your-iphone-or-ipad">come through your private iCloud</a>, once you turn that on, and you can copy one from any other device into Lectern's Inbox folder.</p>
+        <p>Lectern itself runs only on a Mac: one MacBook records and transcribes. A recording from your phone, tablet or any other device can be copied into Lectern's Inbox folder. A link that <a href="guide/recording.html#recordings-from-your-iphone-or-ipad">brings recordings from your iPhone or iPad through your private iCloud</a> is planned, but can't be turned on in 0.0.22.</p>
       </details>
       <details>
         <summary>What does it cost?</summary>
