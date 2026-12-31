@@ -13,6 +13,7 @@ public sealed partial class Schedule
     const string EachWeek = "week";
 
     readonly IPageReader? _pages;
+    readonly IRecycleBin? _bin;
 
     /// <summary>Whether a file with this name is taken for a timetable rather than a recording or a document.</summary>
     public static bool CanRead(string file) => Path.GetExtension(file).ToLowerInvariant() is var kind
@@ -54,11 +55,7 @@ public sealed partial class Schedule
     static NotSupportedException Over(string name, DateTime last) => new(string.Create(CultureInfo.InvariantCulture,
         $"The classes in {name} are over. The last one was on {last:MMMM d, yyyy}. Import the timetable of your next term."));
 
-    IReadOnlyList<ClassTime> Found(Reading reading)
-    {
-        lock (_gate) _pending = reading;
-        return [.. reading.Rows.Select(r => r.Time)];
-    }
+    static ReadTimes Found(Reading reading) => new(reading);
 
     IReadOnlyList<ClassTime> Read(string name, IReadOnlyList<ReadPage> pages)
     {
@@ -130,23 +127,5 @@ public sealed partial class Schedule
         }
         var endless = far.Any(s => !s.IsEvent) && half.Any(s => !s.IsEvent);
         return [.. Merge(found).Select(s => new FileSlot(s, "", endless))];
-    }
-
-    /// <summary>The days a row was read with, when they are not simply every week. Also after its time or its room was
-    /// changed: a break stays a break.</summary>
-    List<string>? Days(Row row, List<Listed> read)
-    {
-        var from = Parse(row.From);
-        var until = Parse(row.Until);
-        bool Within(DateOnly d) => (from is null || d >= from) && (until is null || d <= until);
-        List<DateOnly>? days = read.Where(r => r.Slots.Count > 0 && r.Slots[0].Source != EachWeek && WordLists.Fold(r.Time.Class) == WordLists.Fold(row.Class) && r.Time.Day == row.Day)
-            .OrderByDescending(r => Clock(r.Time.Start) == row.Start).ThenByDescending(r => (r.Time.Room ?? "") == (row.Room ?? ""))
-            .FirstOrDefault()?.Slots.Select(s => DateOnly.FromDateTime(s.Slot.Start)).Distinct().Order().ToList()
-            ?? _upload?.Rows?.Where(r => r.Dates is not null && WordLists.Fold(r.Class) == WordLists.Fold(row.Class) && r.Day == row.Day)
-                .OrderByDescending(r => r.Start == row.Start).FirstOrDefault()?.Dates!.Select(Parse).OfType<DateOnly>().ToList();
-        if (days is null) return null;
-        days = [.. days.Where(Within)];
-        if (days.Count == 0) return null;
-        return days.SequenceEqual(EveryWeek(row.Day, from ?? days[0], until ?? days[^1])) ? null : [.. days.Select(d => Day(d)!)];
     }
 }

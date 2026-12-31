@@ -46,13 +46,13 @@ public sealed class RecycleBin : IRecycleBin
                     operation.DeleteItem(item, 0);
                 }
                 operation.PerformOperations();
-                if (operation.GetAnyOperationsAborted()) throw new IOException("Windows did not move the lecture to the Recycle Bin.");
+                if (operation.GetAnyOperationsAborted()) throw new IOException("Windows did not move it to the Recycle Bin.");
             }
             catch (Exception e) { error = e; }
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         thread.Join();
-        if (error is not null) throw new IOException($"Could not move the lecture to the Recycle Bin: {error.Message}", error);
+        if (error is not null) throw new IOException($"Could not move it to the Recycle Bin: {error.Message}", error);
     }
 }

@@ -14,12 +14,14 @@ internal sealed class ScheduleDraft
 {
     public ScheduleDraft(IReadOnlyList<ClassTime> times, bool review)
     {
-        (Times, Review) = ([.. times], review);
+        (Times, Review, read) = ([.. times], review, times);
         // A day for all, only where every class has one.
         From = times.Count > 0 && times.All(t => t.From is not null) ? times.Min(t => t.From) : null;
         Until = times.Count > 0 && times.All(t => t.Until is not null) ? times.Max(t => t.Until) : null;
     }
 
+    // As the reader gave them: the schedule knows its own reading by it.
+    private readonly IReadOnlyList<ClassTime> read;
     public List<ClassTime> Times { get; }
     /// <summary>Read from a file, not the times there are.</summary>
     public bool Review { get; }
@@ -32,11 +34,19 @@ internal sealed class ScheduleDraft
     public void SetUntil(DateOnly? day) { if (day != Until) (Until, untilSet, Dirty) = (day, true, true); }
 
     /// <summary>What Save keeps. A day that was not touched stays each class's own.</summary>
-    public IReadOnlyList<ClassTime> Result(IReadOnlyList<ClassTime> had)
+    public IReadOnlyList<ClassTime> Result(IReadOnlyList<ClassTime> had) => Review && !Replace ? [.. had, .. New(had)] : Mine();
+
+    private List<ClassTime> Mine() => [.. Times.Select(t => t with { From = fromSet ? From : t.From, Until = untilSet ? Until : t.Until })];
+
+    /// <summary>The times to add: without those that are there already, for all of their days.</summary>
+    private List<ClassTime> New(IReadOnlyList<ClassTime> had) => [.. Mine().Where(t => !had.Any(o => t.Class == o.Class && t.Day == o.Day && t.Start == o.Start && t.End == o.End
+        && (o.From is null || t.From is null || o.From <= t.From) && (o.Until is null || t.Until <= o.Until)))];
+
+    public void Save(ISchedule schedule)
     {
-        var mine = Times.Select(t => t with { From = fromSet ? From : t.From, Until = untilSet ? Until : t.Until }).ToList();
-        if (!Review || Replace) return mine;
-        return [.. had.Where(o => !mine.Any(t => t.Class == o.Class && t.Day == o.Day && t.Start == o.Start && t.End == o.End)), .. mine];
+        if (!Review) schedule.Save(Mine());
+        else if (Replace) schedule.Save(Mine(), read);
+        else if (New(schedule.Times) is { Count: > 0 } added) schedule.Add(added, read);
     }
 }
 
@@ -273,7 +283,7 @@ internal sealed class ScheduleEditor : ContentControl
         var times = Draft.Result(shell.S.Schedule.Times);
         if (times.Count == 0 && shell.S.Schedule.Times.Count > 0
             && !await shell.Ask("Remove every class time?", "Recordings are no longer named after your classes, and Lectern stops asking to record.", "Remove", true)) return;
-        try { shell.S.Schedule.Save(times); }
+        try { Draft.Save(shell.S.Schedule); }
         catch (Exception e) { shell.Say($"The class times could not be saved: {e.Message}", Tone.Bad); return; }
         shell.Say("Timetable saved.", Tone.Good);
         leave(true);

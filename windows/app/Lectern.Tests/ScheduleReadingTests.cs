@@ -64,12 +64,99 @@ public sealed class ScheduleReadingTests : IDisposable
             END:VEVENT
             END:VCALENDAR
             """)));
-        var had = schedule.Times;
-        schedule.Save([.. had, .. await schedule.ReadTextAsync("MATH 101 Lecture TR 13:00-13:50 Hall 1130")]);
+        var added = await schedule.ReadTextAsync("MATH 101 Lecture TR 13:00-13:50 Hall 1130");
+        schedule.Add(added, added);
         var all = New().Between(At(9, 1), At(12, 31));
         Assert.DoesNotContain(all, s => s.Start == At(10, 12, 10));      // the holiday of the file stays
         Assert.Equal(13, all.Count(s => s.Class == "CHEM102"));
         Assert.Contains(all, s => s.Class == "MATH101" && s.Start == At(9, 17, 13));
+    }
+
+    const string Holiday = """
+        BEGIN:VCALENDAR
+        BEGIN:VEVENT
+        UID:1
+        SUMMARY:MATH101 lecture
+        LOCATION:Hall 1130
+        DTSTART:20260914T100000
+        DTEND:20260914T105000
+        RRULE:FREQ=WEEKLY;UNTIL=20261026T235959
+        EXDATE:20261012T100000
+        END:VEVENT
+        END:VCALENDAR
+        """;
+    const string Dates = "MATH 101 Lecture\nMonday September 21, 2026 10:00-10:50 Hall 1130\nMonday September 28, 2026 10:00-10:50 Hall 1130\nMonday October 19, 2026 10:00-10:50 Hall 1130";
+
+    /// <summary>What the review does when somebody moves the first or the last day.</summary>
+    static List<ClassTime> Moved(IReadOnlyList<ClassTime> read, DateOnly? from, DateOnly? until) => [.. read.Select(t => t with { From = from ?? t.From, Until = until ?? t.Until })];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFirstOrLastDayThatWasMovedCountsAndHolidaysStay(bool asFile)
+    {
+        var schedule = New();
+        var read = asFile ? await schedule.ReadAsync(_folder.File("term.ics", Holiday)) : await schedule.ReadTextAsync(Dates);
+        schedule.Save(Moved(read, new(2026, 9, 7), new(2026, 11, 9)), read);
+        int[] october = asFile ? [5, 19, 26] : [19, 26];
+        DateTime[] want = [At(9, 7, 10), At(9, 14, 10), At(9, 21, 10), At(9, 28, 10), .. october.Select(d => At(10, d, 10)), At(11, 2, 10), At(11, 9, 10)];
+        Assert.Equal(want, New().Between(At(9, 1), At(12, 31)).Select(s => s.Start));
+        Assert.Equal((new DateOnly(2026, 9, 7), new DateOnly(2026, 11, 9)), (New().Times[0].From, New().Times[0].Until));
+        // Also later, in the table that is in use, and back again.
+        schedule.Save(Moved(schedule.Times, null, new(2026, 11, 16)));
+        Assert.Equal([.. want, At(11, 16, 10)], New().Between(At(9, 1), At(12, 31)).Select(s => s.Start));
+        schedule.Save(Moved(schedule.Times, new(2026, 9, 21), new(2026, 10, 19)));
+        Assert.Equal(want.Where(d => d >= At(9, 21) && d < At(10, 20)), New().Between(At(9, 1), At(12, 31)).Select(s => s.Start));
+    }
+
+    [Fact]
+    public async Task AReadingThatWasCancelledOrCameLateChangesNothing()
+    {
+        var schedule = New();
+        schedule.Save([new("MATH101", DayOfWeek.Monday, new(10, 0), new(10, 50), "Hall 1130", "lecture", new(2026, 9, 14), new(2026, 11, 9))]);
+        await schedule.ReadTextAsync(Dates);   // cancelled
+        schedule.Save([.. schedule.Times.Select(t => t with { Room = "Hall 2" })]);
+        Assert.Equal(9, New().Between(At(9, 1), At(12, 31)).Count);
+        Assert.Null(schedule.Source);
+
+        // The one that is reviewed was asked for last, and the other one is done after it.
+        var reviewed = await schedule.ReadTextAsync("MATH 101 Lecture MW 10:00-10:50 Hall 1130");
+        await schedule.ReadAsync(_folder.File("term.ics", Holiday));
+        schedule.Save([.. reviewed], reviewed);
+        Assert.Equal("Pasted text", schedule.Source);
+        Assert.Contains(New().Between(At(9, 1), At(12, 31)), s => s.Start == At(10, 12, 10));
+    }
+
+    [Theory]
+    [InlineData("MATH 101 Lecture\nMonday November 2, 2026 15:00-15:50 Sci 2\nMonday November 16, 2026 15:00-15:50 Sci 2")]
+    [InlineData("MATH 101 Lecture MWF 15:00-15:50 Sci 2")]
+    [InlineData(Holiday)]
+    public async Task AddingChangesNoClassThatWasThere(string more)
+    {
+        var schedule = New();
+        schedule.Save([new("MATH101", DayOfWeek.Monday, new(10, 0), new(10, 50), "Hall 1130", "lecture", new(2026, 9, 14), new(2026, 12, 7)),
+            new("Seminar", DayOfWeek.Friday, new(9, 0), new(10, 0), null, "lecture", new(2026, 9, 18), null)]);
+        var (times, slots) = (schedule.Times, schedule.Slots);
+        var read = await schedule.ReadTextAsync(more);
+        schedule.Add([.. read], read);
+        var after = New();
+        Assert.Equal(times, after.Times.Take(times.Count));
+        Assert.Empty(slots.Except(after.Slots));
+        Assert.True(after.Times.Count > times.Count);
+    }
+
+    [Fact]
+    public async Task AddingToACalendarFileLeavesItsHolidays()
+    {
+        var schedule = New();
+        schedule.Save(await schedule.ReadAsync(_folder.File("term.ics", Holiday)));
+        var slots = schedule.Slots;
+        var read = await schedule.ReadAsync(_folder.File("other.ics", Holiday.Replace("MATH101", "CHEM102").Replace("T10", "T13")));
+        schedule.Add(read, read);
+        var after = New();
+        Assert.Empty(slots.Except(after.Slots));
+        Assert.Equal(6, after.Slots.Count(s => s.Course == "CHEM102"));
+        Assert.Equal("term.ics", after.Source);
     }
 
     [Fact]

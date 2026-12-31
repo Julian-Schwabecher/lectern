@@ -29,13 +29,12 @@ public sealed partial class Schedule : ISchedule, ITimetable
     HashSet<string> _folders = [];
     HashSet<string>? _recorded, _matched;
     (DateTime? Start, string? Name, ClassSlot? Slot) _active;
-    Reading? _pending;
     bool _changed;
     string? _signature;
 
-    public Schedule(LecternPaths paths, TimeProvider? clock = null, IPageReader? pages = null)
+    public Schedule(LecternPaths paths, TimeProvider? clock = null, IPageReader? pages = null, IRecycleBin? bin = null)
     {
-        _pages = pages;
+        (_pages, _bin) = (pages, bin);
         _paths = paths;
         _clock = clock ?? TimeProvider.System;
         _scanner = new(paths);
@@ -55,7 +54,7 @@ public sealed partial class Schedule : ISchedule, ITimetable
     sealed record Upload(string FileName, string Text, string? StartDate = null, string? EndDate = null, List<Row>? Rows = null, List<string>? Seen = null);
 
     /// <summary>A row of the table. Of: it is as the calendar file has it, so the file's own dates count and not every week;
-    /// these are its events there. Dates: the days it is on, where that is not every week from the first day to the last.</summary>
+    /// these are its events there. Dates: the days it is on, where that is not every week. Its first and last day can be others.</summary>
     sealed record Row(string Class, string Course, DayOfWeek Day, string Start, string End, string? Room, string Kind, string? From, string? Until,
         List<string>? Of = null, List<string>? Dates = null);
 
@@ -76,54 +75,6 @@ public sealed partial class Schedule : ISchedule, ITimetable
 
     /// <summary>Every class and event of the timetable with its date, oldest first.</summary>
     public IReadOnlyList<ClassSlot> Slots => With(b => b.Slots);
-
-    public void Save(IReadOnlyList<ClassTime> times)
-    {
-        lock (_gate)
-        {
-            Look(force: true);
-            if (times.Count == 0)
-            {
-                foreach (var file in (string[])[UploadFile, Cache("classes.json"), Cache("past-classes.json"), Cache("class-list.json")])
-                    if (File.Exists(file)) Files.Retry(() => File.Delete(file));
-                StopCalendar();
-                (_upload, _uploadStamp, _pending, _built, _recorded) = (null, "", null, null, null);
-                (_signature, _matched) = ("", null);
-                _changed = true;
-            }
-            else
-            {
-                // The table comes from the file that was just read, or is the one in use with changes made to it.
-                // Only a calendar file is read again later. Of the others the rows say everything.
-                var current = _upload is { Text.Length: > 0 } old && IsCalendar(old.Text) ? new Reading(old.FileName, old.Text, RowsOf(FromCalendar(old.Text))) : null;
-                var pending = _pending is { } p && IsCalendar(p.Text) ? p : null;
-                var from = pending is not null && (current is null || Matching(times, pending) >= Matching(times, current)) ? pending : current;
-                if (from is not null && Matching(times, from) == 0) from = null;
-                List<Listed> others = [.. new[] { _pending, current }.OfType<Reading>().Where(x => x != from).SelectMany(x => x.Rows)];
-                var rows = times.Select(t =>
-                {
-                    var read = from is null ? null : Original(t, from.Rows);
-                    var other = read is null ? Original(t, others) : null;
-                    var (cls, course) = (read ?? other) is { } known ? (t.Class, known.Course) : Resolve(t.Class);
-                    var row = new Row(cls, course, t.Day, Clock(t.Start), Clock(t.End), Blank(t.Room), t.Kind?.ToLowerInvariant() ?? "lecture",
-                        // Of a file's row only dates that were narrowed are kept: the file's own move with the time zone.
-                        // A typed row without a first day starts today, and stays there when the table is saved again.
-                        Day(read is null ? t.From ?? (other is null ? DateOnly.FromDateTime(LocalNow) : LookBack) : t.From != read.Time.From ? t.From : null), Day(read is null || t.Until != read.Time.Until ? t.Until : null),
-                        read?.Slots.Select(f => f.Source).Distinct().ToList());
-                    return read is null ? row with { Dates = Days(row, others) } : row;
-                }).ToList();
-                var named = from ?? (_pending is not null && Matching(times, _pending) > 0 ? _pending : null);
-                var upload = new Upload(named?.Name ?? (_pending is null && _upload is not null ? _upload.FileName : Typed), named?.Text ?? "", Rows: rows,
-                    Seen: from?.Rows.SelectMany(r => r.Slots).Select(f => f.Source).Distinct().ToList());
-                Files.WriteJson(UploadFile, JsonSerializer.SerializeToNode(upload, Compact));
-                (_upload, _uploadStamp, _pending, _built, _recorded) = (upload, Stamp(UploadFile), null, null, null);
-                (_signature, _matched) = (null, null);   // Save tells once
-                Current();
-                _changed = true;
-            }
-        }
-        Tell();
-    }
 
     public IReadOnlyList<Session> Between(DateTime from, DateTime to) =>
         With(b => (IReadOnlyList<Session>)[.. b.Slots.Where(s => s.Start >= from && s.Start < to).Select(s => AsSession(s, b))]);
@@ -281,7 +232,7 @@ public sealed partial class Schedule : ISchedule, ITimetable
         var times = new List<ClassTime>();
         if (_upload is { } upload)
         {
-            var file = IsCalendar(upload.Text) ? FromCalendar(upload.Text) : upload.Rows is null && upload.Text.Length > 0 ? FromText(upload.Text) : [];
+            var file = FileOf(upload);
             if (upload.Rows is null)
             {
                 // A timetable that the Mac saved: the classes within its term, and every event.
@@ -356,7 +307,7 @@ public sealed partial class Schedule : ISchedule, ITimetable
         var found = new List<ClassSlot>();
         var first = from ?? DateOnly.FromDateTime(today);
         var last = until ?? DateOnly.FromDateTime(today.AddDays(DaysAhead));
-        foreach (var day in row.Dates is { Count: > 0 } dates ? dates.Select(Parse).OfType<DateOnly>().Where(d => d >= first && d <= last) : EveryWeek(row.Day, first, last))
+        foreach (var day in DaysBetween(row, first, last))
         {
             var begins = day.ToDateTime(start);
             var ends = day.ToDateTime(end);
@@ -449,14 +400,6 @@ public sealed partial class Schedule : ISchedule, ITimetable
             // Monday first.
             .OrderBy(r => ((int)r.Time.Day + 6) % 7).ThenBy(r => r.Time.Start).ThenBy(r => r.Time.Class, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.Time.From),
     ];
-
-    /// <summary>The row of the file that this one still is: the same class at the same time, within its dates.</summary>
-    static Listed? Original(ClassTime t, List<Listed> rows) => rows.FirstOrDefault(r =>
-        WordLists.Fold(r.Time.Class) == WordLists.Fold(t.Class) && r.Time.Day == t.Day && Clock(r.Time.Start) == Clock(t.Start) && Clock(r.Time.End) == Clock(t.End)
-        && Blank(r.Time.Room) == Blank(t.Room) && string.Equals(r.Time.Kind ?? "", t.Kind ?? "", StringComparison.OrdinalIgnoreCase)
-        && (r.Time.From is null || t.From >= r.Time.From) && (r.Time.Until is null || t.Until <= r.Time.Until));
-
-    static int Matching(IReadOnlyList<ClassTime> times, Reading reading) => times.Count(t => Original(t, reading.Rows) is not null);
 
     /// <summary>What was typed as a class: a word list's code or nickname stands for its class.</summary>
     (string Class, string Course) Resolve(string typed)

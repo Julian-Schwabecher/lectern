@@ -59,7 +59,7 @@ public sealed partial class Schedule
             Look(force: true);
             Files.WriteJson(CalendarPath, new CalendarFile(false, CalendarNow?.Times));
             if (File.Exists(UploadFile)) Files.Retry(() => File.Delete(UploadFile));
-            (_upload, _uploadStamp, _pending) = (null, "", null);
+            (_upload, _uploadStamp) = (null, "");
             _calendar = new(false, CalendarNow?.Times);
             CalendarChanged();
         }

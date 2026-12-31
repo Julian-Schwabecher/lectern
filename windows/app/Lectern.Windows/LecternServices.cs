@@ -39,7 +39,7 @@ public sealed partial class LecternServices : IDisposable
         var paths = PathsOf.Resolve(SettingsStore.ChosenMeetings(PathsOf.Support()));
         Log.File = paths.LogFile();
         _settings = new SettingsStore(paths, options.Test ? new NoTasks() : new ScheduledTasks(), _exe);
-        _schedule = new Schedule(paths, pages: new PageReader(paths, _children));
+        _schedule = new Schedule(paths, pages: new PageReader(paths, _children), bin: new RecycleBin());
         var devices = options.FileMicrophone is { } file ? (ISoundDevices)new FileDevices(file) : new WasapiDevices();
         // First of all: from here on a leftover of the last time is on its way to the Inbox.
         Recorder = new Recorder(paths, devices, _window, new FfmpegEncoder(() => paths.Tool("ffmpeg"), _children), _schedule,

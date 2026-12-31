@@ -36,6 +36,11 @@ public partial interface ISchedule
     void Clear() => Save([]);
     /// <summary>Forgets the timetable, and takes the class times from Google Calendar.</summary>
     void UseCalendar() { }
+    /// <summary>`read`: what ReadAsync gave for this table, or null when it is the one in use with changes. The days a class was
+    /// read with are taken from there and from nowhere else.</summary>
+    void Save(IReadOnlyList<ClassTime> times, IReadOnlyList<ClassTime>? read) => Save(times);
+    /// <summary>Puts these beside the class times there are, none of which changes.</summary>
+    void Add(IReadOnlyList<ClassTime> times, IReadOnlyList<ClassTime>? read) => Save([.. Times, .. times]);
     /// <summary>Classes of this and last month that are over and have no recording, oldest first. Nothing before the first recording.</summary>
     IReadOnlyList<Session> Missed => [];
     /// <summary>What a recording that is added for this class has to say, and gives the class its word list if it has none.</summary>
