@@ -73,7 +73,7 @@ PINS = {
         "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.2/ThirdPartyNotices.txt", "0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2"),
 }
 # CC BY 4.0 asks for the name, the licence, a link to both and what was changed. The engine downloads these; none is in the installer.
-MODEL_CREDITS = """The speech models that Lectern downloads, none of which is in this folder:
+MODEL_CREDITS = """What Lectern downloads when it is asked to, none of which is in this folder:
 
 Parakeet Ultra by Moondream (https://huggingface.co/moondream/parakeet-ultra), made from Parakeet TDT 0.6B v3 by NVIDIA
 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3). Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
@@ -89,6 +89,12 @@ Cohere Transcribe 2.0 and 2.0 Nano by Cohere and Cohere Labs (https://huggingfac
 Changed: converted to GGUF with 8-bit weights by handy-computer, for PCs without an NVIDIA card.
 
 pyannote segmentation 3.0 by pyannote (https://huggingface.co/pyannote/segmentation-3.0). Licence: MIT.
+
+Qwen3-0.6B by the Qwen team (https://huggingface.co/Qwen/Qwen3-0.6B), which names lectures. Licence: Apache 2.0.
+Changed: converted to GGUF with 4-bit weights by Unsloth (https://huggingface.co/unsloth/Qwen3-0.6B-GGUF).
+
+It runs in llama.cpp, Copyright (c) 2023-2026 The ggml authors (https://github.com/ggml-org/llama.cpp). Licence: MIT,
+https://github.com/ggml-org/llama.cpp/blob/master/LICENSE. Your PC gets it from the project's own release, with the model.
 """
 INNO = (GITHUB + "jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe",
         "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0")

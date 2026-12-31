@@ -282,7 +282,7 @@ def self_tests():
 @case()
 def cloud_keys():
     "A key of a cloud client is kept for this Windows user alone, as the app writes it, and a pass gets it back."
-    box = Box("cloud")
+    box = Box("cloud keys")
     said = box.python("""
 import base64, json, subprocess, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -379,6 +379,32 @@ except tm.ModelUnavailable as e:
     true(all(line["total"] > 500_000_000 and 0 <= line["done"] <= line["total"] and line["what"] for line in first), f"progress: {first}")
     proc.kill()
     proc.wait()
+
+
+@case()
+def the_naming_model():
+    "Fetched only when asked for, it names a long lecture through the engine, and goes again with its program."
+    own = TMP / "namer modèle"   # not the shared folder: with this model there, the other cases' lectures would be named by it
+    box = Box("namer", FLUIDAUDIO_MODELS=str(own))
+    lines = box.run("download", "--namer", "--only-namer", "--progress", script="models.py", stderr=subprocess.DEVNULL).splitlines()
+    same(json.loads(lines[-1]), {"finished": True}, "the download")
+    last = json.loads(lines[-2])
+    same(last["done"], last["total"], "its progress")
+    lecture = ("Good morning everyone. The problem set is due on Friday. Today we look at the second law of thermodynamics. "
+               "Entropy of an isolated system never goes down. Heat flows from a warm body to a cold body. A heat engine "
+               "can't turn all of its heat into work, and Carnot showed how much it can at best. ") * 300   # more than it reads
+    said = box.python(f"""
+import transcribe_meetings as tm
+print(tm.local_topic({lecture!r}))
+""").splitlines()[-1]
+    true(re.search("thermo|entrop|heat|carnot", said, re.I), f"the topic: {said!r}")
+    same([p.name for p in box.caches.glob(".namer-*")], [], "files with the transcript")
+    items = json.loads(box.run("inventory", "--json", script="models.py", stderr=subprocess.DEVNULL))["items"]
+    item = next(i for i in items if i["role"] == "Lecture naming")
+    same((item["complete"], item["can_remove"], item["bytes"] > 420_000_000), (True, True, True), f"in the inventory: {item}")
+    box.run("remove", item["id"], "--json", script="models.py", stderr=subprocess.DEVNULL)
+    same([p.name for p in own.rglob("*") if p.suffix in (".gguf", ".exe", ".dll")], [], "left after removing it")
+    same(box.run("--ready", script="namer.py", code=1).strip(), "", "not ready any more")
 
 
 # ---------------------------------------------------------------- transcripts

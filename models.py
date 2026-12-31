@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import fnmatch
 import json
 import os
 import platform
@@ -46,6 +47,7 @@ import tempfile
 import threading
 import time
 import wave
+import zipfile
 from pathlib import Path
 
 # Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
@@ -321,6 +323,7 @@ HF_PREFIXES = (
     "Qwen/Qwen3-ASR",
     "mlx-community/Qwen3-0.6B",
     "Qwen/Qwen3-0.6B",
+    "unsloth/Qwen3-0.6B",
     "beshkenadze/cohere-transcribe",
     "handy-computer/cohere-transcribe",
 )
@@ -328,13 +331,13 @@ HF_PREFIXES = (
 
 def text_repo() -> str | None:
     """Hugging Face repo for the on-device lecture namer, or None."""
-    if onnx_engine():   # it needs MLX
+    if onnx_engine() and not osdep.WINDOWS:   # it needs MLX
         return None
     specs = (load_catalog() or {}).get("text") or []
     spec = next((m for m in specs if isinstance(m, dict) and m.get("id") == "qwen3-06b"), None)
     if spec is None and specs:
         spec = specs[0] if isinstance(specs[0], dict) else None
-    return _repo(spec or {}, "mlx")
+    return _repo(spec or {}, "gguf" if osdep.WINDOWS else "mlx")
 
 
 def fluidaudio_models_dir() -> Path:
@@ -506,10 +509,8 @@ def inventory(fast: str | None = None, accurate: str | None = None,
     hub = hf_hub_dir()
     items: list[dict] = []
 
-    def add(item_id: str, name: str, role: str, path: Path, in_use: bool, leftover: bool = False) -> None:
-        size = dir_bytes(path)
-        if size <= 0 and not path.exists():
-            return
+    def add(item_id: str, name: str, role: str, path: Path, in_use: bool, leftover: bool = False, more: Path | None = None) -> None:
+        size = dir_bytes(path) + (dir_bytes(more) if more else 0)
         if size <= 0:
             return
         status = "Leftover" if leftover else ("In use" if in_use else "Unused")
@@ -524,7 +525,8 @@ def inventory(fast: str | None = None, accurate: str | None = None,
             "size": format_bytes(size),
             "path": str(path),
             "can_remove": optional or not in_use,
-            "complete": not optional or namer.weights_present(item_id[3:]),   # its download may have been cut off
+            # its download may have been cut off
+            "complete": not optional or (namer.ready() if osdep.WINDOWS else namer.weights_present(item_id[3:])),
         })
 
     fast_names = {m["id"]: m.get("name") or m["id"] for m in cat.get("fast") or []}
@@ -555,13 +557,15 @@ def inventory(fast: str | None = None, accurate: str | None = None,
         add(f"hf:{repo}", name, "Accurate pass", hf_repo_dir(repo, hub), repo in in_use_repos)
     text_repos: dict[str, str] = {}
     for spec in cat.get("text") or []:
-        repo = spec.get("mlx") if isinstance(spec, dict) else None
+        repo = spec.get("gguf" if osdep.WINDOWS else "mlx") if isinstance(spec, dict) else None
         if repo:
             text_repos[repo] = spec.get("name") or repo
     namer_repo = text_repo()
     for repo, name in text_repos.items():
         seen_repos.add(repo)
-        add(f"hf:{repo}", name, "Lecture naming", hf_repo_dir(repo, hub), repo == namer_repo)
+        # On Windows its program goes with the model, in the size and in removing it
+        program = llama_root() if osdep.WINDOWS and repo == namer_repo else None
+        add(f"hf:{repo}", name, "Lecture naming", hf_repo_dir(repo, hub), repo == namer_repo, more=program)
     if hub.is_dir():
         for model_dir in sorted(hub.glob("models--*")):
             repo = hf_repo_name(model_dir.name)
@@ -643,6 +647,8 @@ def remove_model(item_id: str, fast: str | None = None, accurate: str | None = N
             else:
                 lock.unlink()
         _delete_unreferenced_hf_blobs(hub)
+    if osdep.WINDOWS and match["role"] == "Lecture naming" and llama_root().is_dir():
+        shutil.rmtree(llama_root())
     return inventory(fast, accurate, diarizer, host)
 
 
@@ -681,7 +687,7 @@ def check_revisions() -> None:
     commit = re.compile(r"[0-9a-f]{40}")
     known = (load_catalog() or {}).get("revisions") or {}
     assert known and all(commit.fullmatch(state) for state in known.values()), known
-    wanted = {spec[key] for kind in ("accurate", "text") for spec in _table(kind).values() for key in ("mlx", "cuda", "cpu") if spec.get(key)}
+    wanted = {spec[key] for kind in ("accurate", "text") for spec in _table(kind).values() for key in ("mlx", "cuda", "cpu", "gguf") if spec.get(key)}
     wanted |= {repo for repo, _ in FLUID_FILES.values()}
     assert not wanted - set(known), f"without a commit: {wanted - set(known)}"
     for repo, (state, _) in HUB_FILES.items():
@@ -707,6 +713,9 @@ def check_intel() -> None:
 def check_windows() -> None:
     global _catalog
     check_intel()
+    assert text_repo() in HUB_FILES and _table("text")["qwen3-06b"].get("for")
+    size = (LLAMA_SIZE + sum(size for size, _ in HUB_FILES[text_repo()][1].values())) / 1e6
+    assert abs(_table("text")["qwen3-06b"]["disk_mb"] - size) < 2, f"the namer is {size:.0f} MB"
     for spec in _table("accurate").values():
         if spec["id"] == "off":
             continue
@@ -1044,6 +1053,57 @@ HUB_FILES = {
         **_COHERE_SMALL, "config.json": (1_936, "257e3681520efc671c34dc065cb04efdb93cb0688ace7654ea2662e5ee506d95"),
         "model.safetensors": (912_147_414, "4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14")}),
 }
+
+
+HUB_FILES["unsloth/Qwen3-0.6B-GGUF"] = ("50968a4468ef4233ed78cd7c3de230dd1d61a56b", {   # names lectures, see namer.py
+    "Qwen3-0.6B-Q4_K_M.gguf": (396_705_472, "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a")})
+# The program that runs it: llama.cpp's own build for any x64 processor, the one of its release 1.2.0.
+LLAMA_BUILD = "b13368"
+LLAMA_URL = f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_BUILD}/llama-{LLAMA_BUILD}-bin-win-cpu-x64.zip"
+LLAMA_SIZE, LLAMA_SHA = 27_446_602, "6ddc1b22f4d41c191097cb1474e6ccc64d76f006c2b178cb04c61e64cddc103f"
+# Of its many programs, what the two that are used need. ggml picks the ggml-cpu DLL that fits the processor.
+LLAMA_KEEP = ("llama-completion.exe", "llama-completion-impl.dll", "llama-tokenize.exe", "llama-common.dll", "llama.dll", "ggml.dll",
+              "ggml-base.dll", "ggml-cpu-*.dll", "libomp.dll", "LICENSE*")
+
+
+def llama_root() -> Path:
+    return fluidaudio_models_dir() / "llama.cpp"
+
+
+def llama_dir() -> Path:
+    return llama_root() / LLAMA_BUILD
+
+
+def llama_ready() -> bool:
+    return (llama_dir() / "llama-completion.exe").is_file()   # the folder gets its name only when everything is in it
+
+
+def fetch_llama() -> None:
+    import transcribe_meetings as tm
+    archive, part = llama_root() / f"llama-{LLAMA_BUILD}.zip", llama_root() / f"{LLAMA_BUILD}.part"
+    tm._hf_download(LLAMA_URL, archive, LLAMA_SIZE, LLAMA_SHA)
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir()
+    with zipfile.ZipFile(archive) as z:
+        for name in z.namelist():
+            if "/" not in name and "\\" not in name and any(fnmatch.fnmatch(name, keep) for keep in LLAMA_KEEP):
+                z.extract(name, part)
+    shutil.rmtree(llama_dir(), ignore_errors=True)
+    osdep.replace(part, llama_dir())
+    archive.unlink()
+    for old in llama_root().iterdir():   # of an earlier version of Lectern
+        if old != llama_dir():
+            shutil.rmtree(old) if old.is_dir() else old.unlink()
+
+
+def download_pc_namer() -> None:
+    """Windows' naming model and its program. Only ever because the user asked for them."""
+    repo = text_repo()
+    with download_lock(hf_hub_dir() / ".locks" / hf_repo_dir(repo).name):
+        if not hf_snapshot_complete(repo):
+            fetch_hub_model(repo)
+        if not llama_ready():
+            fetch_llama()
 
 
 def hub_snapshot(repo: str) -> Path:
@@ -1445,10 +1505,14 @@ def accurate_here() -> bool:
 def download_models(fast: str | None = None, accurate: str | None = None,
                     diarizer: str | None = None, host: str | None = None,
                     draft_only: bool = False, dry_run: bool = False,
-                    overnight_only: bool = False, namer: bool = False, no_fast: bool = False) -> dict:
+                    overnight_only: bool = False, namer: bool = False, no_fast: bool = False, only_namer: bool = False) -> dict:
     """Fetch the models the current choice needs. Safe to call again. `no_fast`: something else makes the drafts, so only
-    the speaker labels are fetched of what a draft needs."""
+    the speaker labels are fetched of what a draft needs. `only_namer`: Windows' naming model and nothing else."""
     data = download_status(fast, accurate, diarizer, host, draft_only=draft_only, no_fast=no_fast)
+    if only_namer:
+        if not dry_run:
+            download_pc_namer()
+        return data
     if dry_run:
         if data["missing"]:
             print("missing " + ", ".join(data["missing"]))
@@ -1497,9 +1561,13 @@ def choices(host: str | None = None) -> dict:
     return out
 
 
-def wanted_files(data: dict, draft_only: bool, overnight_only: bool, no_fast: bool = False) -> list[tuple[str, Path, int]]:
+def wanted_files(data: dict, draft_only: bool, overnight_only: bool, no_fast: bool = False, only_namer: bool = False) -> list[tuple[str, Path, int]]:
     """What download_models() will fetch here and what of it is there already: (the model's name, file, size)."""
     files = []
+    if only_namer:
+        repo, name = text_repo(), _table("text")["qwen3-06b"]["name"]
+        files = [(name, hub_snapshot(repo) / file, size) for file, (size, _) in HUB_FILES[repo][1].items()]
+        return files + [(name, llama_root() / f"llama-{LLAMA_BUILD}.zip", LLAMA_SIZE)]
     if not overnight_only:
         for name, folder in ((_table("fast").get(data["fast"], {}).get("name", data["fast"]), FAST_DIRS.get(data["fast"], "")),
                              ("Speaker labels", DIARIZER_DIRS["pyannote"][0])):
@@ -1513,14 +1581,16 @@ def wanted_files(data: dict, draft_only: bool, overnight_only: bool, no_fast: bo
 
 
 def download_telling(fast: str | None, accurate: str | None, host: str | None, draft_only: bool, overnight_only: bool,
-                     no_fast: bool = False) -> int:
+                     no_fast: bool = False, only_namer: bool = False) -> int:
     """`download --progress`: JSON lines on standard output, for the app's progress bar. Everything else goes to standard error."""
     out, sys.stdout = sys.stdout, sys.stderr
     tell = lambda said: print(json.dumps(said, ensure_ascii=False), file=out, flush=True)
     over = threading.Event()
-    files = wanted_files(download_status(fast, accurate, None, host), draft_only, overnight_only, no_fast)
+    files = wanted_files(download_status(fast, accurate, None, host), draft_only, overnight_only, no_fast, only_namer)
 
     def there(path: Path, size: int) -> int:
+        if path.suffix == ".zip" and llama_ready():   # unpacked and gone
+            return size
         for name in (path, path.with_name(f"{path.name}.part")):
             with contextlib.suppress(OSError):
                 return min(size, name.stat().st_size)   # of the file, not of its folder's list, which Windows updates late
@@ -1541,7 +1611,7 @@ def download_telling(fast: str | None, accurate: str | None, host: str | None, d
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
     try:
-        download_models(fast, accurate, None, host, draft_only=draft_only, overnight_only=overnight_only, no_fast=no_fast)
+        download_models(fast, accurate, None, host, draft_only=draft_only, overnight_only=overnight_only, no_fast=no_fast, only_namer=only_namer)
         end: dict = {"finished": True}
     except Exception as e:
         print(f"models: {e}", file=sys.stderr)
@@ -1583,7 +1653,9 @@ def main(argv: list[str] | None = None) -> int:
         return there
 
     as_json, dry_run, namer, progress = flag("--json"), flag("--dry-run"), flag("--namer"), flag("--progress")
-    draft_only, overnight_only, no_fast = flag("--draft"), flag("--overnight"), flag("--no-fast")
+    draft_only, overnight_only, no_fast, only_namer = flag("--draft"), flag("--overnight"), flag("--no-fast"), flag("--only-namer")
+    if only_namer and not (osdep.WINDOWS and namer):
+        raise SystemExit("--only-namer goes with --namer, on Windows")
     fast = take("--fast")
     accurate = take("--accurate")
     diarizer = take("--diarizer")
@@ -1598,12 +1670,12 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "download" and progress:
         if not onnx_engine():
             raise SystemExit("--progress is for the engine of Windows and Intel Macs")
-        return download_telling(fast, accurate, host, draft_only, overnight_only, no_fast)
+        return download_telling(fast, accurate, host, draft_only, overnight_only, no_fast, only_namer)
     if cmd == "download":
         signal.signal(signal.SIGTERM, _stop)
         try:
             data = download_models(fast, accurate, diarizer, host, draft_only=draft_only, dry_run=dry_run,
-                                   overnight_only=overnight_only, namer=namer, no_fast=no_fast)
+                                   overnight_only=overnight_only, namer=namer, no_fast=no_fast, only_namer=only_namer)
         except Exception as e:
             print(f"models: {e}", file=sys.stderr)
             return _failure_code(e)
@@ -1640,7 +1712,7 @@ def main(argv: list[str] | None = None) -> int:
         data = prune_unused(fast, accurate, diarizer, host)
         print(json.dumps(data) if as_json else f"{data['total']} still downloaded")
         return 0
-    raise SystemExit("usage: models.py [check|choices|inventory|download [ID]|status|remove ID|prune] [--json] [--progress] [--draft|--overnight] [--no-fast] [--namer] [--dry-run] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
+    raise SystemExit("usage: models.py [check|choices|inventory|download [ID]|status|remove ID|prune] [--json] [--progress] [--draft|--overnight] [--no-fast] [--namer [--only-namer]] [--dry-run] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
 
 
 if __name__ == "__main__":

@@ -130,6 +130,23 @@ otherwise of the PC's.
 `done` and `total` are bytes over everything this command fetches. The exit code is 0, 28 when the disk is full, 75 when nothing answers (offline), 69 when the server no longer has that
 version of a model, 1 for anything else. Checking a file that has arrived takes some seconds in which `done` stands still.
 
+## Lecture names
+
+Qwen3-0.6B (4-bit GGUF) in llama.cpp's own Windows build names a lecture from its transcript. It is never fetched by itself:
+
+| Command | What it does |
+|---|---|
+| `PY ENGINE\models.py download --namer --only-namer --progress` | fetches the model and its program, 424 MB, into `Models\hub` and `Models\llama.cpp`. JSON lines and exit codes as above, and 69 when a file is gone from its server. |
+| `PY ENGINE\models.py inventory --json` | lists it with `"role": "Lecture naming"`, `can_remove` always, and `complete` false while a part is missing |
+| `PY ENGINE\models.py remove hf:unsloth/Qwen3-0.6B-GGUF --json` | deletes both |
+| `PY ENGINE\namer.py --ready` | exit 0 when both are here |
+
+A pass then asks `namer.py --topic` itself. It reads up to about 7,700 tokens of a lecture, its head and tail, and gets them in a file in
+`Caches` that is deleted, never on the command line. It runs below normal priority on 4 threads at most.
+
+For a lecture of 10,000 words that took about 40 s and 960 MB of memory (Ryzen 9 5900X with other work on it, 4 threads; the memory
+is that of llama.cpp's Linux build of the same release). Reading 12,000 tokens took twice as long, and 1.2 GB.
+
 ## Importing
 
     PY ENGINE\transcribe_meetings.py --preview-import [--from SOURCE] PATH…

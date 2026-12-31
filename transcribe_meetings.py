@@ -5649,8 +5649,9 @@ def overnight_tools_ready() -> bool:
 
 def local_topic(text: str) -> str | None:
     """A 2-6 word topic from Qwen3-0.6B, or None when the model is missing or fails.
-    First use may download the weights. Transcription never waits on a failed namer."""
-    if onnx_engine() or os.environ.get("NAMER", "1") == "0":   # it needs MLX: then the name comes from the text
+    First use may download the weights, never on Windows. Transcription never waits on a failed namer."""
+    # An Intel Mac has none: it needs MLX, and then the name comes from the text
+    if onnx_engine() and not osdep.WINDOWS or os.environ.get("NAMER", "1") == "0":
         return None
     import naming
     spoken = (text or "").strip()
@@ -5658,16 +5659,21 @@ def local_topic(text: str) -> str | None:
         return None
     script = HERE / "namer.py"
     py = VENV_PYTHON
+    if osdep.WINDOWS:   # Lectern's own Python: llama.cpp needs no venv, and there is a model only when the user asked for it
+        import namer
+        if not namer.ready():
+            return None
+        py = Path(sys.executable)
     if not script.is_file() or not py.exists():
         return None
     timeout = int(os.environ.get("NAMER_TIMEOUT", "600"))
     # While install-accurate.sh works in the venv, or after it was stopped there, what is there may do. Nothing is added.
-    fetches = venv_ready() and not on_limited_network()
+    fetches = not osdep.WINDOWS and venv_ready() and not on_limited_network()
     try:
         proc = subprocess.run(
             [str(py), str(script), "--topic"] + (["--download-if-missing"] if fetches else [])
             + ([] if languages.now == languages.ENGLISH else ["--language", languages.name(languages.now)]),
-            input=spoken, capture_output=True, text=True, timeout=timeout,
+            input=spoken, capture_output=True, text=True, errors="replace", timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         log(f"lecture naming skipped: {e}")

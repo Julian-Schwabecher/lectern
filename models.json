@@ -22,7 +22,8 @@
     "mlx-community/Qwen3-ASR-0.6B-8bit": "89e96d92ba34aca20b3e29fb10cc284097d1219f",
     "mlx-community/Qwen3-ASR-1.7B-4bit": "78a389c776a5483b2d0d4ea5494e11012e0d6159",
     "mlx-community/Qwen3-ASR-1.7B-8bit": "a8379a2e2f9e313c9292cdf1af4055ab56d50d55",
-    "mlx-community/Qwen3-ASR-1.7B-bf16": "e1f6c266914abc5a46e8756e02580f834a6cf8a7"
+    "mlx-community/Qwen3-ASR-1.7B-bf16": "e1f6c266914abc5a46e8756e02580f834a6cf8a7",
+    "unsloth/Qwen3-0.6B-GGUF": "50968a4468ef4233ed78cd7c3de230dd1d61a56b"
   },
   "languages": {
     "cohere": ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"],
@@ -319,6 +320,18 @@
         "for": "an NVIDIA card with 4 GB",
         "cuda": "CohereLabs/cohere-transcribe-2.0-nano",
         "blurb": "The same 14 languages, less exact. Takes about 2 GB of the graphics card's memory while it runs. On 17 real lectures it got 12.5% of the words wrong."
+      }
+    ],
+    "text": [
+      {
+        "id": "qwen3-06b",
+        "menu": "Qwen3-0.6B 4-bit",
+        "name": "Qwen3-0.6B 4-bit",
+        "ram_gb": 1.0,
+        "disk_mb": 424,
+        "for": "lecture names on this PC",
+        "gguf": "unsloth/Qwen3-0.6B-GGUF",
+        "blurb": "Reads a lecture transcript on this PC and writes a topic of 2 to 6 words for the file name. About 424 MB, with the program that runs it. It takes about 1 GB of memory for under a minute."
       }
     ]
   }
