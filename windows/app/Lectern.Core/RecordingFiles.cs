@@ -36,6 +36,9 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
     // Asked each time: another folder chosen in Settings counts for the recording that runs, or the engine would not find it.
     LecternPaths Paths => where();
 
+    /// <summary>Held while decks are put beside a recording or taken from it, never while they are copied there.</summary>
+    public Lock SlideGate { get; } = new();
+
     static readonly string[] Sidecars = [".marks.json", ".slot.json", ".capture.json"];
 
     public string NewRecording()
@@ -141,6 +144,8 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
             try { Files.Retry(() => File.Move(from, Beside(dest, end), overwrite: true)); }
             catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: could not take {Path.GetFileName(from)} along: {e.Message}"); }
         }
+        // Slides that find no room stay in the work folder, and the sound is saved all the same.
+        lock (SlideGate) SlideDecks.Move(wav, dest);
         // The engine waits a minute for a file that is still arriving. This one is whole.
         try { if (dest.StartsWith(Paths.Inbox, StringComparison.OrdinalIgnoreCase) && File.Exists(dest)) File.WriteAllBytes(dest + ".ready", []); }
         catch (Exception e) when (Files.IsBusy(e)) { }
@@ -211,6 +216,7 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
             if (seconds <= 0)
             {
                 TryDelete(wav);
+                SlideDecks.Discard(wav);
                 foreach (var end in Sidecars.Append(".ticket.json")) TryDelete(Beside(wav, end));
                 continue;
             }

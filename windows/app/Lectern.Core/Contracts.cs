@@ -47,16 +47,16 @@ public sealed record UnsavedRecording(string Id, string Title, DateTime StartedA
 
 public enum LectureState { Draft, Final, Failed }
 
-public sealed record Lecture(string Id, string Title, string? Class, DateTime? StartedAt, TimeSpan Duration,
+public sealed partial record Lecture(string Id, string Title, string? Class, DateTime? StartedAt, TimeSpan Duration,
     LectureState State, string JsonPath, string? AudioPath);
 
 public sealed record Word(string Text, double Start, double End, bool Uncertain);
 
-public sealed record Turn(string Speaker, double Start, double End, string Text, IReadOnlyList<Word> Words);
+public sealed partial record Turn(string Speaker, double Start, double End, string Text, IReadOnlyList<Word> Words);
 
 public sealed record TimedNote(double Time, string Label);
 
-public sealed record Transcript(Lecture Lecture, IReadOnlyList<Turn> Turns, IReadOnlyList<TimedNote> Marks,
+public sealed partial record Transcript(Lecture Lecture, IReadOnlyList<Turn> Turns, IReadOnlyList<TimedNote> Marks,
     IReadOnlyList<TimedNote> Chapters, IReadOnlyList<TimedNote> Slides, string? NotesMarkdown);
 
 public sealed record SearchHit(Lecture Lecture, double? Time, string Snippet);

@@ -141,6 +141,12 @@ public sealed class NavigationPane : ContentControl
             menu.Items.Add(item);
         }
         menu.Items.Add(new Separator());
+        if (shell.S.Library.Lectures.Any(l => l.Class == cls))
+        {
+            var hand = new MenuItem { Header = "Hand over lectures…" };
+            hand.Click += (_, _) => shell.HandOver(cls);
+            menu.Items.Add(hand);
+        }
         var words = new MenuItem { Header = "Word list…" };
         words.Click += (_, _) => { shell.ShowClass(cls); };
         menu.Items.Add(words);

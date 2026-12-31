@@ -17,7 +17,12 @@ public readonly record struct Said(int At, int Length, double Start, double End)
 
 public sealed record ReaderRow(RowKind Kind, double Time, string Speaker, bool NewSpeaker, string Text, IReadOnlyList<Stretch> Stretches, IReadOnlyList<Said> Words)
 {
-    public bool Student => ReaderText.IsStudent(Speaker);
+    /// <summary>The turn it is a part of, and which words of the turn's text: FirstToken up to, not including, EndToken.</summary>
+    public Turn? From { get; init; }
+    public int FirstToken { get; init; }
+    public int EndToken { get; init; }
+    /// <summary>By Lectern's own label, so a student who got a name is still one.</summary>
+    public bool Student => ReaderText.IsStudent(From?.Own ?? Speaker);
     public double End => Words.Count > 0 ? Words[^1].End : Time;
     /// <summary>What a screen reader says for the row.</summary>
     public override string ToString() => Kind == RowKind.Text ? $"{Speaker}, {Format.SpokenTime(Time)}: {Text}" : $"{Text}, {Format.SpokenTime(Time)}";
@@ -36,7 +41,7 @@ public sealed partial class ReaderText
     [GeneratedRegex(@"\S+")] private static partial Regex Token();
     [GeneratedRegex(@"[.,;:!?…""”)]+$")] private static partial Regex Ending();
 
-    private readonly record struct Piece(string Text, string? Latex, double Start, double End, bool Unsure, bool Sentence);
+    private readonly record struct Piece(string Text, string? Latex, double Start, double End, bool Unsure, bool Sentence, int Token, int Tokens = 1);
 
     /// <summary>Off the window's thread: a long lecture takes a moment.</summary>
     public ReaderText(Transcript transcript)
@@ -68,14 +73,14 @@ public sealed partial class ReaderText
                 var due = cut < breaks.Count && !last && pieces[i + 1].Start >= breaks[cut] && (pieces[i].Sentence || pieces[i + 1].Start > breaks[cut] + 12);
                 if (!last && !due && !(count >= Long && pieces[i].Sentence) && count < TooLong) continue;
                 Between(pieces[from].Start);
-                rows.Add(Paragraph(turn.Speaker, !talking || rows[^1].Kind == RowKind.Mark, pieces, from, i));
+                rows.Add(Paragraph(turn.Speaker, !talking || rows[^1].Kind == RowKind.Mark, pieces, from, i) with { From = turn, FirstToken = pieces[from].Token, EndToken = pieces[i].Token + pieces[i].Tokens });
                 talking = true;
                 from = i + 1;
             }
         }
         Between(double.MaxValue);
         Rows = rows;
-        Questions = [.. transcript.Turns.Where(t => IsStudent(t.Speaker)).Select(t => (t.Start, t.End, t.Text))];
+        Questions = [.. transcript.Turns.Where(t => IsStudent(t.Own)).Select(t => (t.Start, t.End, t.Text))];
     }
 
     private static ReaderRow Paragraph(string speaker, bool fresh, List<Piece> pieces, int from, int to)
@@ -114,13 +119,13 @@ public sealed partial class ReaderText
             {
                 var last = tokens[span.To - 1];
                 var shown = string.Concat(Latex.Pieces(span.Latex).Select(p => p.Text));
-                pieces.Add(new(shown, span.Latex, times[i].Start, times[span.To - 1].End, false, false));
+                pieces.Add(new(shown, span.Latex, times[i].Start, times[span.To - 1].End, false, false, i, span.To - i));
                 var ending = Ending().Match(last).Value;
                 if (ending != "") pieces[^1] = pieces[^1] with { Text = shown + ending, Sentence = ending.IndexOfAny(['.', '?', '!']) >= 0 };
                 i = span.To - 1;
                 continue;
             }
-            pieces.Add(new(tokens[i], null, times[i].Start, times[i].End, times[i].Unsure || tokens[i] == "[unclear]", tokens[i][^1] is '.' or '?' or '!'));
+            pieces.Add(new(tokens[i], null, times[i].Start, times[i].End, times[i].Unsure || tokens[i] == "[unclear]", tokens[i][^1] is '.' or '?' or '!', i));
         }
         return pieces;
     }
@@ -211,13 +216,18 @@ public sealed partial class ReaderText
     public static string Copy(IEnumerable<ReaderRow> rows)
     {
         var text = new StringBuilder();
+        var speaking = "";   // the first paragraph says who and when, wherever in a turn the selection begins
         foreach (var row in rows)
+        {
+            var fresh = row.NewSpeaker || row.Kind == RowKind.Text && row.Speaker != speaking;
+            if (row.Kind == RowKind.Text) speaking = row.Speaker;
             text.Append(row.Kind switch
             {
                 RowKind.Mark => $"[{Format.Time(row.Time)}] {Marks.Of(row.Text).Title}\n\n",
                 RowKind.Slide => $"Slides: {row.Text}\n\n",
-                _ => row.NewSpeaker ? $"{row.Speaker} [{Format.Time(row.Time)}]: {row.Text}\n\n" : $"{row.Text}\n\n",
+                _ => fresh ? $"{row.Speaker} [{Format.Time(row.Time)}]: {row.Text}\n\n" : $"{row.Text}\n\n",
             });
+        }
         return text.ToString().TrimEnd() + "\n";
     }
 }

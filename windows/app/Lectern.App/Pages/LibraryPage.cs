@@ -9,7 +9,7 @@ using Lectern.Core;
 
 namespace Lectern.App.Pages;
 
-public sealed class LibraryPage : Grid
+public sealed class LibraryPage : Grid, IKeepsChanges
 {
     private readonly IShell shell;
     private readonly LectureList list = new();
@@ -32,6 +32,7 @@ public sealed class LibraryPage : Grid
         ColumnDefinitions.Add(new());
         list.Padding = new(12, 0, 12, 0);
         list.Named("Lectures");
+        list.FileOf = l => LectureMenu.File(shell, l, "Transcript") ?? l.JsonPath;
         list.SelectionChanged += (_, _) => { if (!filling) Picked(); };
         // A click on the row that is picked already opens it again: the way back into the reader in a narrow window.
         list.PreviewMouseLeftButtonUp += (_, e) => { if (Narrow && ItemsControl.ContainerFromElement(list, (DependencyObject)e.OriginalSource) is ListBoxItem { IsSelected: true }) Picked(); };
@@ -43,7 +44,11 @@ public sealed class LibraryPage : Grid
             foreach (var item in LectureMenu.Items(shell, lecture, () => { if (reader.Lecture?.Id == lecture.Id) reader.LetGo(); })) list.ContextMenu.Items.Add(item);
         };
         list.ContextMenu = new();
-        left.Child = list;
+        hand = Ui.Button("Hand over lectures…", () => shell.HandOver(Class ?? reader.Lecture?.Class), "LinkButton", Icons.Export);
+        hand.ToolTip = "The transcripts of a class in one file, for Gemini Notebook, ChatGPT or Claude";
+        hand.HorizontalAlignment = HorizontalAlignment.Left;
+        DockPanel.SetDock(hand, Dock.Bottom);
+        left.Child = new DockPanel { Children = { hand.With(new(12, 4, 12, 8)), list } };
         left.BorderThickness = new(0, 0, 1, 0);
         left.SetResourceReference(Border.BorderBrushProperty, "DividerStrokeColorDefaultBrush");
         Children.Add(left);
@@ -53,6 +58,10 @@ public sealed class LibraryPage : Grid
         SizeChanged += (_, _) => Fit();
         this.Live(a => shell.S.Library.Changed += a, a => shell.S.Library.Changed -= a, Fill);
     }
+
+    private readonly Button hand;
+    public bool Unsaved => reader.Unsaved;
+    public Task<bool> MayLeave() => reader.MayLeave();
 
     private bool Narrow => ActualWidth < 700;
 
@@ -66,6 +75,7 @@ public sealed class LibraryPage : Grid
         ColumnDefinitions[0].Width = Narrow ? new(reading && open ? 0 : 1, GridUnitType.Star) : new(ActualWidth < 1000 ? 270 : 310);
         ColumnDefinitions[1].Width = Narrow && !(reading && open) ? new(0) : new(1, GridUnitType.Star);
         var none = list.Items.Count == 0;
+        hand.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
         SetColumn(empty, Narrow || none ? 0 : 1);
         SetColumnSpan(empty, none ? 2 : 1);
         empty.Visibility = none || (!open && !Narrow) ? Visibility.Visible : Visibility.Collapsed;
@@ -240,9 +250,45 @@ public static class LectureMenu
         none.IsEnabled = !string.IsNullOrEmpty(lecture.Class);
         move.Items.Add(none);
         yield return move;
-        yield return RecordControl.Item("Show in File Explorer", Icons.Folder, () => Lectern.App.Open.Reveal(lecture.JsonPath));
+        yield return new Separator();
+        yield return RecordControl.Item("Copy transcript", Icons.Copy, () =>
+        {
+            if (Words(File(shell, lecture, "Transcript")) is { } text) Copy(shell, text, "Copied the transcript."); else shell.Say("Its transcript can't be read just now. Try again in a moment.", Tone.Warning);
+        });
+        yield return RecordControl.Item("Hand over lectures…", Icons.Export, () => shell.HandOver(lecture.Class, lecture));
+        var show = new MenuItem { Header = "Show file", Icon = Ui.Icon(Icons.Folder) };
+        foreach (var file in Files(shell, lecture)) show.Items.Add(file);
+        yield return show;
         yield return new Separator();
         yield return RecordControl.Item("Delete…", Icons.Delete, () => _ = Delete(shell, lecture, close), "Del");
+    }
+
+    /// <summary>Each of its files, to be shown in its folder.</summary>
+    public static IEnumerable<object> Files(IShell shell, Lecture lecture)
+    {
+        var files = shell.S.Library.FilesOf(lecture);
+        if (files.Count == 0) files = [new("JSON", lecture.JsonPath)];
+        foreach (var file in files)
+        {
+            var item = RecordControl.Item(file.Title, null, () => { if (System.IO.Directory.Exists(file.Path)) Lectern.App.Open.Folder(file.Path); else Lectern.App.Open.Reveal(file.Path); });
+            item.ToolTip = file.Path;
+            yield return item;
+        }
+    }
+
+    public static string? File(IShell shell, Lecture lecture, string title) => shell.S.Library.FilesOf(lecture).FirstOrDefault(f => f.Title == title)?.Path;
+
+    /// <summary>What a file says, or null when it can't be read or is empty.</summary>
+    public static string? Words(string? file)
+    {
+        try { return file is not null && Core.Files.ReadText(file) is { Length: > 0 } text ? text : null; }
+        catch (Exception e) when (Core.Files.IsBusy(e)) { return null; }
+    }
+
+    public static void Copy(IShell shell, string text, string? message)
+    {
+        try { Clipboard.SetText(text); if (message is not null) shell.Say(message, Tone.Good); }
+        catch (System.Runtime.InteropServices.COMException) { shell.Say("Another program is using the clipboard. Try again.", Tone.Warning); }
     }
 
     public static async Task Rename(IShell shell, Lecture lecture, Action close)
@@ -294,6 +340,30 @@ public sealed class LectureList : ListBox
     }
     private ScrollViewer? Scroll => GetTemplateChild("Scroll") as ScrollViewer;
 
+    private Point? pressed;
+    /// <summary>The file a dragged row hands over: its transcript.</summary>
+    public Func<Lecture, string?> FileOf { get; set; } = l => l.JsonPath;
+
+    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        pressed = ItemsControl.ContainerFromElement(this, (DependencyObject)e.OriginalSource) is ListBoxItem { Content: Lecture } ? e.GetPosition(this) : null;
+        base.OnPreviewMouseLeftButtonDown(e);
+    }
+
+    protected override void OnPreviewMouseMove(MouseEventArgs e)
+    {
+        base.OnPreviewMouseMove(e);
+        if (e.LeftButton != MouseButtonState.Pressed || pressed is not { } from) return;
+        var by = e.GetPosition(this) - from;
+        if (Math.Abs(by.X) < SystemParameters.MinimumHorizontalDragDistance * 2 && Math.Abs(by.Y) < SystemParameters.MinimumVerticalDragDistance * 2) return;
+        pressed = null;
+        if (SelectedItem is not Lecture lecture || FileOf(lecture) is not { } file || !System.IO.File.Exists(file)) return;
+        // Copy only, or File Explorer would move the lecture away. The mark tells Lectern's own window to ignore it.
+        var data = new DataObject(DataFormats.FileDrop, new[] { file });
+        data.SetData("LecternOwn", true);
+        DragDrop.DoDragDrop(this, data, DragDropEffects.Copy);
+    }
+
     protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
     {
         base.PrepareContainerForItemOverride(element, item);
@@ -303,7 +373,7 @@ public sealed class LectureList : ListBox
         box.Padding = head ? new(12, 12, 8, 2) : item is SearchHit ? new(28, 5, 8, 5) : new(12, 8, 10, 8);
         AutomationProperties.SetName(box, item switch
         {
-            Lecture l => string.Join(", ", new[] { l.Title, l.Class ?? "Unsorted", Format.When(l.StartedAt), Format.Length(l.Duration), l.State == LectureState.Final ? "" : l.State.ToString() }.Where(p => p != "")),
+            Lecture l => string.Join(", ", new[] { l.Title, l.Class ?? "Unsorted", Format.When(l.StartedAt), Format.Length(l.Duration), l.Second ? "Second recording" : "", l.State == LectureState.Final ? "" : l.State.ToString() }.Where(p => p != "")),
             SearchHit h => $"{h.Snippet}, {Format.SpokenTime(h.Time ?? 0)}",
             _ => item.ToString() ?? "",
         });
@@ -335,7 +405,7 @@ public sealed class LectureRow : ContentControl
                 Content = line;
                 break;
             case Lecture lecture:
-                var grid = new Grid { ColumnDefinitions = { new(), new() { Width = GridLength.Auto } }, RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
+                var grid = new Grid { ColumnDefinitions = { new(), new() { Width = GridLength.Auto } }, RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
                 var title = Ui.Text(lecture.Title);
                 title.ClearValue(TextBlock.ForegroundProperty);
                 (title.LineHeight, title.MaxHeight, title.TextTrimming, title.ToolTip) = (20, 40, TextTrimming.CharacterEllipsis, lecture.Title);
@@ -351,6 +421,7 @@ public sealed class LectureRow : ContentControl
                 var under = Ui.Across(8, Ui.Dot(lecture.Class, 8), about).With(new(0, 2, 0, 0)).At(0, 1);
                 Grid.SetColumnSpan(under, 2);
                 grid.Children.Add(under);
+                if (lecture.Second) grid.Children.Add(Ui.Text("Second recording", "Quiet").At(0, 2));
                 Content = grid;
                 break;
             default: Content = null; break;

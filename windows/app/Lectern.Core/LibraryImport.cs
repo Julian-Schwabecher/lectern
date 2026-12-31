@@ -9,7 +9,8 @@ namespace Lectern.Core;
 
 public sealed partial class Library
 {
-    static readonly HashSet<string> ExportExts = new(StringComparer.OrdinalIgnoreCase)
+    /// <summary>What another app exports: transcripts, and zips of them.</summary>
+    public static readonly IReadOnlySet<string> ExportExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         ".docx", ".doc", ".rtf", ".txt", ".md", ".srt", ".vtt", ".sbv", ".json", ".csv", ".zip",   // import_transfer.py
     };
@@ -32,18 +33,41 @@ public sealed partial class Library
         finally
         {
             // Also when some of the files could not be taken: the others are there.
-            if (landed > 0)
-                try { Imported?.Invoke(); }
-                catch (Exception e) { Log.Write($"library: {e}"); }
+            if (landed > 0) Arrived();
         }
     });
 
-    void Import(IReadOnlyList<string> files, string? toClass, ref int landed)
+    void Arrived()
+    {
+        try { Imported?.Invoke(); }
+        catch (Exception e) { Log.Write($"library: {e}"); }
+    }
+
+    /// <summary>The engine takes a folder in the Inbox for the class of what is in it.</summary>
+    string InboxFor(string? toClass)
     {
         var cls = string.IsNullOrWhiteSpace(toClass) ? null
             : _state.Classes.FirstOrDefault(c => LibraryNames.Same(c, toClass.Trim())) ?? Files.SafeName(toClass);
-        // The engine takes a folder in the Inbox for the class of what is in it.
-        var inbox = string.IsNullOrEmpty(cls) ? _paths.Inbox : Path.Combine(_paths.Inbox, cls);
+        return string.IsNullOrEmpty(cls) ? _paths.Inbox : Path.Combine(_paths.Inbox, cls);
+    }
+
+    void MakeRoom(string inbox, IEnumerable<string> paths)
+    {
+        var need = paths.SelectMany(LibraryChange.Inside).Sum(f => new FileInfo(f).Length);
+        try { Directory.CreateDirectory(inbox); }
+        catch (Exception e) when (Files.IsBusy(e))
+        {
+            throw new InvalidOperationException("The recordings folder can't be reached. Is its disk connected?", e);
+        }
+        if (FreeBytes(inbox) is { } free && free < need + 200_000_000)
+            throw new InvalidOperationException("There is not enough room on this disk for these files.");
+    }
+
+    bool HasImporter => RunImporter != null || HasEngine;
+
+    void Import(IReadOnlyList<string> files, string? toClass, ref int landed)
+    {
+        var inbox = InboxFor(toClass);
         List<string> recordings = [], exports = [], problems = [];
         foreach (var file in files)
         {
@@ -55,19 +79,9 @@ public sealed partial class Library
         }
 
         var all = recordings.Concat(exports).ToList();
-        if (all.Count > 0)
-        {
-            var need = all.SelectMany(LibraryChange.Inside).Sum(f => new FileInfo(f).Length);
-            try { Directory.CreateDirectory(inbox); }
-            catch (Exception e) when (Files.IsBusy(e))
-            {
-                throw new InvalidOperationException("The recordings folder can't be reached. Is its disk connected?", e);
-            }
-            if (FreeBytes(inbox) is { } free && free < need + 200_000_000)
-                throw new InvalidOperationException("There is not enough room on this disk for these files.");
-        }
+        if (all.Count > 0) MakeRoom(inbox, all);
 
-        if (exports.Count > 0 && RunImporter == null && !(File.Exists(_paths.Python()) && File.Exists(_paths.Script())))
+        if (exports.Count > 0 && !HasImporter)
         {
             problems.AddRange(exports.Select(e => $"Lectern's engine is not installed, so it can't read {Path.GetFileName(e)}."));
             exports = [];
@@ -130,36 +144,49 @@ public sealed partial class Library
         }
     }
 
-    void ImportExports(List<string> paths, string inbox, List<string> problems, ref int landed)
+    /// <summary>The engine imports into a folder of its own, `read` gets its report, and what it staged lands in the Inbox.</summary>
+    void Staged(string source, IReadOnlyList<string> arguments, string inbox, Action<JsonObject> read, ref int landed)
     {
         var staging = Path.Combine(_paths.Meetings, $".import-{Guid.NewGuid():N}");
         try
         {
             Directory.CreateDirectory(staging);
-            var said = (RunImporter ?? RunEngine)(["--import-inbox", "--later", "--from", "auto", .. paths], staging);
+            IReadOnlyList<string> all = ["--import-inbox", "--later", "--from", source, .. arguments];
+            var said = RunImporter is { } run ? run(all, staging) : RunEngine(all, staging);
             var at = said.IndexOf('{');
             if (at < 0 || JsonNode.Parse(said[at..]) is not JsonObject report) throw new JsonException("no report");
-            var chosen = paths.Select(p => LibraryNames.Key(Path.GetFileName(p))).ToHashSet();
-            var before = problems.Count;
-            foreach (var key in new[] { "failed", "skipped" })
-                foreach (var row in report[key] as JsonArray ?? [])
-                    // The importer also lists what lay beside a chosen file. Only what was chosen is worth a word.
-                    if (Said(row, "title") is { } title && (key == "failed" || chosen.Contains(LibraryNames.Key(title))))
-                        problems.Add($"Lectern couldn't add {title}: {Said(row, "why")?.TrimEnd('.')}.");
-            if ((report["landed"] as JsonArray)?.Count is not > 0 && problems.Count == before)
-                problems.Add($"Nothing in {string.Join(", ", paths.Select(Path.GetFileName))} could be imported.");
+            read(report);
             var staged = Path.Combine(staging, "Inbox");
             if (Directory.Exists(staged)) Land(staged, inbox, ref landed);
-        }
-        catch (Exception e) when (e is JsonException or System.ComponentModel.Win32Exception || Files.IsBusy(e))
-        {
-            Log.Write($"import failed: {e.Message}");
-            problems.Add("The import failed. The log says why.");
         }
         finally
         {
             try { Directory.Delete(staging, recursive: true); }
             catch (Exception e) when (Files.IsBusy(e)) { }
+        }
+    }
+
+    void ImportExports(List<string> paths, string inbox, List<string> problems, ref int landed)
+    {
+        try
+        {
+            Staged("auto", paths, inbox, report =>
+            {
+                var chosen = paths.Select(p => LibraryNames.Key(Path.GetFileName(p))).ToHashSet();
+                var before = problems.Count;
+                foreach (var key in new[] { "failed", "skipped" })
+                    foreach (var row in report[key] as JsonArray ?? [])
+                        // The importer also lists what lay beside a chosen file. Only what was chosen is worth a word.
+                        if (Said(row, "title") is { } title && (key == "failed" || chosen.Contains(LibraryNames.Key(title))))
+                            problems.Add($"Lectern couldn't add {title}: {Said(row, "why")?.TrimEnd('.')}.");
+                if ((report["landed"] as JsonArray)?.Count is not > 0 && problems.Count == before)
+                    problems.Add($"Nothing in {string.Join(", ", paths.Select(Path.GetFileName))} could be imported.");
+            }, ref landed);
+        }
+        catch (Exception e) when (e is JsonException or System.ComponentModel.Win32Exception || Files.IsBusy(e))
+        {
+            Log.Write($"import failed: {e.Message}");
+            problems.Add("The import failed. The log says why.");
         }
     }
 
@@ -197,27 +224,5 @@ public sealed partial class Library
             Files.Retry(() => File.Move(Path.Combine(staged, file), Path.Combine(inbox, Numbered(file, number)), overwrite: false));
             landed++;
         }
-    }
-
-    string RunEngine(IReadOnlyList<string> arguments, string meetings)
-    {
-        var start = new ProcessStartInfo(_paths.Python())
-        {
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        start.ArgumentList.Add(_paths.Script());
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        start.Environment["MEETINGS_DIR"] = meetings;
-        start.Environment["LECTERN_SUPPORT"] = _paths.Support;
-        start.Environment["PYTHONUTF8"] = "1";
-        using var engine = Process.Start(start)!;
-        _children?.Adopt(engine);
-        var log = engine.StandardError.ReadToEndAsync();
-        var said = engine.StandardOutput.ReadToEnd();
-        engine.WaitForExit();
-        foreach (var line in log.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Log.Write(line.TrimEnd());
-        return said;
     }
 }

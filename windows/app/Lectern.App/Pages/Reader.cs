@@ -14,7 +14,7 @@ using Lectern.Core;
 
 namespace Lectern.App.Pages;
 
-public sealed class Reader : Grid, IReaderState
+public sealed partial class Reader : Grid, IReaderState
 {
     /// <summary>A test puts a silent one here.</summary>
     public static Func<IPlayer> NewPlayer { get; set; } = () => new Player();
@@ -23,11 +23,11 @@ public sealed class Reader : Grid, IReaderState
     private static readonly double[] speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
 
     private readonly IShell shell;
-    private readonly TextBlock title = Ui.Text("", "LargeTitle"), about = Ui.Text("", "Quiet"), clock = Ui.Text("00:00", "Quiet"), length = Ui.Text("", "Quiet"), noSound = Ui.Text("", "Quiet");
+    private readonly TextBlock title = Ui.Text("", "LargeTitle"), about = Ui.Text("", "Quiet"), clock = Ui.Text("00:00", "Quiet"), length = Ui.Text("", "Quiet"), noSound = Ui.Text("", "Quiet"), more = Ui.Text("", "Quiet");
     private readonly StackPanel line = new() { Orientation = Orientation.Horizontal };
     private readonly Grid bar = new();
     private readonly Timeline timeline = new();
-    private readonly Button play, speed, contentsButton;
+    private readonly Button play, speed, contentsButton, copy;
     private readonly ListBox list = new() { SelectionMode = SelectionMode.Extended };
     private readonly ListBox contents = new();
     private readonly Border side = new();
@@ -63,6 +63,7 @@ public sealed class Reader : Grid, IReaderState
         RowDefinitions.Add(new() { Height = GridLength.Auto });
         RowDefinitions.Add(new() { Height = GridLength.Auto });
         RowDefinitions.Add(new());
+        RowDefinitions.Add(new() { Height = GridLength.Auto });
 
         Back = Ui.IconButton(Icons.Back, "Back to the list", () => BackAsked?.Invoke());
         Back.VerticalAlignment = VerticalAlignment.Top;
@@ -74,6 +75,9 @@ public sealed class Reader : Grid, IReaderState
         about.VerticalAlignment = VerticalAlignment.Center;
         head.Children.Add(names.At(1));
         names.Children.Add(line);
+        more.Margin = new(0, 4, 0, 0);
+        (more.MaxHeight, more.TextTrimming, more.Visibility) = (36, TextTrimming.CharacterEllipsis, Visibility.Collapsed);
+        names.Children.Add(more);
 
         var tools = new WrapPanel { Margin = new(-8, 6, 0, 0) };
         transcriptTab = Tab("Transcript", true);
@@ -83,12 +87,17 @@ public sealed class Reader : Grid, IReaderState
         tabs.Margin = new(0, 0, 12, 0);
         tools.Children.Add(tabs);
         tools.Children.Add(Ui.IconButton(Icons.Search, "Find in this lecture (Ctrl+F)", () => Find()));
-        tools.Children.Add(Ui.IconButton(Icons.Copy, "Copy transcript", CopyAll));
-        tools.Children.Add(Ui.IconButton(Icons.Folder, "Show in File Explorer", () => { if (Lecture is { } l) Lectern.App.Open.Reveal(l.JsonPath); }));
-        var more = Ui.IconButton(Icons.More, "More", () => { });
-        more.Click += (_, _) => { if (Lecture is { } l) RecordControl.Menu(more, LectureMenu.Items(shell, l, LetGo)); };
-        tools.Children.Add(more);
-        contentsButton = Ui.IconButton(Icons.Contents, "Contents", ToggleContents);
+        tools.Children.Add(Ui.IconButton(Icons.Edit, "Correct paragraph (Ctrl+Shift+E)", CorrectParagraph));
+        BuildSlides(tools);
+        tools.Children.Add(copy = Ui.IconButton(Icons.Copy, "Copy transcript (Ctrl+Shift+C)", CopyAll));
+        tools.Children.Add(Ui.IconButton(Icons.Share, "Share", ShareShown));
+        var show = Ui.IconButton(Icons.Folder, "Show file", () => { });
+        show.Click += (_, _) => { if (Lecture is { } l) RecordControl.Menu(show, LectureMenu.Files(shell, l)); };
+        tools.Children.Add(show);
+        var menuButton = Ui.IconButton(Icons.More, "More", () => { });
+        menuButton.Click += (_, _) => { if (Lecture is { } l) RecordControl.Menu(menuButton, LectureMenu.Items(shell, l, LetGo)); };
+        tools.Children.Add(menuButton);
+        contentsButton = Ui.IconButton(Icons.Contents, "Contents (Ctrl+Shift+O)", ToggleContents);
         tools.Children.Add(contentsButton);
         names.Children.Add(tools);
         Children.Add(head);
@@ -142,10 +151,14 @@ public sealed class Reader : Grid, IReaderState
         list.PreviewMouseWheel += (_, _) => follow = false;
         list.AddHandler(ScrollBar.ScrollEvent, new ScrollEventHandler((_, _) => follow = false));
         list.KeyDown += OnListKey;
-        list.ContextMenuOpening += (_, _) => { };
         var menu = new ContextMenu();
-        menu.Items.Add(RecordControl.Item("Play from here", Icons.Play, () => { if (list.SelectedItem is ReaderRow r) Hear(r.Time); }, "Enter"));
-        menu.Items.Add(RecordControl.Item("Copy", Icons.Copy, CopyPicked, "Ctrl+C"));
+        list.ContextMenuOpening += (_, e) =>
+        {
+            // With the menu key there is no pointer to go by.
+            clicked = e.CursorLeft < 0 ? -1 : WordUnderPointer();
+            FillMenu(menu);
+            if (menu.Items.Count == 0) e.Handled = true;
+        };
         list.ContextMenu = menu;
         list.CommandBindings.Add(new(ApplicationCommands.Copy, (_, _) => CopyPicked()));
         var under = new Grid { Children = { list, notes } };
@@ -164,8 +177,11 @@ public sealed class Reader : Grid, IReaderState
         side.SetResourceReference(Border.BorderBrushProperty, "DividerStrokeColorDefaultBrush");
         side.Width = 220;
         SetColumn(side, 1);
-        SetRowSpan(side, 4);
+        SetRowSpan(side, 5);
         Children.Add(side);
+        SetRow(foot, 4);
+        Children.Add(foot);
+        Children.Add(deckDrop);
         var floating = new Border { Width = 300, MaxHeight = 420, CornerRadius = new(8), BorderThickness = new(1), Margin = new(8) };
         floating.SetResourceReference(Border.BackgroundProperty, "PaneSolidBrush");
         floating.SetResourceReference(Border.BorderBrushProperty, "SurfaceStrokeColorDefaultBrush");
@@ -193,6 +209,9 @@ public sealed class Reader : Grid, IReaderState
         var on = notesTab.IsChecked == true && Text?.Transcript.NotesMarkdown is not null;
         list.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         notes.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        var what = on ? "Copy notes (Ctrl+Shift+C)" : "Copy transcript (Ctrl+Shift+C)";
+        copy.ToolTip = what;
+        AutomationProperties.SetName(copy, what);
         if (on && notes.Content is null && Text?.Transcript.NotesMarkdown is { } markdown)
         {
             var page = Markdown.Build(markdown);
@@ -207,8 +226,19 @@ public sealed class Reader : Grid, IReaderState
     /// <summary>`at`: go to this moment. `find`: what was searched for, marked in the text.</summary>
     public async Task Open(Lecture lecture, double? at = null, string? find = null)
     {
-        var mine = ++turn;
         var again = Lecture?.Id == lecture.Id;
+        if (again && editor is not null && at is null && find is null)
+        {
+            // Written again while somebody types: the page waits until that is saved or cancelled.
+            Lecture = lecture;
+            Head(lecture);
+            waiting = true;
+            return;
+        }
+        LeaveEditor();
+        waiting = false;
+        if (!again) { foot.Content = null; undo.Clear(); redo.Clear(); }
+        var mine = ++turn;
         var (place, was) = (again ? Now : 0, player is { Playing: true } && again);
         if (!again) { LetGo(); ShowFind(false); transcriptTab.IsChecked = true; }
         Lecture = lecture;
@@ -220,6 +250,7 @@ public sealed class Reader : Grid, IReaderState
             if (mine != turn) return;
             Text = null;
             list.ItemsSource = null;
+            notices.Children.Clear();
             Sound(null);
             noSound.Visibility = Visibility.Visible;
             noSound.Text = e is InvalidOperationException or IOException ? e.Message : "This lecture can't be read just now. Try again in a moment.";
@@ -229,6 +260,9 @@ public sealed class Reader : Grid, IReaderState
         if (mine != turn) return;
         var top = again ? Top() : null;
         Text = text;
+        settling?.Invoke(text);
+        Head(lecture);
+        FillNotices(text.Transcript);
         said = (-1, -1);
         found = [];
         notes.Content = null;
@@ -251,6 +285,7 @@ public sealed class Reader : Grid, IReaderState
         else if (at is { } time) GoTo(time, play: false);
         else if (again) { GoTo(place, play: was, scroll: false); if (top is not null) Scroll(text.RowAt(top.Time)); }
         else { timeline.Time = 0; clock.Text = Format.Time(0); if (text.Rows.Count > 0) list.ScrollIntoView(text.Rows[0]); }
+        Again();
     }
 
     private void Head(Lecture lecture)
@@ -261,6 +296,10 @@ public sealed class Reader : Grid, IReaderState
         line.Children.Add(Ui.Dot(lecture.Class));
         line.Children.Add(about.With(new(8, 0, 10, 0)));
         line.Children.Add(LectureRow.Badge(lecture.State));
+        var decks = Text?.Transcript is { } t && t.Lecture.Id == lecture.Id && t.Decks.Count > 0 ? "Slides: " + string.Join(", ", t.Decks) : null;
+        more.Text = Format.Join(lecture.Second ? "Second recording" : lecture.Quality is { } q ? $"Audio {q}" : lecture.Imported ? "Imported text" : null, decks);
+        more.ToolTip = more.Text;
+        more.Visibility = more.Text == "" ? Visibility.Collapsed : Visibility.Visible;
         var badge = (Border)line.Children[2];
         badge.ToolTip = lecture.State switch
         {
@@ -279,7 +318,7 @@ public sealed class Reader : Grid, IReaderState
         return null;
     }
 
-    public void Clear() { turn++; LetGo(); (Lecture, Text) = (null, null); list.ItemsSource = null; }
+    public void Clear() { LeaveEditor(); turn++; LetGo(); (Lecture, Text) = (null, null); list.ItemsSource = null; foot.Content = null; notices.Children.Clear(); undo.Clear(); redo.Clear(); }
 
     /// <summary>Its colours are made again.</summary>
     public void Recolour()
@@ -470,11 +509,20 @@ public sealed class Reader : Grid, IReaderState
         if (Lecture is null) return false;
         var typing = Keyboard.FocusedElement is TextBoxBase;
         var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
+        var both = Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift);
+        if (editor?.IsKeyboardFocusWithin == true && e.Key is Key.Escape or Key.Enter) return false;   // its own
         switch (e.Key)
         {
             case Key.Space when !typing && Keyboard.Modifiers == ModifierKeys.None && Keyboard.FocusedElement is not (ButtonBase or ComboBox): Toggle(); return true;
             case Key.Left when ctrl && !typing: Seek(Now - 15); return true;
             case Key.Right when ctrl && !typing: Seek(Now + 15); return true;
+            case Key.Down when ctrl && !typing: StepMark(1); return true;
+            case Key.Up when ctrl && !typing: StepMark(-1); return true;
+            case Key.E when both: CorrectParagraph(); return true;
+            case Key.C when both: CopyAll(); return true;
+            case Key.O when both: ToggleContents(); return true;
+            case Key.Z when ctrl && !typing: _ = Step(undo, Way.Undo); return true;
+            case Key.Y when ctrl && !typing: _ = Step(redo, Way.Redo); return true;
             case Key.OemPlus or Key.Add when ctrl: Resize(1); return true;
             case Key.OemMinus or Key.Subtract when ctrl: Resize(-1); return true;
             case Key.D0 or Key.NumPad0 when ctrl: Resize(0); return true;
@@ -484,10 +532,22 @@ public sealed class Reader : Grid, IReaderState
         }
     }
 
+    private bool ShowsNotes => notes.Visibility == Visibility.Visible;
+
+    /// <summary>The Markdown file behind what is shown: the notes while they are open, else the transcript.</summary>
+    private string? ShownFile() => Lecture is { } l ? LectureMenu.File(shell, l, ShowsNotes ? "Notes" : "Transcript") : null;
+
+    /// <summary>As the file has it. What is on the page only where there is no file.</summary>
     private void CopyAll()
     {
         if (Text is null) return;
-        Put(notes.Visibility == Visibility.Visible ? Text.Transcript.NotesMarkdown! : ReaderText.Copy(Text.Rows), notes.Visibility == Visibility.Visible ? "Copied the notes." : "Copied the transcript.");
+        Put(LectureMenu.Words(ShownFile()) ?? (ShowsNotes ? Text.Transcript.NotesMarkdown! : ReaderText.Copy(Text.Rows)), ShowsNotes ? "Copied the notes." : "Copied the transcript.");
+    }
+
+    private void ShareShown()
+    {
+        if (Lecture is not { } l || Window.GetWindow(this) is not { } window) return;
+        if (ShownFile() is { } file) Share.Files(window, [file], l.Title); else shell.Say("There is no file of this lecture to share.", Tone.Warning);
     }
 
     private void CopyPicked()
@@ -496,11 +556,7 @@ public sealed class Reader : Grid, IReaderState
         if (rows.Count > 0) Put(ReaderText.Copy(rows), null);
     }
 
-    private void Put(string text, string? message)
-    {
-        try { Clipboard.SetText(text); if (message is not null) shell.Say(message, Tone.Good); }
-        catch (System.Runtime.InteropServices.COMException) { shell.Say("Another program is using the clipboard. Try again.", Tone.Warning); }
-    }
+    private void Put(string text, string? message) => LectureMenu.Copy(shell, text, message);
 
     // MARK: find in this lecture
 
@@ -514,8 +570,9 @@ public sealed class Reader : Grid, IReaderState
         var row = Ui.Across(8, findBox, findCount, Ui.IconButton(Icons.Up, "Previous (Shift+F3)", () => Step(-1)), Ui.IconButton(Icons.Down, "Next (F3)", () => Step(1)), Ui.IconButton(Icons.Close, "Close", () => ShowFind(false)));
         findBar.Child = row;
         findBar.Padding = new(24, 0, 16, 8);
-        SetRow(findBar, 2);
-        Children.Add(findBar);
+        var over = new StackPanel { Children = { findBar, notices } };
+        SetRow(over, 2);
+        Children.Add(over);
     }
 
     public bool Find()

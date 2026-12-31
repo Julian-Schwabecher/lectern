@@ -88,6 +88,8 @@ public sealed class WindowState
     public double Speed { get; set; } = 1;
     /// <summary>Said once: that the app stays in the notification area.</summary>
     public bool SaidItStays { get; set; }
+    /// <summary>Said once: that the study tools run in the cloud.</summary>
+    public bool HandOverNoted { get; set; }
 
     private string? file;
 

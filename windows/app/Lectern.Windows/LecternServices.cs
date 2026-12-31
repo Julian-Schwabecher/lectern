@@ -68,6 +68,7 @@ public sealed partial class LecternServices : IDisposable
         StartStudy();
         StartModels();
         StartApp();
+        StartLibrary();
         _settings.Changed += Apply;
         _window.ShortcutPressed += Shortcut;
         _minute = new Timer(_ => Remind(), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15));
@@ -93,6 +94,8 @@ public sealed partial class LecternServices : IDisposable
     partial void StopModels();
     partial void StartApp();
     partial void StopApp();
+    partial void StartLibrary();
+    partial void StopLibrary();
 
     sealed class NoTasks : IScheduledTasks
     {
@@ -175,6 +178,7 @@ public sealed partial class LecternServices : IDisposable
         StopStudy();
         StopModels();
         StopApp();
+        StopLibrary();
         _notifications.Hide("reminder");
         _notifications.Hide("rest");
         _engine.Dispose();
