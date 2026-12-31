@@ -2,7 +2,7 @@
 
 See what stays on the Mac, and which optional extras send data elsewhere.
 
-By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account. The [link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad), off until you turn it on, also stores data in your private iCloud database.
+By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account. The [link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad), which can't be turned on in 0.0.22 yet, will also store data in your private iCloud database.
 
 <span id="default-everything-stays-on-this-mac"></span>
 

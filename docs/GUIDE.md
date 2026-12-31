@@ -27,8 +27,8 @@ folder, the audio leaves the Mac only if you name a GPU machine in Settings → 
 then the accurate pass runs there, and the audio goes there over SSH. A cloud client
 in **Settings → Models** is the other way audio can leave: the pass you assign it to is
 sent to that API, and speaker labels still run on this Mac. The
-[link to your iPhone and iPad](#recordings-from-your-iphone-or-ipad), off until you turn it on,
-stores data in your private iCloud database, whichever recordings folder you chose.
+[link to your iPhone and iPad](#recordings-from-your-iphone-or-ipad), which can't be turned on in
+0.0.22 yet, will store data in your private iCloud database, whichever recordings folder you chose.
 
 Two optional steps call out, and both are off unless you tick them on the Claude page of
 Settings → General: sorting a recording into its class with Claude Haiku (`CLASSIFIER=haiku`: about
@@ -72,8 +72,7 @@ Lectern downloads them in the background after the first launch's two questions.
 token needed.
 
 **Lectern runs on a Mac.** It is built around one MacBook that records and transcribes. A recording
-from your iPhone or iPad can come through your private iCloud: see
-[iPhone and iPad](#iphone-and-ipad).
+from another device can be copied into its Inbox: see [iPhone and iPad](#iphone-and-ipad).
 
 ## Install (once, on the Mac)
 
@@ -2314,7 +2313,7 @@ roughly 20 minutes.
 ## iPhone and iPad
 
 Lectern itself runs only on a Mac. [Recordings from your iPhone or iPad](#recordings-from-your-iphone-or-ipad)
-can come through your private iCloud, once you turn that on. Earlier versions had two
+through your private iCloud are planned, and can't be turned on in 0.0.22 yet. Earlier versions had two
 iPhone/iPad pieces, both removed in December 2026 and kept only in the git history:
 
 - **The Voice Memos importer** (`importer/`, `VoiceMemoImporter.app`), which copied memos

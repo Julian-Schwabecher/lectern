@@ -8,7 +8,7 @@ Lectern runs on a Mac with Apple Silicon (M1 or later) and macOS 14 or later. **
 
 If it shows an Intel processor, take [Lectern-Intel.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern-Intel.dmg) instead. That version records by day and transcribes only at night. It has one model, about 0.8 GB with its tools, so the table below is not for it. Read [Lectern on an Intel Mac](intel.html) next to this page.
 
-Lectern itself doesn't run on an iPhone or iPad, but recordings from yours can [come through iCloud](platforms.html).
+Lectern itself doesn't run on an iPhone or iPad, but you can [copy recordings from yours](platforms.html#copying-a-file-from-another-device) into its Inbox.
 
 Lectern brings its own Python and ffmpeg and keeps them in its own folder. Homebrew and the system Python stay as they are. You do not need a Hugging Face token.
 
