@@ -176,6 +176,33 @@ Of the Qwen3-ASR builds, 1.7B 8-bit is the one measured on the Mac: TED-LIUM 2.0
 
 The Granite and Cohere versions for the Mac that were available in September 2026 produced empty or garbled output. The Cohere 2.0 version Lectern uses now does not.
 
+## Other languages
+
+A class can have [another language than English](models.html#languages). No lecture in another language has been measured yet. What follows are sentences from [FLEURS](https://huggingface.co/datasets/google/fleurs) (Conneau et al., CC BY 4.0), read aloud by volunteers and joined into one recording of about 10 minutes for each language. The scores are percent of the words wrong, after removing capitals and punctuation, or of the characters in the languages with a star. An empty cell was not measured.
+
+| Language | Nano, draft | Cohere 2.0, accurate pass | Parakeet Ultra, draft | Qwen3-ASR 1.7B, accurate pass |
+|---|---|---|---|---|
+| Arabic | 12.6% | 11.5% |  | 17.5% |
+| Chinese * | 6.1% | 4.2% |  | 4.9% |
+| Dutch | 5.8% | 3.9% |  |  |
+| English | 4.6% | 3.4% | 5.0% | 3.7% |
+| French | 3.9% | 2.4% | 5.2% | 3.9% |
+| German | 2.7% | 2.4% | 3.4% |  |
+| Greek | 7.5% | 4.3% | 33.5% |  |
+| Italian | 2.3% | 1.9% |  |  |
+| Japanese * | 3.4% | 1.8% |  | 5.7% |
+| Korean | 11.8% | 10.8% |  | 13.0% |
+| Polish | 6.6% | 3.7% |  |  |
+| Portuguese | 5.2% | 2.2% |  |  |
+| Russian | unknown to it | unknown to it | 5.9% | 5.7% |
+| Spanish | 3.2% | 2.2% |  |  |
+| Swedish | unknown to it | unknown to it | 14.5% | 20.9% |
+| Vietnamese | 5.0% | 3.8% |  | 5.4% |
+
+The drafts are Lectern's whole draft on an M-series Mac. The accurate passes ran on a GPU at full precision, from segments that were cut at the sentences. A Mac's own accurate pass uses the same weights for Cohere: in French and Japanese, the two that were tried there, it got the same scores. For Qwen3-ASR it uses smaller builds.
+
+Ten minutes is little: a difference of a point or two between two models means nothing, and languages cannot be compared with each other this way. A lecture hall is harder than a person reading into a microphone, in any language. For Greek, choose Cohere: Parakeet Ultra leaves off the "ς" at the end of words, which makes a third of them wrong.
+
 ## What is still missing
 
 These would make the measurements on real lectures hold up better. None of them is recorded here yet:

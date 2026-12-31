@@ -22,6 +22,12 @@ what this one can run.
 `download` fetches the models the current choice needs: `--draft` only what a
 draft needs, `--overnight` only the rest. `status` reports which of those files
 are already here. The app runs both during Set up….
+
+Every download names one commit of its repository: "revisions" in models.json,
+and the addresses in ONNX_FILES and HUB_FILES. So a model changes only with a
+release of Lectern. A copy from another commit that is here already stays in
+use. The Pyannote speaker labels are FluidAudio's to fetch, and it has its own
+fixed commit for them (Repo.revision in its ModelNames.swift).
 """
 
 from __future__ import annotations
@@ -45,6 +51,7 @@ from pathlib import Path
 # Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
 # the app's signature, and macOS checks it when an update is first opened, after the agents have already run from it.
 sys.dont_write_bytecode = True
+import languages
 import osdep
 from runtime import onnx_engine
 
@@ -87,6 +94,11 @@ def load_catalog() -> dict | None:
         if onnx_engine() and _catalog.get(own):
             _catalog = {**_catalog, "default_accurate": "off", **_catalog[own]}
     return _catalog or None
+
+
+def revision(repo: str) -> str | None:
+    """The commit of a Hugging Face repository that this version of Lectern downloads. None for a model of someone's own."""
+    return ((load_catalog() or {}).get("revisions") or {}).get(repo)
 
 
 def _table(kind: str) -> dict[str, dict]:
@@ -249,6 +261,33 @@ def accurate_name() -> str | None:
     if not accurate_id or accurate_id == "off":
         return None
     return (_table("accurate").get(accurate_id) or {}).get("name")
+
+
+# ---------------------------------------------------------------- languages
+
+def languages_of(kind: str, model_id: str | None) -> set[str]:
+    """The languages one model of the catalogue writes. One that names none was made for English alone."""
+    known = (load_catalog() or {}).get("languages") or {}
+    return set(known.get((_table(kind).get(model_id or "") or {}).get("languages"), ())) or {languages.ENGLISH}
+
+
+def draft_languages(model_id: str | None = None) -> set[str]:
+    """What the draft model of this run writes. `model_id` is the one the pipeline uses where no choice was saved."""
+    return languages_of("fast", running_fast or resolve_fast(model_id or "")[0])
+
+
+def accurate_languages(backend: str) -> set[str] | None:
+    """What the accurate model writes, or None where there is no such pass to say no."""
+    if accurate_id == "off":
+        return None
+    if accurate_id:
+        return languages_of("accurate", accurate_id)
+    repo = accurate_repo(backend) or ""   # ACCURATE_MODEL can name one that is not in the catalogue
+    for model_id, spec in _table("accurate").items():
+        if repo in (spec.get("mlx"), spec.get("cuda"), spec.get("cpu")):
+            return languages_of("accurate", model_id)
+    known = (load_catalog() or {}).get("languages") or {}
+    return set(known.get("qwen" if "qwen" in repo.lower() else "cohere" if "cohere" in repo.lower() else "", ())) or {languages.ENGLISH}
 
 
 # Folders FluidAudio uses for Lectern's draft models. The 110M draft is the
@@ -620,17 +659,36 @@ def check() -> None:
     if osdep.WINDOWS:
         _catalog = None
         check_windows()
+        check_revisions()
         return
     told = os.environ.get("LECTERN_INTEL")
     try:
         for kind, look in (("1", check_intel), ("0", check_apple)):
             os.environ["LECTERN_INTEL"], _catalog = kind, None
             look()
+            check_revisions()
     finally:
         os.environ.pop("LECTERN_INTEL")
         if told is not None:
             os.environ["LECTERN_INTEL"] = told
         _catalog = None
+
+
+def check_revisions() -> None:
+    """Whatever this Lectern can download has its commit: a branch would be another model one day."""
+    commit = re.compile(r"[0-9a-f]{40}")
+    known = (load_catalog() or {}).get("revisions") or {}
+    assert known and all(commit.fullmatch(state) for state in known.values()), known
+    wanted = {spec[key] for kind in ("accurate", "text") for spec in _table(kind).values() for key in ("mlx", "cuda", "cpu") if spec.get(key)}
+    wanted |= {repo for repo, _ in FLUID_FILES.values()}
+    assert not wanted - set(known), f"without a commit: {wanted - set(known)}"
+    for repo, (state, _) in HUB_FILES.items():
+        assert known.get(repo) == state, f"{repo} has two commits"
+    for folder, files in ONNX_FILES.items():
+        for name, (where, _, _) in files.items():
+            assert commit.fullmatch(where.split("/resolve/")[1].split("/")[0]), f"{folder}/{name}"
+    for folder in FAST_DIRS.values():
+        assert folder in FLUID_FILES or folder.startswith("cohere-"), folder
 
 
 def check_intel() -> None:
@@ -857,6 +915,46 @@ def check_apple() -> None:
         warnings = []
 
 
+# What FluidAudio reads of its models that Lectern downloads itself: folder -> (repository, files and Core ML bundles).
+_PARAKEET_V3 = ("Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json")
+CTC_DIR = "parakeet-ctc-110m-coreml"   # with a class's word list, FluidAudio looks for its words with this one
+NEMOTRON_DIR, NEMOTRON_SUB = "nemotron-3-diarization", "monolithic/v2"
+FLUID_FILES = {
+    "parakeet-tdt-0.6b-v2": ("FluidInference/parakeet-tdt-0.6b-v2-coreml", (
+        "Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecision.mlmodelc", "parakeet_vocab.json")),
+    "parakeet-tdt-0.6b-v3": ("FluidInference/parakeet-tdt-0.6b-v3-coreml", _PARAKEET_V3),
+    "parakeet-ultra": ("FluidInference/parakeet-ultra-coreml", _PARAKEET_V3),
+    "parakeet-redux": ("FluidInference/parakeet-redux-coreml", _PARAKEET_V3),
+    "parakeet-tdt-ctc-110m": ("FluidInference/parakeet-tdt-ctc-110m-coreml", (
+        "Preprocessor.mlmodelc", "Decoder.mlmodelc", "JointDecision.mlmodelc", "parakeet_vocab.json")),
+    CTC_DIR: ("FluidInference/parakeet-ctc-110m-coreml", (
+        "MelSpectrogram.mlmodelc", "AudioEncoder.mlmodelc", "vocab.json", "tokenizer.json")),
+    NEMOTRON_DIR: ("FluidInference/nemotron-3-diarization-coreml", (
+        f"{NEMOTRON_SUB}/Nemotron3Diarizer_offline.mlmodelc", "learnable_sil_emb.bin")),
+}
+
+
+def fluid_ready(folder: str) -> bool:
+    """Every file FluidAudio will look for is there, and nothing of a download that was stopped. It judges the same way."""
+    root = fluidaudio_models_dir() / folder
+
+    def whole(name: str) -> bool:
+        path = root / name
+        if not name.endswith(".mlmodelc"):
+            return path.is_file() and path.stat().st_size > 0
+        return (all((path / part).is_file() and (path / part).stat().st_size for part in ("coremldata.bin", "model.mil", "weights/weight.bin"))
+                and not any(path.rglob("*.partial")))
+    try:
+        return not (root / DOWNLOADING).exists() and all(whole(name) for name in FLUID_FILES[folder][1])
+    except OSError:
+        return False
+
+
+def fluid_megabytes(folder: str) -> int:
+    """About what a download of it takes: from the catalogue for a draft model, and for the others as much as the larger one."""
+    return next((spec["disk_mb"] for name, spec in _table("fast").items() if FAST_DIRS.get(name) == folder), 210)
+
+
 COHERE_FAST = {
     "cohere-nano": ("2.0-nano", "q8", "cohere_decoder_cache_external_v5_int8.mlmodelc"),
     "cohere2": ("2.0", "f16", "cohere_decoder_cache_external_v5.mlmodelc"),
@@ -1032,7 +1130,8 @@ def download_lock(folder: Path | None = None):
 
 
 # What `download` exits with, so the app can say what went wrong.
-NO_ANSWER, NO_SPACE = 75, 28
+NO_ANSWER, NO_SPACE, GONE = 75, 28, 69
+GONE_SAID = "Hugging Face no longer has the version of it that this Lectern uses. An update of Lectern can bring another one."
 _child: subprocess.Popen | None = None
 
 
@@ -1074,6 +1173,8 @@ def _failure_code(error: BaseException) -> int:
     while cause:
         if isinstance(cause, OSError) and cause.errno == errno.ENOSPC:
             return NO_SPACE
+        if getattr(cause, "gone", False):   # ModelGone. This file can know that class by two names
+            return GONE
         cause = cause.__cause__
     for folder in (fluidaudio_models_dir(), hf_hub_dir()):
         if folder.is_dir() and shutil.disk_usage(folder).free < 200_000_000:
@@ -1104,14 +1205,15 @@ def _fetch_weights(repo: str) -> None:
     when it was cut off; this continues it. It then finds them there and adds the small files."""
     import transcribe_meetings as tm
     blobs = hf_repo_dir(repo) / "blobs"
-    big = {item["lfs"]["oid"]: item for item in tm._hf_json(f"https://huggingface.co/api/models/{repo}/tree/main?recursive=1")
+    state = revision(repo) or "main"
+    big = {item["lfs"]["oid"]: item for item in tm._hf_json(f"https://huggingface.co/api/models/{repo}/tree/{state}?recursive=1")
            if (item.get("lfs") or {}).get("oid") and item["size"] > BIG_FILE}
     for part in blobs.glob("*.part"):
         if part.stem not in big:  # of a file that has been replaced since
             part.unlink(missing_ok=True)
     for sha, item in big.items():
         if not (blobs / sha).exists():
-            tm._hf_download(f"https://huggingface.co/{repo}/resolve/main/{item['path']}", blobs / sha, item["size"], sha)
+            tm._hf_download(f"https://huggingface.co/{repo}/resolve/{state}/{item['path']}", blobs / sha, item["size"], sha)
 
 
 def fluid_bin() -> Path:
@@ -1145,13 +1247,7 @@ def fast_ready(model_id: str) -> bool:
         _kind, sub, decoder = spec
         dest = root / sub
         return cohere_complete(dest, (*COHERE_NEEDED, decoder))
-    return fluid_complete(root)
-
-
-def fast_megabytes(model_id: str) -> int:
-    """The size of a draft model, from the catalogue."""
-    resolved, _warn = resolve_fast(model_id) if model_id in _table("fast") else (model_id, None)
-    return int((_table("fast").get(resolved) or {}).get("disk_mb") or 0)
+    return fluid_ready(folder)
 
 
 PYANNOTE_NEEDED = ("Segmentation.mlmodelc", "FBank.mlmodelc", "Embedding.mlmodelc", "PldaRho.mlmodelc",
@@ -1172,9 +1268,9 @@ def diarizer_ready(kind: str) -> bool:
     kind = kind if kind in DIARIZER_DIRS else "pyannote"
     if onnx_engine():
         return onnx_ready(DIARIZER_DIRS["pyannote"][0])
-    fluid = fluidaudio_models_dir()
-    needed = PYANNOTE_NEEDED if kind == "pyannote" else ()
-    return any(fluid_complete(fluid / name, needed) for name in DIARIZER_DIRS[kind])
+    if kind == "nemotron":
+        return fluid_ready(NEMOTRON_DIR)
+    return any(fluid_complete(fluidaudio_models_dir() / name, PYANNOTE_NEEDED) for name in DIARIZER_DIRS[kind])
 
 
 def accurate_mlx_repo(accurate: str) -> str | None:
@@ -1185,27 +1281,15 @@ def accurate_mlx_repo(accurate: str) -> str | None:
 
 
 def hf_snapshot_complete(repo: str) -> bool:
-    """The weights are all there. A blob still arriving is *.incomplete and has no name in snapshots/."""
+    """The weights are all there, of this Lectern's commit or of another one."""
     if osdep.WINDOWS and repo in HUB_FILES:
         try:
             return (hf_repo_dir(repo) / "refs/main").is_file() and all(
                 (hub_snapshot(repo) / name).stat().st_size == size for name, (size, _) in HUB_FILES[repo][1].items())
         except OSError:
             return False
-    for snap in (hf_repo_dir(repo) / "snapshots").glob("*"):
-        if not (snap / "config.json").exists():
-            continue
-        index = snap / "model.safetensors.index.json"
-        if index.exists():
-            try:
-                names = set(json.loads(index.read_text())["weight_map"].values())
-            except (OSError, ValueError, KeyError, AttributeError):
-                continue
-            if names and all((snap / name).exists() for name in names):
-                return True
-        elif any(p.exists() for p in snap.glob("model*.safetensors")):  # not a small side file
-            return True
-    return False
+    from accurate_worker import whole_snapshot
+    return whole_snapshot(hf_repo_dir(repo), revision(repo)) is not None
 
 
 def accurate_ready(accurate: str, host: str) -> bool:
@@ -1230,18 +1314,8 @@ def _download_fast(model_id: str) -> None:
         import transcribe_meetings
         transcribe_meetings.cohere_model_dir(COHERE_FAST[resolved][0])
         return
-    cli = fluid_bin()
-    if not cli.is_file():
-        raise FileNotFoundError(f"FluidAudio CLI not found at {cli}")
-    with tempfile.TemporaryDirectory() as tmp:
-        wav = Path(tmp) / "silence.wav"
-        out = Path(tmp) / "draft.json"
-        _silent_wav(wav)
-        with download_lock():
-            _run_child([str(cli), "transcribe", str(wav), "--model-version", resolved,
-                        "--word-timestamps", "--output-json", str(out)])
-    if not fast_ready(resolved):
-        raise RuntimeError(f"draft model {resolved} did not download")
+    import transcribe_meetings
+    transcribe_meetings.fluid_model(FAST_DIRS[resolved])
 
 
 def _download_diarizer(kind: str) -> None:
@@ -1252,6 +1326,10 @@ def _download_diarizer(kind: str) -> None:
     if onnx_engine():
         onnx_model(DIARIZER_DIRS["pyannote"][0])
         return
+    if kind == "nemotron":
+        import transcribe_meetings
+        transcribe_meetings.fluid_model(NEMOTRON_DIR)
+        return
     cli = fluid_bin()
     if not cli.is_file():
         raise FileNotFoundError(f"FluidAudio CLI not found at {cli}")
@@ -1259,12 +1337,8 @@ def _download_diarizer(kind: str) -> None:
         wav = Path(tmp) / "silence.wav"
         _silent_wav(wav)
         with download_lock():
-            if kind == "nemotron":
-                _run_child([str(cli), "nemotron3-diarize", str(wav), "--variant", "offline",
-                            "--output", str(Path(tmp) / "diar.rttm")])
-            else:
-                _run_child([str(cli), "process", str(wav), "--mode", "offline",
-                            "--output", str(Path(tmp) / "diar.json")])
+            _run_child([str(cli), "process", str(wav), "--mode", "offline",
+                        "--output", str(Path(tmp) / "diar.json")])
     if not diarizer_ready(kind):
         raise RuntimeError(f"speaker labels {kind} did not download")
 
@@ -1299,7 +1373,7 @@ def _download_accurate(accurate: str, host: str) -> None:
             env["HF_HUB_DISABLE_TELEMETRY"] = "1"
             _run_child([str(py), "-c",
                         "from huggingface_hub import snapshot_download; "
-                        f"snapshot_download({repo!r})"], env)
+                        f"snapshot_download({repo!r}, revision={revision(repo)!r})"], env)
     if not accurate_ready(accurate, host):
         raise RuntimeError(f"accurate model {accurate} did not download")
 
@@ -1452,7 +1526,8 @@ def download_telling(fast: str | None, accurate: str | None, host: str | None, d
     except Exception as e:
         print(f"models: {e}", file=sys.stderr)
         code = _failure_code(e)
-        end = {"error": {NO_SPACE: "There is not enough room on the disk.", NO_ANSWER: "The download server can't be reached. Is this PC online?"}
+        end = {"error": {NO_SPACE: "There is not enough room on the disk.", NO_ANSWER: "The download server can't be reached. Is this PC online?",
+                         GONE: "A model can't be downloaded: " + GONE_SAID}
                .get(code, "The download did not work. Details are in the log."), "code": code}
     finally:
         over.set()

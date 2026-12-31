@@ -163,9 +163,9 @@ On a Mac with 0.0.21, installed and used:
    say.
 3. Look at **Today** after the draft and after the night: the background jobs have to run too.
 
-If both tests are good, `gh release edit "v$VERSION" --latest`, and push the commit to main. That puts the new version in the feed.
+If both tests are good, `gh release edit "v$VERSION" --latest`, and push the commit to `main` and to `website` (`git push origin HEAD:main HEAD:website`). The push to `website` puts the new version in the feed.
 
-If one fails, don't push to main: no other Lectern gets the update. Delete that release, repair it and release a higher version.
+If one fails, don't push to `website` or `main`: no other Lectern gets the update. Delete that release, repair it and release a higher version.
 
 ## 8. Change the text, and close the issue
 

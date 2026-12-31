@@ -1,13 +1,13 @@
 diff --git a/README.md b/README.md
-index b926e39..7583fa3 100644
+index a80b7517..95ed0a8d 100644
 --- a/README.md
 +++ b/README.md
 @@ -42,7 +42,7 @@
    <a href="https://julian-schwabecher.github.io/lectern/images/lectern-tour.mp4">Watch the whole tour</a> (half a minute, no sound), or just <a href="https://julian-schwabecher.github.io/lectern/images/lectern-record.mp4">recording a class</a> or <a href="https://julian-schwabecher.github.io/lectern/images/lectern-search.mp4">searching</a>. On <a href="https://julian-schwabecher.github.io/lectern/#watch">the website</a> it plays as you scroll.
  </p>
  
--Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English ([other languages](https://julian-schwabecher.github.io/lectern/guide/models.html#languages)) and is [Mac only](https://julian-schwabecher.github.io/lectern/guide/platforms.html) for now.
-+Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no subscription and no limit on minutes. You don't need an account. It is made for lectures in English ([other languages](https://julian-schwabecher.github.io/lectern/guide/models.html#languages)) and is [Mac only](https://julian-schwabecher.github.io/lectern/guide/platforms.html) for now.
+-Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English, a class can have [another language](https://julian-schwabecher.github.io/lectern/guide/models.html#languages), and it is [Mac only](https://julian-schwabecher.github.io/lectern/guide/platforms.html) for now.
++Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no subscription and no limit on minutes. You don't need an account. It is made for lectures in English, a class can have [another language](https://julian-schwabecher.github.io/lectern/guide/models.html#languages), and it is [Mac only](https://julian-schwabecher.github.io/lectern/guide/platforms.html) for now.
  
  ## What it does for you
  
@@ -29,7 +29,7 @@ index b926e39..7583fa3 100644
  
  ## How accurate is it?
 diff --git a/app/Info.plist b/app/Info.plist
-index 8497679..da3eea2 100644
+index 84976791..da3eea2e 100644
 --- a/app/Info.plist
 +++ b/app/Info.plist
 @@ -27,9 +27,9 @@
@@ -45,7 +45,7 @@ index 8497679..da3eea2 100644
  	<true/>
  	<key>NSMicrophoneUsageDescription</key>
 diff --git a/docs/GUIDE.md b/docs/GUIDE.md
-index 79392cf..0050e49 100644
+index 31420178..5a326f9a 100644
 --- a/docs/GUIDE.md
 +++ b/docs/GUIDE.md
 @@ -48,6 +48,9 @@ calendars and their events, read-only. Calendars in the macOS Calendar app need
@@ -58,7 +58,7 @@ index 79392cf..0050e49 100644
  <p align="center">
    <img src="images/pipeline-detail.png" width="960" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with sorting into a class, Qwen naming and pyannote speaker labels, overnight hold, then the accurate pass.">
  </p>
-@@ -1797,7 +1800,8 @@ scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app
+@@ -1818,7 +1821,8 @@ scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app
  models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar
  sign-in). It first turns off the [link to your iPhone and iPad](#recordings-from-your-iphone-or-ipad),
  the same way the switch does. Recordings, transcripts, word lists, downloaded models, the private runtime,
@@ -68,7 +68,7 @@ index 79392cf..0050e49 100644
  
  **Hotkeys** (Settings → Recording) is the same kind of preference. There is no
  global shortcut by default (`recordHotKeyCode` is `-1`). Click the control, press a
-@@ -1902,6 +1906,50 @@ tick the box first.
+@@ -1923,6 +1927,50 @@ tick the box first.
  To transcribe a file by hand, without moving it anywhere:
  `./transcribe_meetings.py ~/Downloads/call.m4a`
  
@@ -120,10 +120,10 @@ index 79392cf..0050e49 100644
  
  If this Mac wakes at 1:30 for Lectern, turn that switch off in **Set up…** first. Without Lectern,
 diff --git a/docs/guide/README.md b/docs/guide/README.md
-index 50229a3..2aebe06 100644
+index f99a83e8..74af2cb0 100644
 --- a/docs/guide/README.md
 +++ b/docs/guide/README.md
-@@ -18,6 +18,7 @@ Each page has one Markdown source:
+@@ -19,6 +19,7 @@ Each page has one Markdown source:
  | `import.html` | `sections/import.md` |
  | `transcripts.html` | `sections/transcripts.md` |
  | `study-tools.html` | `sections/study-tools.md` |
@@ -133,7 +133,7 @@ index 50229a3..2aebe06 100644
  | `accuracy.html` | `sections/accuracy.md` |
 diff --git a/docs/guide/sections/account.md b/docs/guide/sections/account.md
 new file mode 100644
-index 0000000..e430219
+index 00000000..e4302191
 --- /dev/null
 +++ b/docs/guide/sections/account.md
 @@ -0,0 +1,63 @@
@@ -201,7 +201,7 @@ index 0000000..e430219
 +
 +What the server can see, and who runs it, is on [Privacy](privacy.html#lectern-account).
 diff --git a/docs/guide/sections/privacy.md b/docs/guide/sections/privacy.md
-index 7d04358..8d1c49b 100644
+index 7d04358d..8d1c49b3 100644
 --- a/docs/guide/sections/privacy.md
 +++ b/docs/guide/sections/privacy.md
 @@ -2,7 +2,7 @@
@@ -245,7 +245,7 @@ index 7d04358..8d1c49b 100644
  
  **Report a problem…** and **Suggest something…** in the **Help** menu, and the button at the bottom of **Activity**, open a form on GitHub in your browser. The link says which form to open, and these facts. GitHub gets them when the page opens, before you submit anything:
 diff --git a/docs/guide/sections/settings.md b/docs/guide/sections/settings.md
-index 5d837bc..67e18a5 100644
+index 5d837bc3..67e18a58 100644
 --- a/docs/guide/sections/settings.md
 +++ b/docs/guide/sections/settings.md
 @@ -2,7 +2,7 @@
@@ -279,7 +279,7 @@ index 5d837bc..67e18a5 100644
  ## Advanced settings…
  
 diff --git a/docs/index.html b/docs/index.html
-index 395d495..89bcf01 100644
+index 00e45ac4..1cddcbc9 100644
 --- a/docs/index.html
 +++ b/docs/index.html
 @@ -1172,7 +1172,7 @@ civility</pre></div>
@@ -303,7 +303,7 @@ index 395d495..89bcf01 100644
        <p class="pv-note" id="pv-note">These switches only show what each choice sends. Lectern also checks for updates about once an hour and downloads its models once. Neither sends a recording. <a href="guide/privacy.html">Privacy in full</a></p>
      </div>
 diff --git a/tools/build_docs.py b/tools/build_docs.py
-index 889ff61..a697b3a 100644
+index 889ff615..a697b3a5 100644
 --- a/tools/build_docs.py
 +++ b/tools/build_docs.py
 @@ -99,6 +99,13 @@ PAGES = [
@@ -321,7 +321,7 @@ index 889ff61..a697b3a 100644
          "slug": "pipeline",
          "title": "How transcription works",
 diff --git a/tools/check_docs.py b/tools/check_docs.py
-index 4a62f77..153b17f 100644
+index 4a62f771..153b17fe 100644
 --- a/tools/check_docs.py
 +++ b/tools/check_docs.py
 @@ -50,6 +50,8 @@ SEARCH_FIRST = {

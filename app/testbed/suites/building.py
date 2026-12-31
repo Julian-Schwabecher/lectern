@@ -27,7 +27,7 @@ def inputs_change(box: Box):
     inputs = lambda: set(box.run(["/bin/zsh", repo / "app/build.sh", "--inputs"]).stdout.splitlines())
     before = inputs()
     names = {"app/main.swift", "app/Info.plist", "app/icon/Lectern.icns", "app/icon/tiles/11/navy-dark.png", "app/icon/palettes.tsv", "transcribe_meetings.py",
-             "models.json", "watchdog.sh", "tools/embed.swift", "app/sign.sh", "app/entitlements/Lectern.entitlements", "app/build.sh", "app/ci-build.sh"}
+             "models.json", "watchdog.sh", "tools/embed.swift", "tools/pdftext.swift", "app/sign.sh", "app/entitlements/Lectern.entitlements", "app/build.sh", "app/ci-build.sh"}
     # All of them at once: the list has a line for each file, so it says which one it missed.
     changed = lambda: listed("\n".join(before ^ inputs()))
     was = {name: (repo / name).read_bytes() for name in names}
@@ -68,7 +68,7 @@ def named_files_count(box: Box):
             named.add(f"app/{name}" if root == "HERE" else name)
     bundled = re.search(r"^for f in (.+); do$", (APP / "build.sh").read_text(), re.M)
     named |= set(bundled[1].split())
-    expect({"app/main.swift", "app/icon/tiles/11", "tools/embed.swift", "transcribe_meetings.py"} <= named, f"it only found {sorted(named)}")
+    expect({"app/main.swift", "app/icon/tiles/11", "tools/embed.swift", "tools/pdftext.swift", "transcribe_meetings.py"} <= named, f"it only found {sorted(named)}")
     # What the build makes, and the speech tool, which GitHub's Macs do without.
     missing = {n for n in named - counts - folders if not f"{n}/".startswith(("app/build/", "vendor/"))}
     same(sorted(missing), [], "files that are named and do not count")
