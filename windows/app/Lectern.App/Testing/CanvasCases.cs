@@ -89,7 +89,7 @@ public static partial class UiTest
         new("setup-classes", async s =>
         {
             await FirstRun(s, folder: Path.Combine(s.Fakes.Services.Paths.Support, "Other"));
-            await ToStep(s, 4);
+            await ToStep(s, 5);
             await s.Press("Continue");
             await s.Press("Add a class");
             Box(s, "Name of class 1").Text = "Statistics";
@@ -98,7 +98,7 @@ public static partial class UiTest
             s.Check(File.Exists(Path.Combine(s.Fakes.Services.Paths.Support, "Other", "Vocab", "Statistics.txt")), "what was typed is made, in the folder that was chosen");
             s.Window.ShowSetup();
             await Stage.Settle();
-            await ToStep(s, 4);
+            await ToStep(s, 5);
             await s.Press(s.All<Button>().Any(b => b.IsVisible && Stage.NameOf(b) == "Save") ? "Save" : "Continue");
             await s.Press("Add a class");
         }),
@@ -107,7 +107,7 @@ public static partial class UiTest
         {
             var folder = Path.Combine(s.Fakes.Services.Paths.Support, "Other");
             await FirstRun(s, folder: folder);
-            await ToStep(s, 4);
+            await ToStep(s, 5);
             await s.Press("Continue");
             Directory.CreateDirectory(folder);
             File.WriteAllText(Path.Combine(folder, "Vocab"), "");   // no word list can be written

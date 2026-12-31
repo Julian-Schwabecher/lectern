@@ -13,7 +13,7 @@ public class AppPartsTests : IDisposable
     public void AResetTakesTheChoicesAndNothingElse()
     {
         var p = _place.Paths;
-        string[] goes = ["window.json", "naming.json", "cloud-keys.json", "classes.json", Path.Combine("agents", "meeting-transcriber.json"), "settings.json"];
+        string[] goes = ["window.json", "naming.json", "cloud-keys.json", "classes.json", "google-classes.json", Path.Combine("agents", "meeting-transcriber.json"), "settings.json"];
         string[] stays = [Path.Combine("Recording", "meeting-1.wav"), Path.Combine("Models", "a.onnx"), Path.Combine("Softened", "a.m4a"), Path.Combine("Logs", "a.log")];
         foreach (var name in goes.Concat(stays)) { var file = Path.Combine(p.Support, name); Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, "{}"); }
         Directory.CreateDirectory(p.Vocab);

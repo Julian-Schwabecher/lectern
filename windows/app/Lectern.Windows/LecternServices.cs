@@ -39,7 +39,7 @@ public sealed partial class LecternServices : IDisposable
         var paths = PathsOf.Resolve(SettingsStore.ChosenMeetings(PathsOf.Support()));
         Log.File = paths.LogFile();
         _settings = new SettingsStore(paths, options.Test ? new NoTasks() : new ScheduledTasks(), _exe);
-        _schedule = new Schedule(paths);
+        _schedule = new Schedule(paths, pages: new PageReader(paths, _children), bin: new RecycleBin());
         var devices = options.FileMicrophone is { } file ? (ISoundDevices)new FileDevices(file) : new WasapiDevices();
         // First of all: from here on a leftover of the last time is on its way to the Inbox.
         Recorder = new Recorder(paths, devices, _window, Encoder(paths), _schedule,
@@ -153,7 +153,7 @@ public sealed partial class LecternServices : IDisposable
         {
             if (!_options.Test) ShowNotices();
             if (_options.Test || !_settings.Current.Reminders || !_settings.Current.SetUp) return;
-            if (_schedule.Due(_reminder, Recorder.IsRecording, PcInUse.Now()) is not { } slot) return;
+            if (_schedule.Due(_reminder, Recorder.IsRecording, PcInUse.Now(), RemindAfter) is not { } slot) return;
             Log.Write($"record-reminder: asks about {slot.Key}");
             _notifications.Show("reminder", slot.IsEvent ? $"Record {slot.ClassName}?" : $"Record the {slot.ClassName} {slot.Kind}?",
                 $"It started at {slot.Start:t}" + (slot.Room.Length > 0 ? $", {slot.Room}." : "."), RecordReminder.Stays,

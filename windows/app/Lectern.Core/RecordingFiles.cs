@@ -79,6 +79,11 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
             if (ticket.NotThisClass) Files.WriteWhole(Beside(audio, ".slot.json"), """{"kind": "none"}""");
             return;
         }
+        WriteSlot(audio, slot, elsewhere);
+    }
+
+    public static void WriteSlot(string audio, ClassSlot slot, bool elsewhere)
+    {
         var json = new JsonObject
         {
             ["class"] = slot.ClassName, ["course"] = slot.Course, ["kind"] = slot.Kind, ["room"] = slot.Room,

@@ -375,7 +375,11 @@ public sealed class AccountShelf : IAccountShelf, IDisposable
             var there = Renamed(name, classes);
             if (there == name) fields.TryAdd(there, value); else fields[there] = value;
         }
-        if (_settings is not null) fields["reminder"] = _settings.Current.Reminders ? "true" : "false";
+        if (_settings is not null)
+        {
+            fields["reminder"] = _settings.Current.Reminders ? "true" : "false";
+            fields["reminderMinutes"] = Number(_settings.Current.ReminderMinutes);
+        }
         var scheme = NamingScheme.Load(_paths);
         fields["naming"] = NamingJson(scheme.Preset, scheme.Tokens);
         return fields;
@@ -429,6 +433,10 @@ public sealed class AccountShelf : IAccountShelf, IDisposable
             case "reminder":
                 if (_settings is null || value is not JsonValue flag || !flag.TryGetValue<bool>(out var on)) return false;
                 if (_settings.Current.Reminders != on) _settings.Save(_settings.Current with { Reminders = on });
+                return true;
+            case "reminderMinutes":
+                if (_settings is null || value is not JsonValue count || !count.TryGetValue<double>(out var minutes) || minutes is < 0 or > 60 || minutes != Math.Floor(minutes)) return false;
+                if (_settings.Current.ReminderMinutes != (int)minutes) _settings.Save(_settings.Current with { ReminderMinutes = (int)minutes });
                 return true;
             case "naming":
                 if (value is not JsonObject scheme || (scheme["preset"] as JsonValue)?.GetValueKind() != JsonValueKind.String) return false;

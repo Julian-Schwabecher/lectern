@@ -60,7 +60,7 @@ public static partial class UiTest
             s.Window.ShowTour();
             await Stage.Settle();
             s.Check(!s.All<TourPage>().Any(), "no tour over the setup");
-            await ToStep(s, 4);
+            await ToStep(s, 5);
             await s.Press("Continue");
             await s.Press("Open Lectern");
             s.Check(!s.All<SetupPage>().Any() && s.All<TourPage>().Count() == 1, "the tour follows the first setup");

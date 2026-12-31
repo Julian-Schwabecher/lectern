@@ -44,7 +44,7 @@ public partial interface IShell
     Task Record(string? cls = null, AudioSource? source = null);
     Task Stop();
     void Mark(MarkKind kind);
-    /// <summary>Recordings, exports and .ics timetables, dropped or picked. Asks for the class of a recording.</summary>
+    /// <summary>Recordings, exports and timetables, dropped or picked. Asks for the class of a recording.</summary>
     Task Import(IReadOnlyList<string> files, string? cls = null);
     /// <summary>Windows' file dialog. Empty after Cancel.</summary>
     IReadOnlyList<string> PickFiles(string title, bool timetable, bool several = true);

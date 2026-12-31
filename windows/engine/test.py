@@ -892,6 +892,47 @@ def a_full_disk():
         diskpart(f'select vdisk file="{image}"', "detach vdisk")
 
 
+def made_pdf(*pages: tuple[str, str]) -> bytes:
+    """A PDF of Helvetica text. A page: what stands in its dictionary beside the size, and its content stream."""
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    kids = []
+    for extra, content in pages:
+        kids.append(f"{len(objects) + 1} 0 R")
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F 3 0 R >> >> /Contents {len(objects) + 2} 0 R {extra} >>")
+        objects.append(f"<< /Length {len(content)} >>\nstream\n{content}\nendstream")
+    objects[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
+    out, at = "%PDF-1.4\n", []
+    for number, body in enumerate(objects, 1):
+        at.append(len(out))
+        out += f"{number} 0 obj\n{body}\nendobj\n"
+    table = "".join(f"{offset:010} 00000 n \n" for offset in at)
+    return f"{out}xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{len(out)}\n%%EOF".encode("latin-1")
+
+
+@case()
+def a_pdf_timetable():
+    "A PDF timetable is read with where its words stand: the columns of a row stay apart, on a turned and cut page too."
+    box = Box("pdf")
+    path = box.root / "Week ü.pdf"
+    # A heading row in one text object, a class in two, a row written as one string with spaces for columns, and a form of day names.
+    plain = ("BT /F 10 Tf 100 700 Td (Monday) Tj 150 0 Td (Tuesday) Tj ET BT /F 10 Tf 1 0 0 1 100 650 Tm [(MATH) -20 (101)] TJ ( lecture) Tj ET "
+             "q 1 0 0 1 0 -100 cm BT /F 10 Tf 100 700 Td (PHYS110          CIV102) Tj ET Q")
+    turned = "q 0 1 -1 0 600 0 cm BT /F 10 Tf 100 500 Td (Friday) Tj ET Q"   # upright once the page is turned by 90
+    path.write_bytes(made_pdf(("", plain), ("/Rotate 90 /CropBox [0 0 600 700]", turned)))
+
+    def read() -> dict:
+        return json.loads(box.run(path, script="read_timetable.py", engine=HERE, stderr=subprocess.DEVNULL))
+    first, second = read()["pages"]
+    items = {i["text"]: i for i in first["items"]}
+    same(sorted(items), ["CIV102", "MATH101 lecture", "Monday", "PHYS110", "Tuesday"], "the pieces of the page")
+    same((round(items["Monday"]["x"], 3), round(items["Tuesday"]["x"], 3), round(items["PHYS110"]["y"], 2)), (0.167, 0.417, 0.75), "where they stand")
+    true("MATH" in first["text"], first["text"])
+    friday = second["items"][0]
+    same((friday["text"], round(friday["x"], 3), friday["w"] < 0.1, friday["h"] < 0.05), ("Friday", 0.143, True, True), f"on the turned page: {friday}")
+    path.write_bytes(b"no PDF")
+    true("damaged" in read()["error"], "a damaged file says so")
+
+
 # ---------------------------------------------------------------- running them
 
 

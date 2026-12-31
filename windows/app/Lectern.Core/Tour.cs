@@ -10,7 +10,7 @@ public sealed record TourFacts
     /// <summary>Lectern has class times already.</summary>
     public bool HasClasses { get; init; }
     /// <summary>A timetable can also be a picture or a PDF, not only an .ics file.</summary>
-    public bool Pictures { get; init; }
+    public bool Pictures { get; init; } = true;
     public bool Reminders { get; init; } = true;
     public bool OnlyOnPower { get; init; }
     /// <summary>An accurate model is chosen, so there is an overnight version.</summary>
@@ -23,7 +23,7 @@ public sealed record TourFacts
 
     public static TourFacts From(Settings s, bool hasClasses) => new()
     {
-        HasClasses = hasClasses, Reminders = s.Reminders, OnlyOnPower = s.OnlyOnPower,
+        HasClasses = hasClasses, Reminders = s.Reminders, Minutes = s.ReminderMinutes, OnlyOnPower = s.OnlyOnPower,
         Overnight = s.AccurateModel is not ("" or "off"),
         // Without a choice the draft is the engine's default.
         Better = s.AccurateModel != (s.DraftModel == "" ? "cohere-nano" : s.DraftModel),

@@ -26,10 +26,12 @@ public class TourTests
     [Fact]
     public void The_timetable_names_only_what_can_be_read()
     {
-        Assert.DoesNotContain("screenshot", Detail(Tour.Schedule, new()));
-        Assert.DoesNotContain("PDF", Tour.Of(Tour.Schedule, new()).Picture);
-        Assert.Contains("screenshot or a PDF", Detail(Tour.Schedule, new() { Pictures = true }));
+        Assert.DoesNotContain("screenshot", Detail(Tour.Schedule, new() { Pictures = false }));
+        Assert.DoesNotContain("PDF", Tour.Of(Tour.Schedule, new() { Pictures = false }).Picture);
+        Assert.Contains("screenshot or a PDF", Detail(Tour.Schedule, TourFacts.From(new Settings(), false)));
         Assert.Contains("10 minutes into a class", Detail(Tour.Schedule, new()));
+        Assert.Contains("5 minutes into a class", Detail(Tour.Schedule, TourFacts.From(new Settings { ReminderMinutes = 5 }, false)));
+        Assert.Contains("when a class starts", Detail(Tour.Schedule, TourFacts.From(new Settings { ReminderMinutes = 0 }, false)));
     }
 
     [Fact]

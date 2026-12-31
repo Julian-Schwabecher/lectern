@@ -6,6 +6,8 @@ namespace Lectern.Core;
 public sealed class RecordReminder
 {
     public static readonly TimeSpan DefaultAfter = TimeSpan.FromMinutes(10);
+    /// <summary>What Settings offers, in minutes.</summary>
+    public static readonly int[] Delays = [0, 2, 5, 10, 15];
     /// <summary>How long after that it is still worth asking. The question is taken away then.</summary>
     public static readonly TimeSpan Stays = TimeSpan.FromMinutes(7);
 

@@ -46,11 +46,13 @@ internal sealed class ScheduleWeek : Grid
     private readonly Grid bar = new() { ColumnDefinitions = { new(), new() { Width = GridLength.Auto } }, RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
     private readonly TextBlock title = Ui.Text("", "Strong");
     private readonly StackPanel actions;
+    private readonly Button editing;
     private readonly Grid heads = new();
     private readonly ContentControl body = new() { Focusable = false, MaxWidth = 860, Margin = new(24, 0, 24, 24) };
     private readonly ScrollViewer scroll;
     private readonly List<(Button Button, DateTime Day, Slot Slot)> blocks = [];
     private Grid? now;
+    private FrameworkElement? week, missedPart;
     private int first = 9, last = 17;
     private string shown = "";
 
@@ -70,7 +72,7 @@ internal sealed class ScheduleWeek : Grid
             Ui.Button("Today", () => { state.Week = null; Fill(); }, "SubtleButton"),
             Ui.IconButton(Icons.Right, "Next week", () => Move(7)));
         foreach (FrameworkElement part in moves.Children) part.VerticalAlignment = VerticalAlignment.Center;
-        actions = Ui.Across(8, Ui.Button("Add timetable…", add), Ui.Button("Edit times…", edit));
+        actions = Ui.Across(8, Ui.Button("Add timetable…", add), editing = Ui.Button("Edit times…", edit));
         bar.Children.Add(moves);
         bar.Children.Add(actions.At(1));
         bar.SizeChanged += (_, _) => FitBar();
@@ -78,7 +80,8 @@ internal sealed class ScheduleWeek : Grid
         banner.MaxWidth = heads.MaxWidth = bar.MaxWidth = 860;
         scroll = new() { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         // What stands above the scrolling part lines up with it, with or without a scroll bar.
-        scroll.ScrollChanged += (_, _) => Margins();
+        // The weekdays go when the week they belong to is scrolled away.
+        scroll.ScrollChanged += (_, _) => { Margins(); heads.Opacity = week is { ActualHeight: > 0 } && scroll.VerticalOffset > week.ActualHeight ? 0 : 1; };
         Margins();
         Children.Add(banner.At(0, 0));
         Children.Add(bar.At(0, 1));
@@ -106,6 +109,13 @@ internal sealed class ScheduleWeek : Grid
         actions.Margin = new(0, narrow ? 8 : 0, 0, 0);
     }
 
+    public void ShowMissed()
+    {
+        if (missedPart is not { IsLoaded: true }) return;
+        UpdateLayout();
+        scroll.ScrollToVerticalOffset(missedPart.TranslatePoint(new(), body).Y);
+    }
+
     private void Move(int days)
     {
         var to = (state.Week ?? Monday(Clock.Today)).AddDays(days);
@@ -128,7 +138,8 @@ internal sealed class ScheduleWeek : Grid
         var list = scroll.ActualWidth > 0 && width < Gutter + widths.Sum();
 
         // Nothing new: leave the focus and the scroll position alone.
-        var next = string.Join("\n", [$"{monday} {Clock.Today} {empty} {list} {state.Reading} {state.Failed}", .. slots.Select(x => $"{x}")]);
+        var next = string.Join("\n", [$"{monday} {Clock.Today} {empty} {list} {state.Reading} {state.Failed} {state.MissedMonth} {state.MissedDay} {s.Schedule.Source} {s.Google?.Status}",
+            .. slots.Select(x => $"{x}"), .. s.Schedule.Missed.Select(x => $"{x}"), .. s.Schedule.Classes.Select(x => $"{x}")]);
         if (next == shown) { PlaceNow(); return; }
         shown = next;
 
@@ -138,6 +149,8 @@ internal sealed class ScheduleWeek : Grid
         heads.ColumnDefinitions.Clear();
         now = null;
         Banner();
+        // Google Calendar's own times are changed there.
+        editing.Visibility = s.Schedule.FollowsCalendar ? Visibility.Collapsed : Visibility.Visible;
         bar.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         heads.Visibility = empty || list ? Visibility.Collapsed : Visibility.Visible;
         if (empty) body.Content = Nothing();
@@ -149,7 +162,11 @@ internal sealed class ScheduleWeek : Grid
             var grid = list ? (FrameworkElement)List(days, slots) : Week(days, slots, widths);
             var all = new StackPanel();
             if (slots.Count == 0) all.Children.Add(Ui.Text("No classes this week.", "Quiet").With(new(0, 4, 0, 4)));
-            all.Children.Add(grid);
+            all.Children.Add(week = grid);
+            missedPart = MissedClasses.Month(shell, state, Fill);
+            if (missedPart is not null) all.Children.Add(missedPart);
+            if (MissedClasses.List(shell) is { } classes) all.Children.Add(classes);
+            all.Children.Add(MissedClasses.Origin(shell));
             body.Content = all;
         }
         if (focused is { } f) blocks.FirstOrDefault(b => b.Slot.Session.Class == f.Class && b.Slot.Session.Start == f.Start).Button?.Focus();
@@ -443,8 +460,7 @@ internal sealed class ScheduleWeek : Grid
         switch (slot.State)
         {
             case SlotState.Missed or SlotState.Past:
-                if (await shell.Show(cls, form, "Add recording…", no: "Close") && shell.PickFiles($"Add a recording of {cls}", false) is { Count: > 0 } files)
-                    await shell.Import(files, cls);
+                if (await shell.Show(cls, form, "Add recording…", no: "Close")) await shell.AddRecording(slot.Session);
                 break;
             case SlotState.OnNow when shell.S.Recorder.Status.State is RecorderState.Idle or RecorderState.Failed:
                 if (await shell.Show(cls, form, "Record", no: "Close")) await shell.Record(cls);
@@ -453,7 +469,8 @@ internal sealed class ScheduleWeek : Grid
                 if (await shell.Show(cls, form, "Open Activity", no: "Close")) shell.Go(PageKey.Activity);
                 break;
             default:
-                if (await shell.Show(cls, form, "Edit times…", no: "Close")) edit();
+                if (shell.S.Schedule.FollowsCalendar) { if (await shell.Show(cls, form, "Google Calendar…", no: "Close")) await shell.ShowGoogle(); }
+                else if (await shell.Show(cls, form, "Edit times…", no: "Close")) edit();
                 break;
         }
     }
@@ -482,18 +499,20 @@ internal sealed class ScheduleWeek : Grid
         var main = Ui.Button("Add timetable…", add, "AccentButtonStyle");
         var buttons = new WrapPanel { Margin = new(52, 0, 16, 10) };
         buttons.Children.Add(main.With(new(0, 0, 8, 6)));
+        buttons.Children.Add(Ui.Button("Paste timetable", () => _ = shell.PasteTimetable()).With(new(0, 0, 8, 6)));
+        if (shell.S.Google?.Status is { HasClient: true } or { Connected: true }) buttons.Children.Add(Ui.Button("Google Calendar…", () => _ = shell.ShowGoogle()).With(new(0, 0, 8, 6)));
         buttons.Children.Add(Ui.Button("Enter times by hand…", edit).With(new(0, 0, 0, 6)));
         var card = Ui.Card(new StackPanel
         {
             Children =
             {
                 new Row(Icons.Schedule, "No timetable yet",
-                    "With a timetable, recordings are named after your classes, and Lectern asks to record ten minutes into a class you forgot."),
+                    "With a timetable, recordings are named after your classes, and Lectern asks to record a class you forgot."),
                 buttons,
             },
         });
         card.Margin = new(0, 8, 0, 0);
-        return new StackPanel { Children = { card, Ui.Text("Or drop your school's .ics file on this window. A picture or a PDF can't be read yet.", "Quiet").With(new(4, 8, 0, 0)) } };
+        return new StackPanel { Children = { card, Ui.Text("Or drop it on this window: a photo or screenshot, a PDF, your school's .ics file, or a table. Pictures are read on this PC.", "Quiet").With(new(4, 8, 0, 0)) } };
     }
 }
 
