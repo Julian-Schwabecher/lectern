@@ -72,6 +72,7 @@ public sealed partial class LecternServices : IDisposable
         StartModels();
         StartApp();
         StartLibrary();
+        StartAccount();
         _settings.Changed += Apply;
         _window.ShortcutPressed += Shortcut;
         _minute = new Timer(_ => Remind(), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15));
@@ -99,6 +100,8 @@ public sealed partial class LecternServices : IDisposable
     partial void StopApp();
     partial void StartLibrary();
     partial void StopLibrary();
+    partial void StartAccount();
+    partial void StopAccount();
 
     sealed class NoTasks : IScheduledTasks
     {
@@ -176,6 +179,7 @@ public sealed partial class LecternServices : IDisposable
         _minute.Dispose();
         Recorder.Dispose();
         _live.Drop();
+        StopAccount();   // first: it still reads and writes lectures
         StopCalendars();
         StopClasses();
         StopStudy();

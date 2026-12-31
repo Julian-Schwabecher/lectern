@@ -62,6 +62,9 @@ if WINDOWS:
                        wintypes.DWORD, wintypes.DWORD, HANDLE)
     _LockFileEx = _api("LockFileEx", wintypes.BOOL, HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
                        ctypes.POINTER(_Overlapped))
+    _UnlockFileEx = _api("UnlockFileEx", wintypes.BOOL, HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(_Overlapped))
+    _PeekNamedPipe = _api("PeekNamedPipe", wintypes.BOOL, HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
+                          ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p)
     _CloseHandle = _api("CloseHandle", wintypes.BOOL, HANDLE)
     _OpenProcess = _api("OpenProcess", HANDLE, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
     _WaitForSingleObject = _api("WaitForSingleObject", wintypes.DWORD, HANDLE, wintypes.DWORD)
@@ -95,6 +98,7 @@ if WINDOWS:
 else:
     import fcntl
     import plistlib
+    import select
 
 
 # ---------------------------------------------------------------- the process itself
@@ -326,9 +330,21 @@ def lock(f, wait: bool = False) -> None:
     if not WINDOWS:
         fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         return
+    _lock_byte(f, 2 | (0 if wait else 1))   # LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY
+
+
+def lock_shared(f) -> None:
+    """The same, but others can hold it like this too. Nobody can hold it alone meanwhile."""
+    if WINDOWS:
+        _lock_byte(f, 1)
+    else:
+        fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+
+
+def _lock_byte(f, how: int) -> None:
     # Windows keeps others from reading what is locked. So one byte is, far behind the end of any file.
     where = _Overlapped(Offset=0, OffsetHigh=0x40000000)
-    if not _LockFileEx(msvcrt.get_osfhandle(f.fileno()), 2 | (0 if wait else 1), 0, 1, 0, ctypes.byref(where)):
+    if not _LockFileEx(msvcrt.get_osfhandle(f.fileno()), how, 0, 1, 0, ctypes.byref(where)):
         code = ctypes.get_last_error()
         if code in (33, 997):   # ERROR_LOCK_VIOLATION, ERROR_IO_PENDING
             raise BlockingIOError(errno.EWOULDBLOCK, "another process holds it")
@@ -359,15 +375,33 @@ def to_disk(f) -> None:
 
 
 def only_shared(f) -> bool:
-    """Whether those who hold the lock of this file share it, as the account's sync does. Lectern for Windows has no account."""
-    if WINDOWS:
-        return False
+    """Whether those who hold the lock of this file share it, as the account's sync does."""
     try:
-        fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        lock_shared(f)
     except BlockingIOError:
         return False
-    fcntl.flock(f, fcntl.LOCK_UN)
+    if WINDOWS:
+        where = _Overlapped(Offset=0, OffsetHigh=0x40000000)
+        if not _UnlockFileEx(msvcrt.get_osfhandle(f.fileno()), 0, 1, 0, ctypes.byref(where)):
+            raise ctypes.WinError(ctypes.get_last_error())
+    else:
+        fcntl.flock(f, fcntl.LOCK_UN)
     return True
+
+
+def readable(fd: int, seconds: float | None = None) -> bool:
+    """Whether a read of this pipe would not have to wait, also because its other end is closed. Waits so long for that, or for good."""
+    if not WINDOWS:
+        return bool(select.select([fd], [], [], seconds)[0])
+    # Asked again and again: a thread that waits in a read holds up whatever else touches the pipe, such as starting a program.
+    handle, there, began = msvcrt.get_osfhandle(fd), wintypes.DWORD(), time.monotonic()
+    while True:
+        if not _PeekNamedPipe(handle, None, 0, None, ctypes.byref(there), None) or there.value:   # it fails for a closed end and for a file
+            return True
+        waited = time.monotonic() - began
+        if seconds is not None and waited >= seconds:
+            return False
+        time.sleep(0.002 if waited < 1 else 0.05)
 
 
 PATIENCE = 8.0   # seconds a file may be held by a virus scanner, OneDrive or a reader before a rename gives up
@@ -468,6 +502,22 @@ def just_made(plan: Path) -> bool:
         return False
     st = plan.stat()
     return st.st_size == 0 and time.time() - st.st_mtime < 60
+
+
+_CLOUD_ONLY = 0x1000 | 0x40000 | 0x400000   # FILE_ATTRIBUTE_OFFLINE, _RECALL_ON_OPEN, _RECALL_ON_DATA_ACCESS
+
+
+def in_cloud_only(st: os.stat_result) -> bool:
+    """Whether the contents are only in iCloud or OneDrive, and reading them would download them. A folder of OneDrive is filled
+    by looking into it, so it never counts."""
+    if WINDOWS:
+        return bool(st.st_file_attributes & _CLOUD_ONLY) and not stat.S_ISDIR(st.st_mode)
+    return bool(st.st_flags & 0x40000000)   # SF_DATALESS
+
+
+def stat_entry(entry: os.DirEntry) -> os.stat_result:
+    """entry.stat(). Windows' folders don't say which file it is, and can be late with its size and date."""
+    return os.stat(entry.path) if WINDOWS else entry.stat()
 
 
 def file_flags(st: os.stat_result) -> int:

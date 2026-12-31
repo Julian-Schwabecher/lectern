@@ -105,7 +105,7 @@ NOT_PYTHON = ("tcl", "include", "libs", "Scripts", "Lib/test", "Lib/tkinter", "L
 MSVC = ("msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll",
         "concrt140.dll")
 # The engine starts with these; what they import comes along.
-ENGINE = ("transcribe_meetings", "models", "accurate_worker")
+ENGINE = ("transcribe_meetings", "models", "accurate_worker", "account_shelf")
 NOT_ENGINE = ("test.py", "conftest.py")
 
 

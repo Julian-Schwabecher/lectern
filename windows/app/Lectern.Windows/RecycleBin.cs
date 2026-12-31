@@ -40,7 +40,7 @@ public sealed class RecycleBin : IRecycleBin
                 var operation = (IFileOperation)new FileOperationClass();
                 // No questions, and into the bin. Where a drive has none, Windows asks before it deletes for good (0x4000).
                 operation.SetOperationFlags(0x0004 | 0x0010 | 0x0400 | 0x0200 | 0x0040 | 0x4000 | 0x00080000);
-                foreach (var file in files.Where(File.Exists))
+                foreach (var file in files.Where(Path.Exists))   // a folder goes with all that is in it
                 {
                     SHCreateItemFromParsingName(Path.GetFullPath(file), 0, typeof(IShellItem).GUID, out var item);
                     operation.DeleteItem(item, 0);
