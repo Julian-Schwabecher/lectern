@@ -24,7 +24,7 @@ body:
     attributes:
       label: "Lectern version"
       description: "Open Lectern. In the menu at the top of the screen, choose Lectern → About Lectern. If it doesn't open, click Lectern in your Applications folder and choose File → Get Info."
-      placeholder: "0.0.21"
+      placeholder: "0.0.22"
     validations:
       required: true
   - type: input
