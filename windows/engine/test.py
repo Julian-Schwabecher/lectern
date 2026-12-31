@@ -667,20 +667,25 @@ def documents_of_a_class():
     import zipfile
     import import_transfer
     import serve
-    files = [box.root / name for name in ("wéek.pdf", "damaged.pdf", "deck.pptx", "notes.docx", "old.txt")]
+    files = [box.root / name for name in ("wéek.pdf", "damaged.pdf", "deck.pptx", "notes.docx", "old.txt", "formula.pdf")]
     files[0].write_bytes(serve.SLIDES_PDF)
     files[1].write_bytes(b"%PDF-1.4 nothing")
     with zipfile.ZipFile(files[2], "w") as z:
         z.writestr("ppt/slides/slide1.xml", "<p:sld xmlns:a='a' xmlns:p='p'><a:t>Fourier series</a:t></p:sld>")
     import_transfer.write_minimal_docx(files[3], "Eigenvalue decomposition")
     files[4].write_bytes("théorème".encode("cp1252"))
+    # A font that calls its letter half of a mathematical 𝐴, as some PDFs from TeX do. pypdf passes the half on.
+    names = b"begincmap\n1 begincodespacerange <00> <FF> endcodespacerange\n1 beginbfchar <41> <D835> endbfchar\nendcmap"
+    formula = serve.make_pdf([["Hamiltonian A"]]).replace(b"/BaseFont /Helvetica", b"/BaseFont /Helvetica /ToUnicode 9 0 R")
+    files[5].write_bytes(formula.replace(b"xref\n", b"9 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\nxref\n" % (len(names), names), 1))
     done = subprocess.run([sys.executable, str(HERE / "read_documents.py")], env={**box.env, "PYTHONPATH": os.pathsep.join([str(ROOT), box.env.get("PYTHONPATH", "")])},
                           input=json.dumps([str(f) for f in files]), capture_output=True, text=True, encoding="utf-8", timeout=120, check=True)
     said = [json.loads(line) for line in done.stdout.splitlines()]
     same([Path(s["path"]).name for s in said], [f.name for f in files], "one line for each, in order")
     true("moment of inertia" in said[0]["text"] and "Rolling without slipping" in said[0]["text"], f"both pages of the PDF: {said[0]}")
     true("error" in said[1], "the damaged one says so")
-    same([s["text"].strip() for s in said[2:]], ["Fourier series", "Eigenvalue decomposition", "théorème"], "the others")
+    true("\\ufffd" in done.stdout.splitlines()[5] and "\\ud835" not in done.stdout, f"half a letter is none: {said[5]}")
+    same([s["text"].strip() for s in said[2:5]], ["Fourier series", "Eigenvalue decomposition", "théorème"], "the others")
 
 
 @case(alone=True)

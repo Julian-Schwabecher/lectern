@@ -11,42 +11,55 @@ public interface IDocumentReader
     Task<IReadOnlyDictionary<string, string>> ReadAsync(IReadOnlyList<string> files, Action<int>? at, CancellationToken stop);
 }
 
-public sealed class EngineDocuments(LecternPaths paths, IChildProcesses? children = null) : IDocumentReader
+/// <summary>python: another one than Lectern's own, for tests.</summary>
+public sealed class EngineDocuments(LecternPaths paths, IChildProcesses? children = null, string? python = null) : IDocumentReader
 {
     /// <summary>A file that keeps Python busy for longer is given up, with those behind it.</summary>
     static readonly TimeSpan Longest = TimeSpan.FromMinutes(3);
+
+    /// <summary>One line of the reader's. Null: no text, or a line that is no good, which costs that one file and no other.</summary>
+    static (string Path, string Text)? Said(string line)
+    {
+        try { return JsonNode.Parse(line) is JsonObject said && said["path"]?.GetValue<string>() is { } path && said["text"]?.GetValue<string>() is { } text ? (path, text) : null; }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or FormatException or ArgumentException)
+        {
+            Log.Write($"read_documents: a document was left out, because its text could not be taken over: {e.Message}");
+            return null;
+        }
+    }
 
     public async Task<IReadOnlyDictionary<string, string>> ReadAsync(IReadOnlyList<string> files, Action<int>? at, CancellationToken stop)
     {
         var texts = new Dictionary<string, string>();
         if (files.Count == 0) return texts;
-        if (!File.Exists(paths.Python())) throw new CanvasException("Lectern's Python is missing. Install Lectern again.");
+        if (!File.Exists(python ?? paths.Python())) throw new CanvasException("Lectern's Python is missing. Install Lectern again.");
         var start = AgentRun.Python(paths, Path.Combine(paths.Engine, "read_documents.py"), []);
         AgentRun.Prepare(start, "draft", paths);
+        if (python is not null) start.FileName = python;
         start.RedirectStandardInput = true;
         start.StandardInputEncoding = new UTF8Encoding(false);
-        using var python = Process.Start(start) ?? throw new CanvasException("Lectern's Python did not start.");
-        children?.Adopt(python);
+        using var engine = Process.Start(start) ?? throw new CanvasException("Lectern's Python did not start.");
+        children?.Adopt(engine);
         using var over = CancellationTokenSource.CreateLinkedTokenSource(stop);
         try
         {
-            var log = python.StandardError.ReadToEndAsync(CancellationToken.None);
-            await python.StandardInput.WriteAsync(new JsonArray([.. files.Select(f => (JsonNode)f)]).ToJsonString()).ConfigureAwait(false);
-            python.StandardInput.Close();
+            var log = engine.StandardError.ReadToEndAsync(CancellationToken.None);
+            await engine.StandardInput.WriteAsync(new JsonArray([.. files.Select(f => (JsonNode)f)]).ToJsonString()).ConfigureAwait(false);
+            engine.StandardInput.Close();
             for (var done = 0; ; done++)
             {
                 over.CancelAfter(Longest);
-                if (await python.StandardOutput.ReadLineAsync(over.Token).ConfigureAwait(false) is not { } line) break;
-                if (JsonNode.Parse(line) is JsonObject said && said["path"]?.GetValue<string>() is { } path && said["text"]?.GetValue<string>() is { } text) texts[path] = text;
+                if (await engine.StandardOutput.ReadLineAsync(over.Token).ConfigureAwait(false) is not { } line) break;
+                if (Said(line) is var (path, text)) texts[path] = text;
                 at?.Invoke(done + 1);
             }
-            await python.WaitForExitAsync(over.Token).ConfigureAwait(false);
+            await engine.WaitForExitAsync(over.Token).ConfigureAwait(false);
             foreach (var line in (await log.ConfigureAwait(false)).Split('\n', StringSplitOptions.RemoveEmptyEntries)) Log.Write(line.TrimEnd());
-            if (python.ExitCode != 0) throw new CanvasException("The documents could not be read. The log says why.");
+            if (engine.ExitCode != 0) throw new CanvasException("The documents could not be read. The log says why.");
         }
         catch (OperationCanceledException) when (!stop.IsCancellationRequested) { Log.Write("read_documents: a document took too long, so the rest was left out"); }
-        catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { throw new CanvasException("The documents could not be read. The log says why."); }
-        finally { AgentRun.End(python); }
+        catch (IOException) { throw new CanvasException("The documents could not be read. The log says why."); }
+        finally { AgentRun.End(engine); }
         return texts;
     }
 }
