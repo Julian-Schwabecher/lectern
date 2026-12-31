@@ -21,6 +21,7 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 import traceback
 import wave
 from concurrent.futures import ThreadPoolExecutor
@@ -272,6 +273,29 @@ def old_word_files():
     locked.write_bytes(word_doc._doc([("x\r", True)], flags=0x0300))
     true("password" in (import_transfer.read_words(locked).problem or ""), "a .doc with a password")
     same(Box("worddoc").run("--selftest", script="word_doc.py").strip(), "OK", "word_doc.py's own tests")
+
+
+@case()
+def damaged_documents():
+    "A folder with .docx files that are damaged in different ways is previewed all the same: each is one file that can't be read."
+    import import_transfer
+    folder = TMP / "damaged"
+    folder.mkdir()
+    import_transfer.write_minimal_docx(folder / "plain.zip", "Monday notes about related rates and limits.")
+    with zipfile.ZipFile(folder / "plain.zip") as plain, zipfile.ZipFile(folder / "Good.docx", "w", zipfile.ZIP_DEFLATED) as good:
+        good.writestr("word/document.xml", plain.read("word/document.xml"))   # the only entry, so its places are easy to find
+    (folder / "plain.zip").unlink()
+    whole = (folder / "Good.docx").read_bytes()
+    at, name = 30 + len("word/document.xml"), whole.rindex(b"PK\x01\x02")   # its bytes, and its entry in the list at the end
+    for title, changes in {"Bad stream": {at: b"\xff" * 20}, "Encrypted": {name + 8: b"\x01"}, "Unknown method": {name + 10: b"\x63"}}.items():
+        broken = bytearray(whole)
+        for place, new in changes.items():
+            broken[place:place + len(new)] = new
+        (folder / f"{title}.docx").write_bytes(broken)
+        true(import_transfer.read_words(folder / f"{title}.docx").problem, f"{title}: it says that it can't be read")
+    plan = import_transfer.preview([folder])
+    same([x["title"] for x in plan["lectures"]], ["Good"], "the one that can be read")
+    same(sorted(x["name"] for x in plan["unmatched"]), ["Bad stream.docx", "Encrypted.docx", "Unknown method.docx"], "the others")
 
 
 @case()

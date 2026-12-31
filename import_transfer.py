@@ -1121,8 +1121,12 @@ def _read_words(path: Path) -> Words:
         if osdep.WINDOWS:
             try:
                 raw = osdep.document_text(path)
-            except (ValueError, KeyError, zipfile.BadZipFile, SyntaxError) as e:   # damaged, or with a password
+            except OSError:
+                raise
+            except ValueError as e:   # says itself what is wrong
                 return Words("", problem=str(e))
+            except Exception as e:   # a damaged or encrypted zip fails in many ways, and is one file of many here
+                return Words("", problem=f"it is damaged or protected with a password ({type(e).__name__})")
         else:
             raw = decode(subprocess.run(["textutil", "-convert", "txt", "-stdout", str(path)], capture_output=True).stdout)
     else:
