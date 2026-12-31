@@ -1034,8 +1034,9 @@ def fetch_parts(repo: str, sub: str, dest: Path, needed: list[str] | tuple[str, 
     state = models.revision(repo) or "main"
     try:
         dest.mkdir(parents=True, exist_ok=True)
-        (dest / models.DOWNLOADING).touch()
-        for item in _hf_json(f"https://huggingface.co/api/models/{repo}/tree/{state}{sub and '/' + sub}?recursive=1"):
+        files = _hf_json(f"https://huggingface.co/api/models/{repo}/tree/{state}{sub and '/' + sub}?recursive=1")
+        (dest / models.DOWNLOADING).touch()   # not before there is an answer: what is here may be whole
+        for item in files:
             if item.get("type") != "file":
                 continue
             rel = item["path"].removeprefix(f"{sub}/") if sub else item["path"]
@@ -1704,8 +1705,9 @@ def run_parakeet(cmd: list[str | Path], out_json: Path, words: bool) -> None:
     import models
     folders = [models.FAST_DIRS[ASR_MODEL], *([models.CTC_DIR] if words else [])]
     for again in (False, True):
+        broken = [f for f in folders if not models.fluid_ready(f)] or folders
         for folder in folders:
-            fluid_model(folder, again)
+            fluid_model(folder, again and folder in broken)
         try:
             proc = run(cmd, env={"REGISTRY_URL": "https://127.0.0.1:9"})
             if not out_json.exists():  # without its model this tool prints an error and still ends with 0
@@ -2341,7 +2343,8 @@ while read -r clip; do
 done
 """)
     cli.chmod(0o755)
-    stand_ins = {"FLUIDAUDIO": cli, "cohere_model_dir": lambda kind: folder, "ASR_MODEL": next(iter(COHERE_FAST)),
+    stand_ins = {"FLUIDAUDIO": cli, "cohere_model_dir": lambda kind: folder, "fluid_model": lambda name, again=False: folder,
+                 "ASR_MODEL": next(iter(COHERE_FAST)),
                  "transcribe_cloud": lambda *_: [Word("elsewhere", 0.0, 1.0)]}
     real, active = {name: globals()[name] for name in stand_ins}, cloud_clients.active
     globals().update(stand_ins)

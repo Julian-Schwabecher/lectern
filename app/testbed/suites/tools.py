@@ -315,7 +315,8 @@ for name, broken, env, code, there in (
         with Hub(box) as hub:
             hub.broken = broken
             done, _, left = hub.fetch(**env)
-            same((done.returncode, sorted(left)), (code, [".downloading", *there]), "exit and files after the failure")
+            same((done.returncode, sorted(left)), (code, [".downloading", *there] if left else there), "exit and files after the failure")
+            expect(bool(left) == (code == 28 or WEIGHT in broken), f"a folder is marked only once there is an answer: {sorted(left)}")
             expect(done.stderr.strip(), "nothing was said about the failure")
             same(tool(box, "models.py", "download", "--draft", "--dry-run").stdout, "missing draft:cohere-nano\n", "what the app is told")
             hub.broken = {}
@@ -504,6 +505,34 @@ try: t.run_parakeet([t.FLUIDAUDIO, "transcribe"], words, False)
 except Exception as e: healed += [type(e).__name__, len(runs)]
 out([healed, runs[0]])
 ''', "parakeet-tdt-0.6b-v2"), [[2, 3, True, "RuntimeError", 2], {"REGISTRY_URL": "https://127.0.0.1:9"}], "the runs, the files fetched, how it ends, and where FluidAudio may ask")
+
+
+@case("tools", "fluidaudio-cannot-read-its-word-list-model")
+def fluid_word_list_damaged(box: Box):
+    "When only the model for word lists is broken and can't be fetched, the draft model stays usable for recordings without a word list, and nobody asks for its files."
+    box.draft_model = False
+    box.put_draft_models()
+    asked = box.python('''
+import json, os, shutil, subprocess, sys
+from pathlib import Path
+import models, transcribe_meetings as t
+asked = []
+def nobody(url):
+    asked.append(url.split("/tree/")[0].rsplit("/", 1)[1])
+    raise OSError("offline")
+def run(cmd, env=None):
+    shutil.rmtree(models.fluidaudio_models_dir() / models.CTC_DIR / "AudioEncoder.mlmodelc")
+    return subprocess.CompletedProcess(cmd, 0, "", "ERROR: NSURLErrorDomain Code=-1004")
+t._hf_json, t.run, t.ASR_MODEL = nobody, run, "v2"
+try: t.run_parakeet([t.FLUIDAUDIO, "transcribe"], Path(os.environ["HOME"]) / "words.json", True)
+except t.ModelUnavailable as e: asked.append(type(e).__name__)
+# A repair of the draft model itself that gets no answer leaves it as it is, too.
+try: t.fluid_model(models.FAST_DIRS["v2"], again=True)
+except t.ModelUnavailable: pass
+out([asked, models.fluid_ready(models.FAST_DIRS["v2"]), models.fluid_ready(models.CTC_DIR)])
+''')
+    same(asked,
+         [["parakeet-ctc-110m-coreml", "ModelUnavailable", "parakeet-tdt-0.6b-v2-coreml"], True, False], "who was asked for, and what is usable")
 
 
 @case("tools", "accurate-model-commit")
