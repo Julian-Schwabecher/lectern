@@ -51,6 +51,8 @@ public sealed class EngineDocumentsTests : IDisposable
     public async Task ABadLineCostsOneFile()
     {
         File.WriteAllText(Path.Combine(_folder.Paths.Engine, "read_documents.py"), """
+            import sys
+            sys.stdin.read()   # as the real one does: without it, writing to it can fail once it has ended
             print('{"path": "a", "text": "half \\ud835 a letter"}')
             print('no JSON')
             print('{"path": "b", "text": 5}')
