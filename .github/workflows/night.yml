@@ -1,0 +1,95 @@
+# A measurement on a branch of its own: a whole overnight pass on a Mac with about 7 GB, with Lectern and a browser open.
+name: 8 GB Mac, a whole night
+on:
+  push:
+    branches: ["test/8gb-mac-night"]
+permissions:
+  contents: read
+concurrency:
+  group: 8gb-mac-night
+  cancel-in-progress: true
+jobs:
+  night:
+    name: Run ${{ matrix.run }}
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
+    runs-on: macos-26
+    timeout-minutes: 110
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      MEETINGS_DIR: ${{ github.workspace }}/Meetings
+      CLASSIFIER: rules
+      NOTES: "0"
+      FLUIDAUDIO_BIN: ${{ github.workspace }}/release/Lectern.app/Contents/MacOS/fluidaudiocli
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: This version of Lectern, its tools, the lecture
+        run: |
+          mkdir -p out Meetings release sound
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; df -h /
+          app/build.sh --build-only > out/build.log 2>&1 & build=$!
+          ./install-accurate.sh > out/tools.log 2>&1 & tools=$!
+          ( curl -fsSL --retry 5 -o release.zip https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.21/Lectern-0.0.21.zip
+            echo "1b83133c3d4270ca16b6252c96548804dda6923d1264062c41fc50f3f68c99ea  release.zip" | shasum -a 256 -c -
+            ditto -x -k release.zip release ) & release=$!
+          # MIT OpenCourseWare 8.04, lecture 2, CC BY-NC-SA 3.0
+          ( curl -fsSL --retry 5 -o sound/lecture.mp4 https://archive.org/download/MIT8.04S13/MIT8_04S13_lec02_300k.mp4
+            echo "dc92b322c8c23255c695b9c4682fb2dcbc901f1d  sound/lecture.mp4" | shasum -a 1 -c - ) & sound=$!
+          curl -fsSL --retry 5 -o page.html https://en.wikipedia.org/wiki/Quantum_mechanics
+          for job in $build $tools $release $sound; do wait $job || { tail -20 out/*.log; exit 1; }; done
+          BIN="$HOME/Library/Application Support/Lectern/runtime"
+          echo "$BIN/python/bin" >> "$GITHUB_PATH"
+          "$BIN/bin/ffmpeg" -v error -i sound/lecture.mp4 -vn -ac 1 -c:a aac -b:a 96k sound/lecture.m4a
+      - name: The models Lectern recommends for 8 GB
+        run: |
+          python3 - <<'P'
+          import json, pathlib
+          level = next(l for l in json.load(open("models.json"))["levels"] if l.get("memory_gb") == 8)
+          (pathlib.Path.home() / "Library/Application Support/Lectern/models.json").write_text(json.dumps({k: level[k] for k in ("fast", "accurate")})); print(level)
+          P
+          python3 models.py download 2>&1 | tee out/models.log | tail -5
+          python3 models.py inventory | tee out/inventory.txt
+      - name: Lectern and a browser are open
+        run: |
+          nohup python3 night/watch.py out/watch.jsonl page.html > out/watch.log 2>&1 &
+          open --env LECTERN_SUPPORT="$PWD/window-support" app/build/Lectern.app
+          open -a "Google Chrome" --args --no-first-run --no-default-browser-check --disable-backgrounding-occluded-windows https://en.wikipedia.org/wiki/Quantum_mechanics https://en.wikipedia.org/wiki/World_War_II https://www.youtube.com https://github.com/Julian-Schwabecher/lectern https://ocw.mit.edu https://www.nytimes.com https://www.openstreetmap.org https://www.reddit.com
+          sleep 150
+          screencapture -x out/screen.png || true
+          tail -2 out/watch.jsonl
+      - name: The draft
+        id: draft
+        timeout-minutes: 40
+        run: |
+          date +%s > out/draft-start
+          python3 transcribe_meetings.py --no-notify sound/lecture.m4a 2>&1 | tee out/draft.log
+          date +%s > out/draft-end
+          find Meetings -type f | head -30
+      - name: The overnight pass
+        timeout-minutes: 60
+        run: |
+          date +%s > out/night-start
+          python3 transcribe_meetings.py --nightly --force 2>&1 | tee out/night.log
+          date +%s > out/night-end
+          grep -q "accurate done" out/night.log
+      - name: Keep the numbers
+        if: ${{ !cancelled() }}
+        run: |
+          pkill -f night/watch.py || true
+          cp -R Meetings/Transcripts out/ || true
+          pgrep -lf "MacOS/Lectern|MacOS/Google Chrome$" | cut -c1-150 || true
+          ls "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports > out/reports.txt 2>&1 || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: night-${{ matrix.run }}
+          path: out
+          retention-days: 7
