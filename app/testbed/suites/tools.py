@@ -1434,6 +1434,69 @@ def key_check(box: Box):
             same([(m, p, h["Authorization"], b) for m, p, h, b in service.seen], [("GET", "/models", f"Bearer {KEY}", b"")], "the request")
 
 
+@case("tools", "lectern-cloud-connects")
+def lectern_cloud(box: Box):
+    "An account number for Lectern Cloud is looked up before it is saved. With time on it the drafts go there, and the Models page says how much is left."
+    number = "1234567890123456"
+
+    def connect(code, answer, typed="1234 5678 9012 3456", folder="cloud"):
+        with Server(lambda path, body: (code, answer)) as service:
+            box.app("--selftest-lectern-cloud", service.url, typed, box.out / folder, "-lecternCloudShown", "YES")
+            asked = {(m, p, h.get("Authorization")) for m, p, h, _ in service.seen}
+        return (box.out / folder / "saved.txt").read_text().splitlines(), (box.out / folder / "models.txt").read_text(), asked
+
+    nothing = ["saved: nothing", "key: none", "draft: this Mac", "accurate: this Mac"]
+    asks = {("GET", "/account", f"Bearer {number}")}
+    for code, typed, says, asked in ((401, number, "There is no account with this number.", asks),
+                                     (500, number, "Lectern Cloud can't be reached. Try again in a moment.", asks),
+                                     (200, "1234 5678", "An account number has 16 digits.", set())):
+        saved, page, seen = connect(code, {"error": {"message": "no"}}, typed, f"refused-{code}")
+        same((saved, seen), (nothing, asked), f"what is saved and asked when the server says {code} to {typed}")
+        expect(says in page, f"the page after {code}: {page}")
+        expect("Buy time" not in page, "a button for a shop there isn't")
+
+    left = {"days_left": 12.4, "hours_of_sound_left": 45.5}
+    saved, page, seen = connect(200, left)
+    same((saved, seen), (["saved: Lectern Cloud openai lectern-cloud", f"key: {number}", "draft: Lectern Cloud", "accurate: this Mac"], asks), "what is saved, and the request")
+    for says in ("12 days left, for 45.5 hours of recordings", "Account number ending in 3456", "Copy number", "No cloud clients yet"):
+        expect(says in page, f"no «{says}» in {page}")
+    expect(number not in page, "the whole number is on the page")
+    expect(number not in (box.work / "cloud-clients.json").read_text(), "the number is in the clients file")
+
+
+@case("tools", "lectern-cloud-without-time")
+def lectern_cloud_ended(box: Box):
+    "An account without time is saved, but the drafts stay on this Mac."
+    with Server(lambda path, body: (200, {"days_left": 0, "hours_of_sound_left": 0})) as service:
+        box.app("--selftest-lectern-cloud", service.url, "1234567890123456", box.out / "cloud", "-lecternCloudShown", "YES")
+    same((box.out / "cloud/saved.txt").read_text().splitlines()[2], "draft: this Mac", "who makes the drafts")
+    expect("No compute time left" in (box.out / "cloud/models.txt").read_text(), "the page")
+
+
+@case("tools", "lectern-cloud-hidden")
+def lectern_cloud_hidden(box: Box):
+    "The card is hidden unless a tester turned it on, or there is an account already."
+    def page(folder, *more):
+        box.app("--selftest-lectern-cloud", "http://127.0.0.1:1", "1", box.out / folder, *more)   # no number, so nothing is asked or saved
+        return (box.out / folder / "models.txt").read_text().splitlines()
+    expect("Cloud clients" in page("off") and "Lectern Cloud" not in page("off"), "the page as it ships")
+    expect("Lectern Cloud" in page("on", "-lecternCloudShown", "YES"), "the page of a tester")
+    with Server(lambda path, body: (200, {"days_left": 3, "hours_of_sound_left": 5})) as service:
+        assign(box, "openai", service.url, "lectern-cloud")
+        expect("Lectern Cloud" in page("account"), "the page with an account that was added by hand")
+
+
+@case("tools", "lectern-cloud-languages")
+def lectern_cloud_languages(box: Box):
+    "A recording in a language Lectern Cloud does not know waits in the Inbox, and is not sent."
+    with Server(openai) as service:
+        assign(box, "openai", service.url, "lectern-cloud")
+        box.write("meetings/Vocab/Calculus.txt", "@match: Calc\n@language: sv\n")
+        _, made, files = draft(box)
+        same((made, files, service.seen), (None, WAITS, []), "the draft, the files and the requests")
+        expect("Campus does not know Swedish" in blocked(box)[0], blocked(box))
+
+
 # ---------------------------------------------------------------- slides
 
 SPIN = "moment of inertia parallel axis theorem angular velocity shear stress torsion of circular shafts radius of gyration centroid"

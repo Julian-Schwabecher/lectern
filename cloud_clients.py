@@ -46,6 +46,7 @@ KINDS = ("openai", "deepgram", "assemblyai")
 CHUNK_S = 600.0          # stay under the 25 MB Whisper upload limit
 CHUNK_OVERLAP_S = 1.0
 WHOLE = "lectern-cloud"  # the model of a server that takes a whole recording at once, as AAC
+WHOLE_LANGUAGES = frozenset("ar de el en es fr it ja ko nl pl pt vi zh".split())  # and all its model knows
 WHOLE_S = 5 * 3600.0     # and no longer one than this
 HTTP_TIMEOUT = 300
 POLL_S = 2.0
@@ -199,6 +200,11 @@ def has_times(client: dict) -> bool:
 def takes_whole(client: dict) -> bool:
     """Whether the client's server wants a recording in one piece. Every piece can cost it a start of its GPU."""
     return (client.get("kind") or "openai") == "openai" and (client.get("model") or "").strip().lower() == WHOLE
+
+
+def knows(client: dict, language: str) -> bool:
+    """Whether the client can be asked for this language. Only Lectern Cloud's are known here; the others get every one."""
+    return not takes_whole(client) or language in WHOLE_LANGUAGES
 
 
 # ---------------------------------------------------------------- HTTP
@@ -920,6 +926,8 @@ def selftest() -> int:
             check("which gets the same bytes when it is asked again", as_aac(lecture) == as_aac(lecture), True)
             check("only that model on that kind of server", [takes_whole({**draft, "model": m, "kind": k}) for m, k in (
                 (WHOLE, None), (WHOLE, "deepgram"), ("whisper-1", "openai"), (None, "openai"))], [True, False, False, False])
+            check("its languages, and those of any other server", [knows(c, language) for c, language in (
+                (cloud, "ja"), (cloud, "sv"), (draft, "sv"))], [True, False, True])
             check("a clip's text is asked for in the form every model has",
                   outcome(lambda: transcribe_text(wav, draft)) + (forms[:],), ("Cloud lecture", 1, [], [b"json"]))
             outcome(lambda: transcribe_words(wav, draft))
