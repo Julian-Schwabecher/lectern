@@ -264,13 +264,13 @@ def busy_waits(box: Box):
 @acct("note", "What happened in a pass, such as two versions that were kept, is said on the page until it was read.")
 def says_note(box: Box):
     run(box, [*IN, "account set note=Two versions of a lecture were kept.", *AGREED, "sees Two versions of a lecture were kept.", "account asked-any",
-              "click OK", "until 5 Up to date", "wait 300", "refute Two versions", "account asked pass"])
+              "click OK", "gone 5 Two versions", "until 5 Up to date", "account asked pass"])
 
 
 @acct("missing", "What was removed on this Mac only stays away, is said, and comes back when it is asked for.")
 def missing(box: Box):
     run(box, [*IN, "account set missing=2", *AGREED, "sees 2 things of your account aren't on this Mac any more", "account asked-any",
-              "click Bring back", "until 5 Up to date", "wait 300", "refute Removed on this Mac", "account asked bring back, pass"])
+              "click Bring back", "gone 5 Removed on this Mac", "until 5 Up to date", "account asked bring back, pass"])
 
 
 # ---------------------------------------------------------------- the key, export, leaving
