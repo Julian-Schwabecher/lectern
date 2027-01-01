@@ -25,6 +25,7 @@ public sealed partial class LecternServices : IDisposable
     readonly RecordReminder _reminder;
     readonly LiveDraft _live;
     readonly Timer _minute;
+    readonly FolderMoves _moves;
     readonly string _exe = Environment.ProcessPath!;
     bool _signIn;
     string? _shortcut;
@@ -50,7 +51,8 @@ public sealed partial class LecternServices : IDisposable
         _library = new Library(paths, new RecycleBin(), _children);
         _engine = new Engine(paths, _settings, _children, _exe);
         _reminder = new RecordReminder(Path.Combine(paths.Support, "asked.json"));
-        Services = new Services(paths, Recorder, _library, _schedule, _engine, _settings);
+        _moves = new FolderMoves(paths, () => PathsOf.Resolve(_settings.Current.MeetingsFolder).Meetings);
+        Services = new Services(paths, Recorder, _library, _schedule, _engine, _settings) { FolderMoves = _moves };
 
         _live = new LiveDraft(paths, _children);
         if (!options.Test)
@@ -75,10 +77,12 @@ public sealed partial class LecternServices : IDisposable
         StartAccount();
         _settings.Changed += Apply;
         _window.ShortcutPressed += Shortcut;
-        _minute = new Timer(_ => Remind(), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15));
+        _settings.Changed += _ => { _moves.Note(); Task.Run(TakeAlong); };
+        _minute = new Timer(_ => { Remind(); TakeAlong(); }, null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15));
         if (options.Test) return;
         Apply(_settings.Current);
         _ = Recorder.SaveLeftoversAsync();
+        Task.Run(TakeAlong);
         // Not before the first-run setup: until then there is nothing to run, and nobody agreed to anything.
         if (_settings.Current.SetUp) Task.Run(() =>
         {
@@ -125,6 +129,12 @@ public sealed partial class LecternServices : IDisposable
         var parsed = Core.Shortcut.Parse(_shortcut);
         _settings.ShortcutProblem = string.IsNullOrWhiteSpace(_shortcut) ? null : parsed is null ? "A shortcut needs Ctrl, Alt or Win, and one more key." : null;
         if (!_window.SetShortcut(parsed)) _settings.ShortcutProblem = $"Another app already uses {parsed}.";
+    }
+
+    /// <summary>What waits in a folder that was in use before comes along, and is transcribed.</summary>
+    void TakeAlong()
+    {
+        if (!_options.Test && _moves.Run() > 0) _engine.RunNow();
     }
 
     /// <summary>Starts a recording, and stops and saves the one that runs.</summary>

@@ -102,6 +102,10 @@ public sealed partial class SettingsStore : ISettingsStore
     {
         try
         {
+            // Before setup nobody has said which folder is Lectern's: another computer's recordings can wait in the usual one.
+            var (before, after) = (AgentFiles.MeetingsFolder(_paths, Current), AgentFiles.MeetingsFolder(_paths, settings));
+            if (Current.SetUp && !string.Equals(Path.TrimEndingDirectorySeparator(before), Path.TrimEndingDirectorySeparator(after), StringComparison.OrdinalIgnoreCase))
+                FolderMoves.Leave(_paths, before);
             // The agents' files first: a switch that was just turned off must not stay on where the engine reads it.
             WriteAgents(settings);
             var file = _paths.SettingsFile();
