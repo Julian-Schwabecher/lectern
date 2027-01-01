@@ -27,7 +27,7 @@ enum PhoneLinkText {
     static let row = "Recordings and class times"
     static let off = "Recordings from your iPhone or iPad come to this Mac through your private iCloud and wait there until this Mac has them. Their transcripts go back the same way. " + classes
     static let on = "Recordings from your iPhone or iPad arrive in the Inbox while Lectern is open. Their transcripts go back. " + classes
-    private static let classes = "The names, times and rooms of your classes are sent through iCloud too, including those from Google Calendar."
+    private static let classes = "The names, times and rooms of your classes and one-off events are sent through iCloud too, including those from Google Calendar."
     static let turningOff = "Turning off. This Mac is being removed from your iCloud."
     static let ifOff = "Turning this off removes this Mac and its class times from your iCloud. Recordings that still wait there stay, and so do the transcripts that were sent, until the lecture is deleted on your iPhone or iPad."
     static let isOff = "The link is off, and this Mac and its class times are no longer in your iCloud. Recordings that still wait there stay, and so do the transcripts that were sent, until the lecture is deleted on your iPhone or iPad."

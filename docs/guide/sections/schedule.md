@@ -24,7 +24,7 @@ An event that is not a class counts once it has a word list of its own: `Vocab/<
 
 The last schedule is cached in `~/Library/Application Support/Lectern/classes.json`. Ended slots from this calendar month and the previous month stay in `past-classes.json`, so a missed class is still listed after the forward cache moves on. If the calendar cannot be read, the cache stays. If Calendar access was refused, **Today** and **Schedule** say so. Allow Lectern in **System Settings → Privacy & Security → Calendars** then.
 
-With the [link to your iPhone and iPad](settings.html#iphone-and-ipad) on, the names, times and rooms of these classes go through your private iCloud, up to 8 weeks ahead.
+With the [link to your iPhone and iPad](settings.html#iphone-and-ipad) on, the names, times and rooms of these classes and events go through your private iCloud, up to 8 weeks ahead.
 
 The **Class list** on the Schedule page names the courses from the calendar or an uploaded schedule, each with its course code, weekly times, and rooms. If it is empty: "Classes appear here when the calendar or an uploaded schedule has them."
 

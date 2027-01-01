@@ -1233,7 +1233,7 @@ pgot() { [[ "$(phone "$1")" == *"$2"* ]] && print yes || print no }
 check "phone link: a build that can't have it says why, and offers nothing else" \
   "$(pgot unavailable "This copy of Lectern can't use the link.") $(pgot unavailable 'Check now') $(pgot unavailable 'Off until')" "yes no no"
 check "phone link: off, it says what turning it on does" \
-  "$(pgot off 'through your private iCloud and wait there until this Mac has them') $(pgot off 'names, times and rooms of your classes') $(pgot off 'Google Calendar') $(pgot off 'asks iCloud nothing') $(pgot off 'Check now')" "yes yes yes yes no"
+  "$(pgot off 'through your private iCloud and wait there until this Mac has them') $(pgot off 'names, times and rooms of your classes and one-off events') $(pgot off 'Google Calendar') $(pgot off 'asks iCloud nothing') $(pgot off 'Check now')" "yes yes yes yes no"
 check "phone link: it says so when it turned itself off" \
   "$(pgot turned-itself-off 'Another Apple Account is signed in, so the link was turned off.') $(pgot turned-itself-off 'Check now')" "yes no"
 check "phone link: starting, iCloud has not answered yet" "$(pgot starting 'iCloud has not answered yet.') $(pgot starting 'last answered')" "yes no"

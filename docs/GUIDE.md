@@ -635,7 +635,8 @@ how many wait in iCloud.
 
 This Mac also sends your classes through iCloud: their names, times and rooms, including those from
 Google Calendar, from the first day of last month to 8 weeks ahead, and whether it has a recording of
-each. It sends them when they change, and otherwise once a day. They go one way: change classes on
+each. An event that is not a class is sent the same way once it has a word list of its own, with
+`@noclass`. It sends them when they change, and otherwise once a day. They go one way: change classes on
 this Mac. If a calendar can't be read, the classes that were sent last stay. **Clear schedule** empties
 them.
 
@@ -659,7 +660,8 @@ them.
 - This Mac's name and when it was last seen, written at most once a day. This Mac deletes them when
   you turn the link off.
 - The classes on your timetable: names, course codes, times and rooms, also those from Google Calendar
-  and the other calendars Lectern reads, and whether this Mac has a recording of each. With them, the
+  and the other calendars Lectern reads, and whether this Mac has a recording of each. An event that
+  is not a class is sent the same way once it has a word list of its own. With them, the
   names of your word lists and the names on their `@match:` lines, but not the words in them, nor the
   timetable's own text or file. This Mac deletes them when you turn the link off.
 
@@ -667,7 +669,7 @@ It takes up your iCloud space, and Lectern's makers can't read it. Apple holds i
 your other iCloud data: encrypted in transit and on Apple's servers, with Apple holding the keys. If
 you use Advanced Data Protection, all that says something about you or your classes is end-to-end
 encrypted, and Apple can't read it: the audio, the transcripts, file names, start times, lengths, the
-class, marks, this Mac's name, and your classes with their times and rooms. What stays readable is how big a recording is, how far it is, when
+class, marks, this Mac's name, and your classes and one-off events with their times and rooms. What stays readable is how big a recording is, how far it is, when
 that changed or a Mac was last seen, and the numbers that stand for recordings and Macs.
 
 To delete all of it, get the recordings that still wait onto this Mac first, turn the link off, then

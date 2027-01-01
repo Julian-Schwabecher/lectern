@@ -1272,7 +1272,7 @@ def phone_link_card(box: Box):
                   "until 5 This Mac could not be removed from your iCloud.", "refute no longer in your iCloud", f"switched {PHONE_SWITCH} = off",
                   "phone-link off | note=Another Apple Account is signed in, so the link was turned off.", "sees Another Apple Account is signed in")
     same(phone(dumps["on"])[:-1], [PHONE_SWITCH, "Recordings from your iPhone or iPad arrive in the Inbox while Lectern is open. Their transcripts go back. "
-                                   "The names, times and rooms of your classes are sent through iCloud too, including those from Google Calendar.",
+                                   "The names, times and rooms of your classes and one-off events are sent through iCloud too, including those from Google Calendar.",
                                    "iCloud", "iCloud last answered just now.", "Check now", "On its way to this Mac",
                                    "2026-11-04 14.10 Calculus.m4a", "Waiting in iCloud", "2 recordings"], "the card while it works")
 
