@@ -114,7 +114,7 @@ public sealed class LibraryCorrectTests : IDisposable
         var path = Written();
         var library = await box.Open();
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder != null && !File.Exists(Path.Combine(folder.FullName, "transcribe_meetings.py"))) folder = folder.Parent;
+        while (folder != null && !File.Exists(Path.Combine(folder.FullName, "engine", "transcribe_meetings.py"))) folder = folder.Parent;
         Assert.NotNull(folder);
         library.AskEngine = (arguments, input) =>
         {
@@ -134,7 +134,7 @@ public sealed class LibraryCorrectTests : IDisposable
                 sys.argv = sys.argv[1:]
                 runpy.run_path(script, run_name="__main__")
                 """);
-            start.ArgumentList.Add(Path.Combine(folder.FullName, "transcribe_meetings.py"));
+            start.ArgumentList.Add(Path.Combine(folder.FullName, "engine", "transcribe_meetings.py"));
             foreach (var argument in arguments) start.ArgumentList.Add(argument);
             // Nothing of this PC's own Lectern.
             start.Environment["HOME"] = box.Outside("home");

@@ -1,5 +1,5 @@
 """The self-tests the pipeline's own modules carry. Each prints OK as its last line."""
-from bed import REPO, RUN, TESTDATA, Box, case, expect, same
+from bed import ENGINE, RUN, TESTDATA, Box, case, expect, same
 
 SELF_TESTS = {
     "json": ("transcribe_meetings.py", "--selftest-json"),
@@ -33,7 +33,7 @@ SELF_TESTS = {
 
 
 def self_test(box: Box, script: str, *flags: str):
-    done = box.run([RUN.python, REPO / script, *flags], timeout=180)
+    done = box.run([RUN.python, ENGINE / script, *flags], timeout=180)
     lines = done.stdout.strip().splitlines()
     expect(lines, "it printed nothing")
     # "NOT OK" and "OK, 2 skipped" are not OK.
@@ -47,7 +47,7 @@ for name, command in SELF_TESTS.items():
 @case("pipeline", "models-dry")
 def models_dry(box: Box):
     "Asked what it would download into an empty cache, it names the draft model and the diarizer, and downloads nothing."
-    done = box.run([RUN.python, REPO / "models.py", "download", "--draft", "--dry-run", "--fast", "cohere-nano",
+    done = box.run([RUN.python, ENGINE / "models.py", "download", "--draft", "--dry-run", "--fast", "cohere-nano",
                     "--accurate", "cohere2", "--diarizer", "pyannote"])
     same(done.stdout.strip(), "missing draft:cohere-nano, diarizer:pyannote", "missing models")
     same(box.files(box.root / "fluid-models") if (box.root / "fluid-models").exists() else [], [], "downloaded files")

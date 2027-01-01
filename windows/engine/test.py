@@ -29,7 +29,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-sys.path.insert(0, str(ROOT))
+ENGINE = ROOT / "engine"
+sys.path.insert(0, str(ENGINE))
 if sys.platform != "win32":
     raise SystemExit("this is for Windows; app/testbed.sh tests the engine on a Mac")
 if not sys.flags.utf8_mode:
@@ -104,7 +105,7 @@ class Box:
                         CLASSIFIER="rules", NOTES="0", LAUNCH_AGENTS_DIR=str(self.root / "agents"), CLAUDE_BIN="no-claude-here",
                         ONNX_THREADS="2", **settings)
 
-    def start(self, *args: object, script: str = "transcribe_meetings.py", engine: Path = ROOT, **more) -> subprocess.Popen:
+    def start(self, *args: object, script: str = "transcribe_meetings.py", engine: Path = ENGINE, **more) -> subprocess.Popen:
         return subprocess.Popen([sys.executable, str(engine / script), *map(str, args)], env={**self.env, **more.pop("env", {})}, text=True, encoding="utf-8",
                                 stdout=subprocess.PIPE, stderr=more.pop("stderr", subprocess.STDOUT), creationflags=subprocess.CREATE_NO_WINDOW, **more)
 
@@ -118,7 +119,7 @@ class Box:
     def python(self, text: str, code: int = 0) -> str:
         """Runs some lines beside the engine's own."""
         file = self.root / f"lines{time.time_ns()}.py"
-        file.write_text(f"import sys\nsys.path.insert(0, {str(ROOT)!r})\n{text}", encoding="utf-8")
+        file.write_text(f"import sys\nsys.path.insert(0, {str(ENGINE)!r})\n{text}", encoding="utf-8")
         done = subprocess.run([sys.executable, str(file)], env=self.env, capture_output=True, text=True, encoding="utf-8", timeout=300)
         if done.returncode != code:
             raise AssertionError(f"ended with {done.returncode}, not {code}: {done.stdout[-1500:]} {done.stderr[-2500:]}")
@@ -209,7 +210,7 @@ def locks_and_open_files():
     folder = TMP / "locks"
     folder.mkdir()
     path = folder / "lock"
-    holder = subprocess.Popen([sys.executable, "-c", f"import sys,time; sys.path.insert(0,{str(ROOT)!r}); import osdep; f=open({str(path)!r},'w'); f.write('held'); f.flush(); "
+    holder = subprocess.Popen([sys.executable, "-c", f"import sys,time; sys.path.insert(0,{str(ENGINE)!r}); import osdep; f=open({str(path)!r},'w'); f.write('held'); f.flush(); "
                                "osdep.lock(f); print('ok',flush=True); time.sleep(60)"], stdout=subprocess.PIPE, text=True)
     holder.stdout.readline()
     with open(path, "r+") as f:
@@ -542,7 +543,7 @@ def crash_halfway_through_a_save():
         out = subprocess.run([sys.executable, "-c", f"""
 import ctypes, sys
 from pathlib import Path
-sys.path.insert(0, {str(ROOT)!r})
+sys.path.insert(0, {str(ENGINE)!r})
 import transcribe_meetings as tm, osdep
 left = {step}
 def counted(work):
@@ -682,7 +683,7 @@ def live_draft():
 
     # The app is killed in the middle of a recording: its live draft ends too.
     lone = subprocess.Popen([sys.executable, "-c", "import subprocess,sys; p=subprocess.Popen(sys.argv[1:]); print(p.pid,flush=True); p.wait()",
-                             sys.executable, str(ROOT / "transcribe_meetings.py"), "--live", str(growing), "--cache", str(cache), "--stop-file", str(box.root / "never"),
+                             sys.executable, str(ENGINE / "transcribe_meetings.py"), "--live", str(growing), "--cache", str(cache), "--stop-file", str(box.root / "never"),
                              "--publish", str(public)], env={**box.env, "LIVE_POLL_S": "0.2"}, stdout=subprocess.PIPE, text=True)
     pid = int(lone.stdout.readline())
     time.sleep(2)
@@ -731,7 +732,7 @@ def by_night_on_a_card():
     (box.support / "models.json").write_text(json.dumps({"fast": "cohere-nano", "accurate": "cohere-nano"}))
     engine = box.root / "engine"
     engine.mkdir()
-    for file in [*ROOT.glob("*.py"), ROOT / "models.json"]:
+    for file in [*ENGINE.glob("*.py"), ENGINE / "models.json"]:
         shutil.copyfile(file, engine / file.name)
     (engine / "accurate_worker.py").write_text("""
 import json, os, sys, wave
@@ -860,7 +861,7 @@ def documents_of_a_class():
     files[5].write_bytes(formula.replace(b"xref\n", b"9 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\nxref\n" % (len(names), names), 1))
     # Git for Windows brings a pdftotext along, which slides.py would take. Most PCs have none, and pypdf reads there.
     path = os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep) if not (Path(d or ".") / "pdftotext.exe").is_file())
-    done = subprocess.run([sys.executable, str(HERE / "read_documents.py")], env={**box.env, "PATH": path, "PYTHONPATH": os.pathsep.join([str(ROOT), box.env.get("PYTHONPATH", "")])},
+    done = subprocess.run([sys.executable, str(HERE / "read_documents.py")], env={**box.env, "PATH": path, "PYTHONPATH": os.pathsep.join([str(ENGINE), box.env.get("PYTHONPATH", "")])},
                           input=json.dumps([str(f) for f in files]), capture_output=True, text=True, encoding="utf-8", timeout=120, check=True)
     said = [json.loads(line) for line in done.stdout.splitlines()]
     same([Path(s["path"]).name for s in said], [f.name for f in files], "one line for each, in order")
@@ -1000,7 +1001,7 @@ def main() -> int:
     MODELS.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "FLUIDAUDIO_MODELS": str(MODELS), "PYTHONUTF8": "1", "LECTERN_SUPPORT": str(MODELS), "LECTERN_GPU": "none"}
     for model in (["ultra"], ["v2"], ["cohere-nano", "--accurate", "cohere2-cpu"]):
-        subprocess.run([sys.executable, str(ROOT / "models.py"), "download", *model, *(["--draft"] if len(model) == 1 else [])], env=env, check=True)
+        subprocess.run([sys.executable, str(ENGINE / "models.py"), "download", *model, *(["--draft"] if len(model) == 1 else [])], env=env, check=True)
     print(f"models after {time.monotonic() - began:.0f} s", flush=True)
     results: list[tuple[str, str]] = []
     with tempfile.TemporaryDirectory(prefix="lectern-engine-", ignore_cleanup_errors=True) as tmp:

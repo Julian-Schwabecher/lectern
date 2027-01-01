@@ -12,7 +12,7 @@ import wave
 from hashlib import sha256
 from pathlib import Path
 
-from bed import FAKES, PIPELINE, REPO, RUN, Box, case, expect, load_json, same, tone
+from bed import ENGINE, FAKES, PIPELINE, RUN, Box, case, expect, load_json, same, tone
 from suites.fastpass import ALWAYS, CALC, NEVER, REC, TALK, cohere_ready, drop, header, lecture, made, notices, status, tree
 from suites.nightly import NIGHT, Cloud
 from suites.nightly import draft as finished_draft
@@ -362,7 +362,7 @@ def missing_model(box: Box):
 
 
 def tool(box: Box, *args, **env) -> str:
-    return box.run([RUN.python, REPO / "models.py", *args], env={**INTEL, **env}).stdout
+    return box.run([RUN.python, ENGINE / "models.py", *args], env={**INTEL, **env}).stdout
 
 
 @case("intel", "model-list")
@@ -401,7 +401,7 @@ def model_download(box: Box):
     folder = box.root / "fluid-models/parakeet-tdt-0.6b-v2/onnx"
     with Server(answer) as server:
         files = {n: (f"someone/a-model/resolve/abc123/{n}", len(b), sha256(b).hexdigest()) for n, b in BITS.items()}
-        script = box.write("models-here.py", f"import os, sys, urllib.request as web\nsys.path.insert(0, {str(REPO)!r})\n" + f"""
+        script = box.write("models-here.py", f"import os, sys, urllib.request as web\nsys.path.insert(0, {str(ENGINE)!r})\n" + f"""
 real = web.urlopen
 def here(request, **more):
     request.full_url = request.full_url.replace("https://huggingface.co", {server.url!r})

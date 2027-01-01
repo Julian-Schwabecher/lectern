@@ -44,7 +44,7 @@ for take in "$@"; do
   env DYLD_INSERT_LIBRARIES="$CLOCK/clock.dylib" CANVAS_FILE="$FX/none-canvas.json" CLOUD_CLIENTS="$FX/none-cloud.json" MEETINGS_DIR="$FX/meetings" WORK_DIR="$FX/work" \
     LECTERN_SUPPORT="$FX/work" CACHES_DIR="$FX/caches" LAUNCH_AGENTS_DIR="$FX/agents" SETUP_FILE="$FX/setup.json" WATCHDOG="$FX/watchdog.sh" \
     NAMING_CONFIG="$FX/naming.json" MODEL_CONFIG="$FX/models-choice.json" FLUIDAUDIO_MODELS="$FX/fluid" HUGGINGFACE_HUB_CACHE="$FX/hf" \
-    TRANSCRIBER="$ROOT/transcribe_meetings.py" LIVE_DRAFT=0 LECTERN_TEST_LID=open LECTERN_FILE_MIC="$FX/mic.wav" \
+    TRANSCRIBER="$ROOT/engine/transcribe_meetings.py" LIVE_DRAFT=0 LECTERN_TEST_LID=open LECTERN_FILE_MIC="$FX/mic.wav" \
     "$CLOCK/Lectern.app/Contents/MacOS/Lectern" --uitest-ui "$FX/ui" --script "$FX/script.txt" \
     -reminderOn NO -menuBarOn NO -missedSince 0 -recordHotKeyCode -1 -recordHotKeyModifiers 0 & FILMING=$!
   wait $FILMING || { python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["problems"]))' "$FX/ui/steps.json"; exit 1; }

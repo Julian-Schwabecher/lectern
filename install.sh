@@ -7,7 +7,7 @@
 # After the app is built, Lectern itself installs its private Python and ffmpeg, and downloads
 # the models it needs. Homebrew and the system Python are left alone.
 # Every choice lives in the app: Set up… (folder, models), Settings (timing, GPU machine,
-# Claude) and Advanced settings… (tuning). The app also installs the accurate pass's tools (install-accurate.sh)
+# Claude) and Advanced settings… (tuning). The app also installs the accurate pass's tools (engine/install-accurate.sh)
 # when Set up… asks for them.
 # Re-running it is safe: an agent that exists keeps its settings; only its program paths are refreshed.
 set -euo pipefail
@@ -20,7 +20,7 @@ SETUP="$HOME/Library/Application Support/Lectern/setup.json"
 OLD_SETUP="$HOME/Library/Application Support/MeetingRecorder/setup.json"
 
 # FluidAudio CLI, copied into the app. The app installs Python, ffmpeg, and the models.
-"$HERE/install-agents.sh"
+"$HERE/engine/install-agents.sh"
 
 # The app moves Application Support/MeetingRecorder to Lectern, then writes the agents.
 if ! "$HERE/app/build.sh" --login; then

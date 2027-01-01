@@ -422,7 +422,7 @@ check "lectures: the open one stays open, one asked for opens, and one not liste
 check "lectures: filling the list again does not jump to the first lecture" \
   "$(print -r -- "$LACT" | grep '^open after the list was filled again: ')" "open after the list was filled again: Praxis"
 # Lecture index: the catalog lists current lectures, and the window reads it.
-MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --write-index >/dev/null
+MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --write-index >/dev/null
 IDX="$T/index.json"
 check "index: the catalog lists both lectures, not the kept draft" \
   "$(/usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); names=[e["stem"] for e in d["lectures"]]; classes=[e["class"] for e in d["lectures"]]; print(len(names), names[0].startswith("2026-11-04"), "Praxis" in classes, any(".fast.json" in (e.get("json") or "") for e in d["lectures"]), d["lectures"][0]["class"])' "$IDX")" \
@@ -494,7 +494,7 @@ check "transcript: search reads the spoken words in one piece, without their mat
   "$(grep '^searched' "$OUT/tutorial-words.txt" 2>/dev/null)" \
   $'searched\tThe derivative of x squared plus one is two x. Yeah, okay. Um so does the squeeze theorem need both bounds'
 check "maths: spoken maths becomes LaTeX, and Lectures shows notation rather than dollars" \
-  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-math)" "OK"
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-math)" "OK"
 "$BIN" --selftest-math "$OUT/math.txt"
 check "maths: Lectures renders x squared, a derivative, and f of x" \
   "$(grep -F $'shown\tx²' "$OUT/math.txt" >/dev/null && grep -F 'd/dx(3x²)' "$OUT/math.txt" >/dev/null && grep -F 'c · f(x)' "$OUT/math.txt" >/dev/null && grep -F '(a + b)²' "$OUT/math.txt" >/dev/null && grep -F 'dollars' "$OUT/math.txt" >/dev/null && print dollars || print ok)" "ok"
@@ -886,7 +886,7 @@ check "onboarding: pictures of the walkthrough" \
 check "downloads: in order, again after a failure, stopped with the app" \
   "$(report "$OUT/downloads.txt")" "OK"
 check "downloads: a cut model goes on where it stopped, and a recording without a model waits in the Inbox" \
-  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-downloads)" "OK"
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-downloads)" "OK"
 
 # Advanced settings…: the rows, a bad number refused, and a save into setup.json and the agents.
 mkdir -p "$OUT/adv"
@@ -932,7 +932,7 @@ check "apply-setup: notes on, sorting left as the agent had it, timing and advan
   "1 rules 1 30"
 
 when_ok() {
-  ROOT="${HERE:h}" TRANSCRIBE_WHEN="$1" ONLY_ON_AC=0 /usr/bin/python3 -c '
+  ROOT="${HERE:h}/engine" TRANSCRIBE_WHEN="$1" ONLY_ON_AC=0 /usr/bin/python3 -c '
 import os, sys
 sys.path.insert(0, os.environ["ROOT"])
 import transcribe_meetings as t
@@ -1159,7 +1159,7 @@ check "event: Inbox folder and file name file as the event, a class name still f
   "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 -c '
 import os, sys
 from pathlib import Path
-sys.path.insert(0, os.environ["ROOT"] if "ROOT" in os.environ else "'"${HERE:h}"'")
+sys.path.insert(0, os.environ["ROOT"] if "ROOT" in os.environ else "'"${HERE:h}/engine"'")
 import transcribe_meetings as t
 inbox = t.INBOX
 print(t.detect_class(inbox / "Career Fair" / "2026-10-23 10.00 Career Fair.m4a"),
@@ -1169,23 +1169,23 @@ print(t.detect_class(inbox / "Career Fair" / "2026-10-23 10.00 Career Fair.m4a")
 check "name: a generic recording is named from what was said, a class recording from the class" \
   "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 -c '
 import os, sys
-sys.path.insert(0, "'"${HERE:h}"'")
+sys.path.insert(0, "'"${HERE:h}/engine"'")
 import transcribe_meetings as t
 print(t.auto_name("2026-12-19 01.20 Meeting", None, "Welcome to the fall career fair in the gym."))
 print(t.auto_name("2026-10-22 14.00 Meeting", "Calculus", ""))
 print(t.auto_name("2026-10-23 10.00 One-off", "One-off", "Welcome to the engineering career fair."))
 ')" $'2026-12-19 01.20 fall career fair gym\n2026-10-22 14.00 Calculus\n2026-10-23 10.00 engineering career fair'
 check "name: a local topic fills a generic lecture name, and a typed title or old topic stays" \
-  "$(MEETINGS_DIR="$OUT/meetings" NAMING_CONFIG="$OUT/naming.json" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-namer | tail -1)" "OK"
+  "$(MEETINGS_DIR="$OUT/meetings" NAMING_CONFIG="$OUT/naming.json" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-namer | tail -1)" "OK"
 check "name: Qwen3-0.6B reply parsing" \
-  "$(/usr/bin/python3 "$HERE/../namer.py" --selftest)" "OK"
+  "$(/usr/bin/python3 "$HERE/../engine/namer.py" --selftest)" "OK"
 check "name: naming schemes clip content and keep token order" \
-  "$(/usr/bin/python3 "$HERE/../naming.py" --selftest)" "OK"
+  "$(/usr/bin/python3 "$HERE/../engine/naming.py" --selftest)" "OK"
 check "json: a new transcript gets a stable id, title, start, and kind" \
   "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 -c '
 import json, os, sys
 from pathlib import Path
-sys.path.insert(0, "'"${HERE:h}"'")
+sys.path.insert(0, "'"${HERE:h}/engine"'")
 import transcribe_meetings as t
 folder = Path(os.environ["MEETINGS_DIR"]) / "Transcripts" / "One-off"
 folder.mkdir(parents=True, exist_ok=True)
@@ -1205,7 +1205,7 @@ fi  # part files
 if part transfer; then
 # Transfer assistant: Otter pairing, a DOCX/TXT source, a VTT source, unmatched files, text-only import.
 check "transfer: pairing, unmatched files, and text-only import" \
-  "$(MEETINGS_DIR="$OUT/transfer-meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-transfer | tail -1)" "OK"
+  "$(MEETINGS_DIR="$OUT/transfer-meetings" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-transfer | tail -1)" "OK"
 mkdir -p "$OUT/transfer-otter" "$OUT/transfer-zoom/2026-09-25 14.00 Calculus" "$OUT/transfer-ui"
 print -n 'ID3' > "$OUT/transfer-otter/Calc_otter_ai.mp3"
 print 'Fri, Sep 25, 2026 11:12AM • 47:08' > "$OUT/transfer-otter/Calc_transcript.txt"
@@ -1248,59 +1248,59 @@ check "phone link: Factory reset says that it goes too, when it is on" \
 
 # Live draft cache and the ready marker that skips the Inbox settle wait.
 check "live draft: ready marker and cache reuse" \
-  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-live)" "OK"
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-live)" "OK"
 
 # Older JSON with no word times: fill them so click-a-word can seek.
 check "backfill: missing word times are written into existing JSON" \
-  "$(MEETINGS_DIR="$OUT/backfill" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-backfill-words)" "OK"
+  "$(MEETINGS_DIR="$OUT/backfill" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-backfill-words)" "OK"
 
 # Acoustic measurements written into the transcript JSON. The pipeline scripts run on the
 # system Python; the app uses Lectern's private 3.12 for the agents.
 check "acoustics: peak, loudness, clipping, and rumble land in the JSON" \
-  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-acoustics)" "OK"
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-acoustics)" "OK"
 
 # Model download is the app's job after it is built. A dry run against empty caches lists what is missing.
 check "models: download is a dry run until the app asks for the files" \
-  "$(FLUIDAUDIO_MODELS="$OUT/empty-fluid" HUGGINGFACE_HUB_CACHE="$OUT/empty-hf" MODEL_CATALOG="$HERE/../models.json" \
-     /usr/bin/python3 "$HERE/../models.py" download --draft --dry-run --fast cohere-nano --accurate cohere2 --diarizer pyannote)" \
+  "$(FLUIDAUDIO_MODELS="$OUT/empty-fluid" HUGGINGFACE_HUB_CACHE="$OUT/empty-hf" MODEL_CATALOG="$HERE/../engine/models.json" \
+     /usr/bin/python3 "$HERE/../engine/models.py" download --draft --dry-run --fast cohere-nano --accurate cohere2 --diarizer pyannote)" \
   "missing draft:cohere-nano, diarizer:pyannote"
 check "models: status lists the same missing files as a dry-run download" \
-  "$(FLUIDAUDIO_MODELS="$OUT/empty-fluid" HUGGINGFACE_HUB_CACHE="$OUT/empty-hf" MODEL_CATALOG="$HERE/../models.json" \
-     /usr/bin/python3 "$HERE/../models.py" status --draft --fast cohere-nano --accurate cohere2 --diarizer pyannote)" \
+  "$(FLUIDAUDIO_MODELS="$OUT/empty-fluid" HUGGINGFACE_HUB_CACHE="$OUT/empty-hf" MODEL_CATALOG="$HERE/../engine/models.json" \
+     /usr/bin/python3 "$HERE/../engine/models.py" status --draft --fast cohere-nano --accurate cohere2 --diarizer pyannote)" \
   "missing draft:cohere-nano, diarizer:pyannote"
 
 # Course-folder copies: current JSON and SRT beside the Markdown, never .fast.json.
 check "publish: JSON and SRT go to the course folder, and the accurate pass overwrites them" \
-  "$(MEETINGS_DIR="$OUT/publish" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-publish)" "OK"
+  "$(MEETINGS_DIR="$OUT/publish" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-publish)" "OK"
 check "json: draft, draft-only, and accurate files name the models and whether the lecture is finished" \
-  "$(MEETINGS_DIR="$OUT/json" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-json)" "OK"
+  "$(MEETINGS_DIR="$OUT/json" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-json)" "OK"
 check "schema: transcripts the pipeline writes match docs/schema/transcript-v<N>.schema.json" \
   "$(/usr/bin/python3 "$HERE/testdata/check_transcript.py")" "OK"
 
 # Current lectures only: paths, draft vs accurate, quality, unsorted, rename.
 check "index: Transcripts/index.json lists current lectures and follows a rename" \
-  "$(MEETINGS_DIR="$OUT/index" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-index | tail -1)" "OK"
+  "$(MEETINGS_DIR="$OUT/index" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-index | tail -1)" "OK"
 check "confidence: draft scores survive, and a rewritten word loses them" \
-  "$(/usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-confidence)" "OK"
+  "$(/usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-confidence)" "OK"
 check "accurate pass: an older transcript is redone only while its recording exists" \
-  "$(MEETINGS_DIR="$OUT/redo" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-redo)" "OK"
+  "$(MEETINGS_DIR="$OUT/redo" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-redo)" "OK"
 check "accurate pass: reads long stretches, gives each word to its speaker, and keeps the draft only where it fails" \
-  "$(MEETINGS_DIR="$OUT/accurate" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-accurate 2>/dev/null)" "OK"
+  "$(MEETINGS_DIR="$OUT/accurate" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-accurate 2>/dev/null)" "OK"
 # The system Python has no numpy, so only the worker's own one checks the cuts in real audio arrays.
 WORKER_PY="$HOME/Library/Application Support/Lectern/venv/bin/python"
 [[ -x "$WORKER_PY" ]] && check "accurate pass: cuts the recording at its pauses" \
-  "$("$WORKER_PY" -B "$HERE/../accurate_worker.py" --selftest 2>/dev/null)" "OK"
+  "$("$WORKER_PY" -B "$HERE/../engine/accurate_worker.py" --selftest 2>/dev/null)" "OK"
 check "split: sentences, paragraphs and subtitles, and new words where the draft had none" \
-  "$(/usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-split)" "OK"
+  "$(/usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-split)" "OK"
 check "chapters: backfill writes breaks onto accurate transcripts only" \
-  "$(MEETINGS_DIR="$OUT/chapters" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-chapters | tail -1)" "OK"
+  "$(MEETINGS_DIR="$OUT/chapters" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-chapters | tail -1)" "OK"
 check "questions: lecture transcripts keep other speakers only when they ask a question" \
-  "$(MEETINGS_DIR="$OUT/questions" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-questions | tail -1)" "OK"
+  "$(MEETINGS_DIR="$OUT/questions" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-questions | tail -1)" "OK"
 check "slot: transcript JSON keeps course, meeting, room, and scheduled start" \
   "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 -c '
 import json, sys
 from pathlib import Path
-sys.path.insert(0, "'"${HERE:h}"'")
+sys.path.insert(0, "'"${HERE:h}/engine"'")
 import transcribe_meetings as t
 out = Path("'"$OUT"'") / "slot-json"
 slot = {"class": "Calculus", "course": "MATH101", "kind": "lecture", "room": "Hall 1130",
@@ -1316,7 +1316,7 @@ fi  # part transfer
 if part cloud; then
 # Cloud clients: parsers, a mock API, and the Models page store.
 check "cloud: parsers and mock clients" \
-  "$(CLOUD_CLIENTS="$OUT/cloud-py/cloud-clients.json" /usr/bin/python3 "$HERE/../cloud_clients.py" --selftest)" "OK"
+  "$(CLOUD_CLIENTS="$OUT/cloud-py/cloud-clients.json" /usr/bin/python3 "$HERE/../engine/cloud_clients.py" --selftest)" "OK"
 # Clients files from before OpenAI's whisper-1 ends. Only the first has something to move.
 mkdir -p "$OUT/cloud/saved" "$OUT/cloud/before"
 print -r -- '{"draft":"a","accurate":"b","later":{"n":1},"clients":[
@@ -1460,7 +1460,7 @@ check "dictionary: the pipeline still reads Meetings/Vocab/<Class>.txt for that 
   "$(MEETINGS_DIR="$OUT/dictionary/meetings" /usr/bin/python3 -c '
 import sys
 from pathlib import Path
-sys.path.insert(0, "'"${HERE:h}"'")
+sys.path.insert(0, "'"${HERE:h}/engine"'")
 import transcribe_meetings as t
 dest = Path("'"$OUT"'") / "dictionary" / "merged-vocab.txt"
 built = t.build_vocab("Calculus", dest)
@@ -1487,14 +1487,14 @@ check "canvas: a removed course stays gone after Check classes" \
   "yes yes yes yes no yes"
 
 check "slides: an attached PPTX is read, beats course PDFs, moves with the audio, and rewrites markers" \
-  "$(MEETINGS_DIR="$OUT/slides" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-slides | tail -1)" "OK"
+  "$(MEETINGS_DIR="$OUT/slides" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-slides | tail -1)" "OK"
 
 check "canvas: slide matching uses the saved PDFs when the class has no @folder slides" \
   "$(MEETINGS_DIR="$OUT/canvas/meetings" /usr/bin/python3 -c '
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-sys.path.insert(0, "'"${HERE:h}"'")
+sys.path.insert(0, "'"${HERE:h}/engine"'")
 import slides
 turns = [
     SimpleNamespace(start=0, text="Today rotational kinematics moment of inertia parallel axis theorem angular velocity Jourawski shear stress torsion of circular shafts radius of gyration centroid polar moment"),
@@ -1530,7 +1530,7 @@ check "capture: the sidecar beside the recording names mode, input, bitrate, vol
   "$(/usr/bin/jq -r '[.mode, ((.input.name // "") != ""), (.bitrate|tostring), ((.volume == null) or (.volume|type=="number")), (.silent_spans|type)] | join("|")' "$CAPTURE" 2>/dev/null)" \
   "mic|true|96000|true|array"
 check "capture: the transcriber keeps those fields" \
-  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-capture)" "OK"
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../engine/transcribe_meetings.py" --selftest-capture)" "OK"
 
 # Missed classes: a past timetable slot with no matching recording, and the matches that clear it.
 MISSED="$OUT/missed"

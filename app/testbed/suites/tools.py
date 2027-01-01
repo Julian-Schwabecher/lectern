@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from bed import REPO, RUN, Box, case, expect, load_json, same, tone
+from bed import ENGINE, REPO, RUN, Box, case, expect, load_json, same, tone
 from suites import nightly
 
 SETTINGS = {"NOTES": "0", "CLASSIFIER": "off", "SETTLE_SECONDS": "0", "NIGHT_START": "0", "NIGHT_END": "24"}
@@ -61,7 +61,7 @@ class Server:
 
 
 def tool(box: Box, name: str, *args, ok: bool | None = True, env: dict | None = None, **kw):
-    return box.run([RUN.python, REPO / name, *args], ok=ok, env=env, **kw)
+    return box.run([RUN.python, ENGINE / name, *args], ok=ok, env=env, **kw)
 
 
 def put(path: Path, size: int = 2000) -> Path:
@@ -78,7 +78,7 @@ def script(box: Box, name: str, text: str) -> Path:
 
 # ---------------------------------------------------------------- models
 
-CATALOG = load_json(REPO / "models.json")
+CATALOG = load_json(ENGINE / "models.json")
 FAST, ACCURATE, TEXT, LEVELS = ({m["id"]: m for m in CATALOG[k]} for k in ("fast", "accurate", "text", "levels"))
 COHERE, QWEN = "models--CohereLabs--cohere-transcribe-2.0", "models--mlx-community--Qwen3-ASR-0.6B-8bit"
 NANO_DIR = "fluid-models/cohere-transcribe-2.0-nano/q8"
@@ -307,7 +307,7 @@ class Hub(Server):
                 for f in sorted(files))])
         super().__init__(answer)
         self.box = box
-        self.script = box.write("models-here.py", f"import collections, os, shutil, sys, urllib.request as web\nsys.path.insert(0, {str(REPO)!r})\n" + """
+        self.script = box.write("models-here.py", f"import collections, os, shutil, sys, urllib.request as web\nsys.path.insert(0, {str(ENGINE)!r})\n" + """
 real = web.urlopen
 def here(request, **more):
     request.full_url = request.full_url.replace("https://huggingface.co", os.environ["HUB"])
@@ -442,7 +442,7 @@ def download_tools(box: Box):
 PIN = f'''import hashlib, json, os, sys, urllib.request as web
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
-sys.path.insert(0, {str(REPO)!r})
+sys.path.insert(0, {str(ENGINE)!r})
 import models, transcribe_meetings as t
 FOLDER = sys.argv[1]
 REPO_ID, NEEDED = models.FLUID_FILES[FOLDER]
@@ -952,7 +952,7 @@ def namer_tools(box: Box):
     done = tool(box, "namer.py", "--download", ok=None, env={"VENV_PYTHON": venv, "GETS": box.root / "none"})
     same((done.returncode, done.stdout.strip(), done.stderr), (0, str((box.root / NAMER_WEIGHTS).parents[2]), ""), "exit and output")
     asked = (box.home / "asked").read_text().splitlines()
-    same([line for line in asked if line.startswith("-m pip")], [f"-m pip install -q -c {REPO / 'accurate-tools.txt'} mlx-lm huggingface_hub"], "what was installed")
+    same([line for line in asked if line.startswith("-m pip")], [f"-m pip install -q -c {ENGINE / 'accurate-tools.txt'} mlx-lm huggingface_hub"], "what was installed")
 
 
 @case("tools", "namer-in-a-venv-of-its-own-python")

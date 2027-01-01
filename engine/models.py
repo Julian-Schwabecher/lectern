@@ -1307,7 +1307,7 @@ def fluid_bin() -> Path:
     bundled = HERE.parent.parent / "MacOS" / "fluidaudiocli"
     if bundled.is_file():
         return bundled
-    return HERE / "vendor/FluidAudio/.build/release/fluidaudiocli"
+    return HERE.parent / "vendor/FluidAudio/.build/release/fluidaudiocli"
 
 
 def _silent_wav(path: Path, seconds: float = 1.0) -> None:

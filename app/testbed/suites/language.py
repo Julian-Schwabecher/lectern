@@ -12,7 +12,7 @@ from suites.nightly import COHERE, NIGHT, night
 from suites.ui import click_through, library, passed
 
 FRENCH = "@language: fr\nintégrale\n"
-SETS = load_json(Path(__file__).resolve().parents[3] / "models.json")["languages"]
+SETS = load_json(Path(__file__).resolve().parents[3] / "engine/models.json")["languages"]
 PARAKEET, QWEN = SETS["parakeet"], SETS["qwen"]
 REC = "2026-11-04 14.10 Analyse"
 SAID = "Bonjour à tous. Est-ce que x squared existe ? Oui, bien sûr."

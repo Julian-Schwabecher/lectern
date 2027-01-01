@@ -27,7 +27,7 @@ while IFS= read -r -d '' status && IFS= read -r -d '' path; do
   # Of docs/ only the update feed of Lectern for Windows is.
   case "$path" in
     .github/workflows/mac-tests.yml) answer true "$name is these tests." ;;
-    windows/*|bench/*|reports/*|research_notes/*|.github/workflows/*|.github/PULL_REQUEST_TEMPLATE.md|CONTRIBUTING.md|SECURITY.md|LICENSE) ;;
+    windows/*|bench/*|research_notes/*|.github/workflows/*|.github/PULL_REQUEST_TEMPLATE.md|CONTRIBUTING.md|SECURITY.md|LICENSE) ;;
     .github/windows-tests-needed.sh|docs/windows-update.json) ;;
     *) answer true "$name can matter to the Mac." ;;
   esac

@@ -28,12 +28,12 @@ if [[ ! -d "$APP" ]]; then
   exit 1
 fi
 if [[ -z "$INTEL" && ! -x "$APP/Contents/MacOS/fluidaudiocli" ]]; then
-  echo "Lectern.app is missing fluidaudiocli. Run install-agents.sh, then build again." >&2
+  echo "Lectern.app is missing fluidaudiocli. Run engine/install-agents.sh, then build again." >&2
   exit 1
 fi
 # Only the patched one says when it could not read a piece. Without that, lost words pass for silence.
 if [[ -z "$INTEL" ]] && ! grep -q 'serve failed for' "$APP/Contents/MacOS/fluidaudiocli"; then
-  echo "The fluidaudiocli in Lectern.app lacks patches/fluidaudio-cohere-serve.patch. Delete vendor/FluidAudio/.build/release/fluidaudiocli, then build again. If that says the patch did not apply, FluidAudio has changed and the patch has to follow." >&2
+  echo "The fluidaudiocli in Lectern.app lacks engine/patches/fluidaudio-cohere-serve.patch. Delete vendor/FluidAudio/.build/release/fluidaudiocli, then build again. If that says the patch did not apply, FluidAudio has changed and the patch has to follow." >&2
   exit 1
 fi
 if [[ "$IDENTITY" != "-" ]]; then

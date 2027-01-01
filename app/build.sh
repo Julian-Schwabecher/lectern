@@ -15,10 +15,11 @@
 set -euo pipefail
 HERE="${0:A:h}"
 ROOT="${HERE:h}"
+ENGINE="$ROOT/engine"
 # What the built app does not depend on. Everything else in the repo counts as an input, so a new file is one until it is
 # listed here. ci-build.sh builds with these files out of reach: a listed file that the build does use can't get in unseen.
 # ci-reports is where the tests on GitHub write their logs, after the app is built.
-NOT_INPUTS=(docs README.md CONTRIBUTING.md SECURITY.md LICENSE bench examples reports ci-reports research_notes recovery vendor tools/demo
+NOT_INPUTS=(docs README.md CONTRIBUTING.md SECURITY.md LICENSE bench examples ci-reports research_notes recovery vendor tools/demo
   app/build app/testbed app/testdata app/testbed.sh app/selftest.sh app/uitest.sh
   app/release.sh app/dmg.sh app/notarize.sh app/check-signature.sh app/NOTARIZING.md)
 # Every input, with its checksum and its mode. The test bed compares this list with the one kept beside the app.
@@ -107,10 +108,10 @@ mkdir -p "$OUT/Contents/Resources/Icons"
 cp -R "$HERE/icon/tiles/11" "$HERE/icon/tiles/26" "$OUT/Contents/Resources/Icons/"
 cp "$HERE/icon/palettes.tsv" "$OUT/Contents/Resources/Icons/palettes.tsv"
 for f in account_shelf.py quick_start.py transcribe_meetings.py languages.py edits.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py corrections.py slides.py word_doc.py cloud_clients.py runtime.py osdep.py models.json watchdog.sh install-accurate.sh install-runtime.sh accurate-tools.txt; do
-  cp "$ROOT/$f" "$OUT/Contents/Resources/Pipeline/$f"
+  cp "$ENGINE/$f" "$OUT/Contents/Resources/Pipeline/$f"
 done
 # Speech on an Intel Mac. It is in both versions: transcribe_meetings.py names it, and is the same file in both.
-if [[ -f "$ROOT/intel_engine.py" ]]; then cp "$ROOT/intel_engine.py" "$OUT/Contents/Resources/Pipeline/"; fi
+if [[ -f "$ENGINE/intel_engine.py" ]]; then cp "$ENGINE/intel_engine.py" "$OUT/Contents/Resources/Pipeline/"; fi
 # A file where Python would make its folder for compiled files, which would break the app's signature. The scripts turn these
 # files off, but a pass of an older Lectern that runs during an update does not, and it goes on importing from the new app.
 print "Not a folder, so that Python can't write compiled files into the app." > "$OUT/Contents/Resources/Pipeline/__pycache__"
@@ -120,7 +121,7 @@ chmod +x "$OUT/Contents/Resources/Pipeline/watchdog.sh" "$OUT/Contents/Resources
 # FluidAudio needs the Neural Engine, so the version for Intel Macs is without it.
 FLUID="$ROOT/vendor/FluidAudio/.build/release/fluidaudiocli"
 if [[ -z "$INTEL" && ! -x "$FLUID" && -d "$ROOT/vendor/FluidAudio" ]]; then
-  "$ROOT/install-agents.sh"   # builds it, with the patch the draft needs
+  "$ENGINE/install-agents.sh"   # builds it, with the patch the draft needs
 fi
 if [[ -z "$INTEL" && -x "$FLUID" ]]; then
   cp "$FLUID" "$OUT/Contents/MacOS/fluidaudiocli"

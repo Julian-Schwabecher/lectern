@@ -120,8 +120,8 @@ public sealed class AgentValuesTests : IDisposable
     {
         // The engine's source is beside the tests in the repository.
         var root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "transcribe_meetings.py"))) root = Path.GetDirectoryName(root)!;
-        var engine = File.ReadAllText(Path.Combine(root, "transcribe_meetings.py"));
+        while (!File.Exists(Path.Combine(root, "engine", "transcribe_meetings.py"))) root = Path.GetDirectoryName(root)!;
+        var engine = File.ReadAllText(Path.Combine(root, "engine", "transcribe_meetings.py"));
         foreach (var knob in AdvancedSettings.Sections.Where(s => s.Title != "Watchdog").SelectMany(s => s.Knobs).Append(AdvancedSettings.Folder).Append(AdvancedSettings.Wait))
         {
             Assert.Null(knob.Problem(knob.Default));

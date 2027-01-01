@@ -135,12 +135,12 @@ def fetch(name: str, url: str, sha: str, cache: Path) -> Path:
 def engine_modules(folder: Path = REPO) -> list[Path]:
     """The Python files the engine consists of, also those imported inside a function. A new module comes along by
     itself; one that is not found is not ours."""
-    own = {p.stem: p for p in folder.glob("*.py")}
+    own = {p.stem: p for p in (folder / "engine").glob("*.py")}
     own |= {p.stem: p for p in (folder / "windows/engine").glob("*.py")
             if p.name not in NOT_ENGINE and not p.name.startswith("test_")}
     found: dict[str, Path] = {}
     todo = [name for name in ENGINE if name in own]
-    todo += [p.stem for p in own.values() if p.parent != folder]
+    todo += [p.stem for p in own.values() if p.parent != folder / "engine"]
     while todo:
         name = todo.pop()
         if name in found:
@@ -156,7 +156,7 @@ def engine_modules(folder: Path = REPO) -> list[Path]:
 def copy_engine(dest: Path) -> None:
     dest.mkdir(parents=True)
     extra = [p for p in (REPO / "windows/engine").glob("*") if p.suffix in (".txt", ".json")]
-    for file in [*engine_modules(), REPO / "models.json", *extra, HERE / "install_accurate.py"]:
+    for file in [*engine_modules(), REPO / "engine/models.json", *extra, HERE / "install_accurate.py"]:
         shutil.copyfile(file, dest / file.name)
 
 

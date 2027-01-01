@@ -61,7 +61,7 @@ def detect_class(meetings: Path, src: Path) -> str | None:
         "import transcribe_meetings as t\n"
         "print(t.detect_class(Path(sys.argv[1])) or '')\n"
     )
-    env["REPO"] = str(REPO)
+    env["REPO"] = str(REPO / "engine")
     out = subprocess.check_output([sys.executable, "-c", code, str(src)], env=env, text=True)
     return out.strip() or None
 
@@ -184,7 +184,7 @@ def lecture_suite(fetch: bool, transcribe: str | None) -> int:
 
 def check_transcript_handoff(catalog: dict, meetings: Path) -> int:
     """Every lecture recording name must yield started_at, and JSON must carry status."""
-    sys.path.insert(0, str(REPO))
+    sys.path.insert(0, str(REPO / "engine"))
     import transcribe_meetings as t
 
     failed = 0
@@ -232,7 +232,7 @@ def transcribe_clips(catalog: dict, clips: Path, meetings: Path, mode: str) -> i
     env["MEETINGS_DIR"] = str(meetings)
     env.setdefault("FLUIDAUDIO_BIN", str(REPO / "vendor/FluidAudio/.build/release/fluidaudiocli"))
     failed = 0
-    script = REPO / "transcribe_meetings.py"
+    script = REPO / "engine/transcribe_meetings.py"
     for case in cases:
         src = meetings / "Inbox" / case["recording"]
         proc = subprocess.run(

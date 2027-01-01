@@ -81,7 +81,7 @@ sealed class WorldPc : IDisposable
     public WorldPc(AccountConfig? config, string? meetings = null)
     {
         _config = config;
-        Paths = new(Path.Combine(_root, "support"), meetings ?? Path.Combine(_root, "Meetings"), Path.GetFullPath(Path.Combine(ScheduleTestFolder.TestData, "..", "..")));
+        Paths = new(Path.Combine(_root, "support"), meetings ?? Path.Combine(_root, "Meetings"), Path.GetFullPath(Path.Combine(ScheduleTestFolder.TestData, "..", "..", "engine")));
         foreach (var folder in new[] { Paths.Support, Paths.Transcripts, Paths.Vocab, Paths.Inbox }) Directory.CreateDirectory(folder);
         if (config is not null) File.WriteAllText(Path.Combine(Paths.Support, "account-server.json"), JsonSerializer.Serialize(config));
         Open();
@@ -96,7 +96,7 @@ sealed class WorldPc : IDisposable
         File.WriteAllText(helper, $"import sys\nsys.path.insert(0, {AccountKey.Quoted(Paths.Engine)})\nimport osdep\nosdep.begin()\nosdep.WINDOWS_NAMES = True\nimport account_shelf\nsys.exit(account_shelf.serve())\n");
         var shelf = new AccountShelf(Paths, new Bin(this, Trash), null, looks, Settings, file) { Command = () => (Python.Value!, helper) };
         // What only a Mac has, as the Mac's own tests give it to a Linux machine.
-        if (!OperatingSystem.IsWindows()) shelf.Environment["PYTHONPATH"] = Path.Combine(Paths.Engine, "app", "testbed", "fakes", "linux");
+        if (!OperatingSystem.IsWindows()) shelf.Environment["PYTHONPATH"] = Path.Combine(Paths.Engine, "..", "app", "testbed", "fakes", "linux");
         shelf.Environment["CACHES_DIR"] = Path.Combine(Paths.Support, "Caches");
         return shelf;
     }
