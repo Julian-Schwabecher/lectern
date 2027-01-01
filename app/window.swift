@@ -427,7 +427,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let cloudNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     private let cloudDraftPopup = NSPopUpButton()
     private let cloudAccuratePopup = NSPopUpButton()
-    private let iconPicker = AppIconPicker()
+    private lazy var iconPicker = AppIconPicker()
     /// When the draft is written, the GPU machine, Claude and class times.
     let more = MoreSettings()
     private static let delays = [0, 2, 5, 10, 15]
@@ -533,10 +533,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         pages[.account]!.add(accountCard.view)
         pages[.today] = today.page
         pages[.activity] = activity.page
-        buildModels()
-        buildSettings()
-        buildCanvasFields()
-        buildTransferFields()
         let toolbar = NSToolbar(identifier: "LecternToolbar")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
@@ -2778,6 +2774,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// After Settings → Factory reset…: drop typed Canvas secrets and refill every page from the defaults.
     /// `phoneProblem`: what could not be done when the link to the iPhone and iPad was turned off.
     func reloadAfterFactoryReset(phoneProblem: String = "") {
+        buildPanes()
         canvasURLDraft = ""
         canvasTokenDraft = ""
         canvasTokenField.stringValue = ""
@@ -3336,6 +3333,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     /// Self-test dumps every page, so those builds still fill the whole window.
     func fillAllPages() {
+        buildPanes()
         for page in Page.main { fillPage(page) }
         fillDictionary()
         fillIntegrations()
@@ -3349,7 +3347,19 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     private func fillVisiblePage() { fillPage(current) }
 
+    /// What the panes of Settings are made of. Built when the first of them is filled, so that the window does not wait for them as Lectern opens.
+    private func buildPanes() {
+        guard !panesBuilt else { return }
+        panesBuilt = true
+        buildModels()
+        buildSettings()
+        buildCanvasFields()
+        buildTransferFields()
+    }
+    private var panesBuilt = false
+
     private func fillPage(_ page: Page) {
+        if page.inSettings { buildPanes() }
         switch page {
         case .today: today.fill(lastStatus)
         case .activity: activity.fill(lastStatus)
