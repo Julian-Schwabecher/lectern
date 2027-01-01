@@ -433,6 +433,16 @@ extension App {
                 let ticked = window.uitestClassMenu(cls, path, pick: cmd == "class-choose")
                 if ticked != path.last { problems.append("\(cls)'s menu has \(ticked ?? "nothing") for \(line)") }
                 note = ticked ?? ""
+            case "synced":
+                // synced colour:Calculus = "Teal" · the account brings this setting from another Mac. The value is JSON.
+                let (name, value) = uitestPair(arg)
+                let wrote = try? LecternShelf().write(AccountItem(ref: AccountRef(kind: .settings, id: "main"), fields: [name: value]), over: nil)
+                if wrote != true { problems.append("the setting \(name) was not taken") }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.06))
+            case "dot":
+                let (cls, colour) = uitestPair(arg)
+                note = window.uitestDot(cls) ?? "none"
+                if note != colour { problems.append("the dot of \(cls) is \(note), not \(colour)") }
             case "hand-over":
                 // `hand-over Calculus` from the right-click menu of the class, `hand-over 0` from that of a lecture, `hand-over toolbar`.
                 if !window.uitestHandOver(arg) { problems.append("Hand Over Lectures… is not there for \(arg)") }
