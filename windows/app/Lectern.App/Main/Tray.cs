@@ -55,7 +55,22 @@ public sealed partial class Tray : IDisposable
 
     private RecorderState state;
     private string? warned;
-    private void OnRecorder(RecorderStatus now) => window.Dispatcher.BeginInvoke(() =>
+    private readonly Lock heard = new();
+    private (RecorderState State, string? Warning) last;
+    internal (RecorderState State, string? Warned) Shows => (state, warned);
+
+    /// <summary>On the recorder's threads, ten times a second. The window's thread hears only what is new.</summary>
+    private void OnRecorder(RecorderStatus now)
+    {
+        lock (heard)
+        {
+            if ((now.State, now.Warning) == last) return;
+            last = (now.State, now.Warning);
+            window.Dispatcher.BeginInvoke(() => Show(now));
+        }
+    }
+
+    private void Show(RecorderStatus now)
     {
         if (now.Warning != warned)
         {
@@ -67,7 +82,7 @@ public sealed partial class Tray : IDisposable
         state = now.State;
         if (state == RecorderState.Recording) tick.Start(); else tick.Stop();
         Put(add: false);
-    });
+    }
 
     private bool Recording => state is RecorderState.Recording or RecorderState.Starting or RecorderState.Saving;
 
