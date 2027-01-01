@@ -2886,6 +2886,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             selftestCloudCheck(base: args[i + 1], key: args[i + 2], out: URL(fileURLWithPath: args[i + 3]))
             exit(0)
         }
+        // `--selftest-lectern-cloud <server> <number> <folder>`: connect an account, and dump the Models page.
+        if let i = args.firstIndex(of: "--selftest-lectern-cloud"), i + 3 < args.count {
+            let out = URL(fileURLWithPath: args[i + 3]), shown = statusWindow()
+            selftestLecternCloud(shown.lecternCloud, server: args[i + 1], number: args[i + 2], folder: out)
+            shown.fill(PipelineStatus(health: ["Checking…"]))
+            shown.dump(toText: out.appendingPathComponent("models.txt"), image: out.appendingPathComponent("models.png"))
+            exit(0)
+        }
         // `--selftest-cloud <folder>`: save a cloud client, assign it, and dump the Models page.
         if let i = args.firstIndex(of: "--selftest-cloud"), i + 1 < args.count {
             let out = URL(fileURLWithPath: args[i + 1])

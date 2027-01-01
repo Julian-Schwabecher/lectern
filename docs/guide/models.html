@@ -87,6 +87,7 @@
 <a href="#draft-and-accurate-marketplaces">Draft and accurate marketplaces</a>
 <a href="#languages">Languages</a>
 <a href="#lecture-naming">Lecture naming</a>
+<a href="#lectern-cloud">Lectern Cloud</a>
 <a href="#cloud-clients">Cloud clients</a>
 <a href="#downloading-and-removing-models">Downloading and removing models</a></details>
 <p>Lectern picks a draft model and an accurate model for this Mac&#x27;s memory, macOS, and whether a GPU host is named. You can keep that pair, or choose another row in <strong>Settings → Models</strong>. Cloud clients are optional, and they send audio off the Mac. Each class can have its own language; see <a href="#languages">Languages</a>.</p>
@@ -126,6 +127,10 @@
 <p><strong>Lecture naming</strong> is Qwen3-0.6B. That is a text model. Qwen3-ASR is a speech model on the accurate marketplace. On a new Mac with an accurate pass, Lectern downloads it before the accurate model. <strong>Download</strong> fetches the 4-bit MLX build (<code>mlx-community/Qwen3-0.6B-4bit</code>, about 335 MB) and mlx-lm if needed. The first lecture that needs a name may also download it, but only on a Mac that has the tools of the accurate pass. With <strong>Draft only</strong>, or when a GPU machine does the accurate pass, those don&#x27;t come, and lectures get no topic until you click <strong>Download</strong>.</p>
 <p>After a transcript exists, the model reads the lecture on this Mac, with thinking off, and writes a 2–6 word topic. That topic is appended only when the current name is generic. Nothing leaves the Mac. If the model is missing or fails, the lecture is transcribed all the same, without a topic.</p>
 <p><strong>Naming scheme</strong> on the same page picks Current, a strict default, or a custom name. <strong>Settings → Recording → Naming scheme</strong> opens the editor for the same choice. See <a href="transcripts.html">Transcripts</a>.</p>
+<h2 id="lectern-cloud">Lectern Cloud</h2>
+<p><strong>Settings → Models → Lectern Cloud</strong> makes your drafts on a rented graphics card instead of on this Mac. It is being tested: it needs an account number, and compute time can&#x27;t be bought yet.</p>
+<p>Type the number and click <strong>Connect</strong>. Lectern looks it up and saves it only if the server knows it. The card then shows the days and the hours of recordings that are left. If the account has time and no cloud client makes your drafts, Lectern Cloud makes them from then on. The switch <strong>Make drafts with Lectern Cloud</strong> turns that off and on.</p>
+<ul><li><strong>Save the number somewhere.</strong> It is the whole account: there is no name, email address or password, and a lost number can&#x27;t be recovered. <strong>Copy number</strong> copies it.</li><li><strong>When the time runs out</strong>, new recordings wait in the Inbox until the account has time again or you turn off the switch.</li><li>It makes only the draft. Its model is Cohere Transcribe 2.0, which is also the default for the accurate pass.</li><li>It knows 14 languages: Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, and Vietnamese. A recording of a class in another language waits in the Inbox.</li><li>What is sent, and how long it is kept, is on <a href="privacy.html#lectern-cloud">Privacy</a>.</li></ul>
 <h2 id="cloud-clients">Cloud clients</h2>
 <p><strong>Settings → Models → Cloud clients</strong> can add a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible <code>/audio/transcriptions</code> server.</p>
 <p>Setup is two steps. First pick the provider. Lectern fills in that service&#x27;s usual address and model, and says that audio for an assigned pass will leave this Mac. Then a known provider asks only for the API key. Custom asks for a name, the base URL, the model, and the key. Lectern checks the key without sending a lecture. A working key marks the client <strong>Ready</strong>. A refused key is not saved, and the dialog says the server refused it.</p>
@@ -150,6 +155,7 @@
 <a href="#draft-and-accurate-marketplaces">Draft and accurate marketplaces</a>
 <a href="#languages">Languages</a>
 <a href="#lecture-naming">Lecture naming</a>
+<a href="#lectern-cloud">Lectern Cloud</a>
 <a href="#cloud-clients">Cloud clients</a>
 <a href="#downloading-and-removing-models">Downloading and removing models</a></aside>
 </div>

@@ -2830,10 +2830,11 @@ def check_language(cls: str | None) -> None:
     """LanguageUnknown if this recording's draft would be made by a model that does not know languages.now."""
     import cloud_clients
     import models
-    if model_knows(languages.now) or cloud_clients.active("draft"):
+    client = cloud_clients.active("draft")
+    if cloud_clients.knows(client, languages.now) if client else model_knows(languages.now):
         return
     whose = f"recordings of {cls} wait" if cls else "recordings wait"
-    raise LanguageUnknown(f"{models.fast_name() or ASR_MODEL} does not know {languages.name(languages.now)}, so {whose} in the Inbox. "
+    raise LanguageUnknown(f"{client and client.get('name') or models.fast_name() or ASR_MODEL} does not know {languages.name(languages.now)}, so {whose} in the Inbox. "
                           "Choose another draft model in Settings → Models.")
 
 

@@ -101,10 +101,10 @@ func chosenModelLanguages() -> ModelLanguages {
     let draft = catalog.fast.first { $0.id == choice?.fast ?? catalog.defaultFast }
     let accurate = choice?.accurate ?? catalog.defaultAccurate
     let night = catalog.accurate.first { $0.id == accurate }
-    let clientDrafts = cloudClient(id: cloud.draft) != nil, clientFinishes = cloudClient(id: cloud.accurate) != nil
-    return .init(draft: clientDrafts ? every : catalog.languages(of: draft),
+    let drafter = cloudClient(id: cloud.draft), clientFinishes = cloudClient(id: cloud.accurate) != nil
+    return .init(draft: drafter.map { isLecternCloud($0) ? lecternCloudLanguages : every } ?? catalog.languages(of: draft),
                  accurate: clientFinishes || accurate == "off" ? nil : catalog.languages(of: night),
-                 draftName: draft?.name ?? "The draft model", accurateName: night?.name ?? "The accurate model")
+                 draftName: drafter?.name ?? draft?.name ?? "The draft model", accurateName: night?.name ?? "The accurate model")
 }
 
 /// What is not done in a class in another language, because it was made for English.
