@@ -94,8 +94,42 @@ public static partial class UiTest
             await Stage.Settle();
             s.Check(s.Says("Class list") && !s.Says("No timetable yet") && A(n => n.StartsWith("Calculus, Monday")) is not null, "and come back");
         }),
+        new("schedule-rows", async s =>
+        {
+            // Whatever is changed, the rows are those of an editor that is made new from the same times.
+            await Week(s);
+            var random = new Random(4);
+            string[] classes = ["Calculus", "Physics", "Economics", "Philosophy"];
+            ClassTime Any() => new(classes[random.Next(4)], (DayOfWeek)random.Next(7), new(8 + random.Next(4), 10), new(13 + random.Next(3), 0), random.Next(3) == 0 ? null : $"Hall {random.Next(3)}",
+                random.Next(3) switch { 0 => "lecture", 1 => "Tutorial", _ => "Lab" }, null, null);
+            foreach (var review in new[] { true, false })
+            {
+                var editor = new ScheduleEditor(s.Window, new([.. Enumerable.Range(0, 12).Select(_ => Any())], review), _ => { });
+                var times = editor.Draft.Times;
+                for (var step = 0; step < 120; step++)
+                {
+                    var what = step > 100 ? 0 : random.Next(4);   // and at the end down to none
+                    if (what == 0 && times.Count > 0) times.RemoveAt(random.Next(times.Count));
+                    else if (what == 1 && times.Count > 0) times[random.Next(times.Count)] = Any();
+                    else if (what == 2 && times.Count > 0) times.Add(times[random.Next(times.Count)]);   // the same twice
+                    else if (times.Count < 20) times.Add(Any());
+                    editor.Fill();
+                    s.Check(Rows(editor.List) == Rows(new ScheduleEditor(s.Window, new([.. times], review), _ => { }).List), $"the rows after change {step}, with {times.Count} times");
+                }
+            }
+            await s.Press("Edit times…");
+            var before = s.All<Button>().First(b => Stage.NameOf(b) == "Change Calculus, Thursday 14:10");
+            await s.Press("Remove Calculus, Monday 14:10");
+            s.Check(ReferenceEquals(before, s.All<Button>().First(b => Stage.NameOf(b) == "Change Calculus, Thursday 14:10")), "the other rows stay");
+            await s.Press("Change Calculus, Thursday 14:10");
+            s.Check(s.All<ComboBox>().First(b => b.IsVisible && AutomationProperties.GetName(b) == "Weekday").SelectedItem as string == "Thursday", "and still change their own class");
+            await s.Press("Cancel");
+        }),
     ];
 
     /// <summary>After what the page does not hear of by itself: its timer comes.</summary>
     private static async Task Refilled(SchedulePage page) { page.Tick(); await Stage.Settle(); }
+
+    private static string Rows(DependencyObject top) => string.Join("\n", LogicalTreeHelper.GetChildren(top).OfType<DependencyObject>().Select(child =>
+        $"{child.GetType().Name} {(child as TextBlock)?.Text} {AutomationProperties.GetName(child)} {(child as FrameworkElement)?.Tag} {(child as FrameworkElement)?.Margin}\n{Rows(child)}"));
 }
