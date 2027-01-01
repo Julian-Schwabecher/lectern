@@ -284,7 +284,7 @@ final class ClickSoftener {
 /// one for another lecture and iCloud would store it. The recording's .capture.json, which goes wherever the recording
 /// goes, says which copy is its own.
 enum SoftenedCopies {
-    static let field = "softened"
+    static let field = CaptureFile.Key.softened
     static var folder: URL { lecternSupportDir.appendingPathComponent("Softened") }
     private static let queue = DispatchQueue(label: "lectern.soften", qos: .utility)
     /// Copies being made. Main thread only.
@@ -293,7 +293,7 @@ enum SoftenedCopies {
     private static func file(_ id: String) -> URL { folder.appendingPathComponent(id + ".m4a") }
 
     static func url(for audio: URL) -> URL? {
-        guard FileManager.default.fileExists(atPath: folder.path), let id = id(in: audio.deletingPathExtension().appendingPathExtension("capture.json")),
+        guard FileManager.default.fileExists(atPath: folder.path), let id = id(in: fileBeside(audio, CaptureFile.ending)),
               FileManager.default.fileExists(atPath: file(id).path) else { return nil }
         return file(id)
     }
@@ -349,7 +349,7 @@ enum SoftenedCopies {
             var complete = true, used: Set<String> = [], seen = 0
             let walk = fm.enumerator(at: recordings, includingPropertiesForKeys: nil) { _, _ in complete = false; return true }
             while let url = walk?.nextObject() as? URL {
-                guard url.lastPathComponent.hasSuffix(".capture.json") else { continue }
+                guard url.lastPathComponent.hasSuffix(CaptureFile.ending) else { continue }
                 seen += 1
                 guard (try? Data(contentsOf: url)) != nil else { complete = false; continue }
                 let audio = url.deletingPathExtension().deletingPathExtension()

@@ -18,7 +18,7 @@ from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from bed import APP, CACHE, Box, case, expect, same
+from bed import APP, CACHE, TESTDATA, Box, case, expect, load_json, same
 from fakes.account_server import AccountServer
 
 ANNA, BEN = "anna@example.com", "ben@example.com"
@@ -482,12 +482,10 @@ def retry_after(box: Box):
 # ---------------------------------------------------------------- the key
 
 
-# Made once with Node's crypto from the description at the top of account_crypto.swift, not with the app: words "Calculus", rev 3.
-# When one of these has to change, everything people have on the server can no longer be read.
-SHORT = ("ASIiIiIiIiIiIiIiIpnA8vttRehfNbLgdVOaj7vs+mgolFi9+htv9wdY6+Vwxx7zmDfqChP3TfqFr/v6ETMzMzMzMzMzMzMzM4SDUkajknUs78PJC85Oj0x16jVPqK3s2JQvK7+B0qhr"
-         "+Wc7spSCzTUZnY8gyDrNoiTalyPXMRt7D656wySRpz59ERbCzyayfpon611yd1boK33k9mYHAqYMjMOmzvwrjysf2PdkmYRz1kYrgrxhm8Tu9TsVWB9hPuicnEqf2w==")
-PACKED = ("ASIiIiIiIiIiIiIiIpnA8vttRehfNbLgdVOaj7vs+mgolFi9+htv9wdY6+Vwxx7zmDfqChP3TfqFr/v6ETMzMzMzMzMzMzMzM4WDUkTTf/4duDjbfaN4GKSry61RsCye9vw5y+T3tqUA"
-          "XlowD5cnLNlNNGWjbY77Wx+B9xOQ0oAc2Rg70AjxWQEB3D6iqIcDpHiiBGRYnxl1YQCyK1uQHF6ptqsVuCx7FxNixdx4Rw3Eqs5KcrUOBVtauLj7FZFbh03wpQ==")
+# Sealed once with Node's crypto from the description at the top of account_crypto.swift, not with the app: words "Calculus", rev 3.
+# The tests of Lectern for Windows open the same ones.
+_SHARED = load_json(TESTDATA / "shared/account.json")
+SHORT, PACKED = _SHARED["seals"][0]["sealed"], _SHARED["opens"][0]["sealed"]
 CALCULUS = {"kind": "words", "id": "Calculus", "fields": {"title": '"A/B"'}, "text": "epsilon\n", "rank": 0, "format": 1}
 
 

@@ -1344,10 +1344,10 @@ func takeAlong(from old: URL, to new: URL, only: Set<String>? = nil) -> Int? {
     /// The word list of the class a recording is for, where the new folder has lists but none of that class. Without it the transcript
     /// would be in no class.
     func takeList(of recording: URL) {
-        let slot = recording.deletingPathExtension().appendingPathExtension("slot.json"), into = new.appendingPathComponent("Vocab")
+        let slot = fileBeside(recording, SlotFile.ending), into = new.appendingPathComponent("Vocab")
         guard let data = try? Data(contentsOf: slot), let said = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let name = said["class"] as? String, !name.isEmpty, sanitizedClassName(name) == name,
-              ![name, said["course"] as? String ?? name].contains(where: { isClassFolderName($0, dir: into) }) else { return }
+              let name = said[SlotFile.Key.class] as? String, !name.isEmpty, sanitizedClassName(name) == name,
+              ![name, said[SlotFile.Key.course] as? String ?? name].contains(where: { isClassFolderName($0, dir: into) }) else { return }
         try? fm.createDirectory(at: into, withIntermediateDirectories: true)
         try? fm.copyItem(at: old.appendingPathComponent("Vocab/\(name).txt"), to: into.appendingPathComponent("\(name).txt"))
     }
@@ -1388,7 +1388,7 @@ func takeAlong(from old: URL, to new: URL, only: Set<String>? = nil) -> Int? {
     let waiting = Set(retried.filter { isAudio($0) && isOurs($0) }.map { $0.deletingPathExtension().lastPathComponent })
     let failedHere = visibleFiles(failed) ?? [], stillFailed = Set(failedHere.filter(isAudio).map { $0.deletingPathExtension().lastPathComponent })
     let theirs = failedHere.filter { file in
-        guard let end = [".marks.json", ".slot.json", ".capture.json", ".slides.json", ".slides", FolderShelf.origin].first(where: file.lastPathComponent.hasSuffix) else { return false }
+        guard let end = (recorderFileEndings + [".slides.json", ".slides", FolderShelf.origin]).first(where: file.lastPathComponent.hasSuffix) else { return false }
         let stem = String(file.lastPathComponent.dropLast(end.count))
         return waiting.contains(stem) && !stillFailed.contains(stem)
     }
@@ -2116,7 +2116,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var systemRecorder: SystemAudioRecorder?
     private var recordSource: RecordSource?
     /// Capture facts written beside the saved audio, then copied into the transcript JSON.
-    private var captureMode = "mic"
+    private var captureMode = CaptureFile.ModeValue.mic
     private var captureInputName: String?
     private var captureInputUID: String?
     private var captureAutomatic = true
@@ -5713,12 +5713,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Sidecar beside the audio: `lecture.m4a` → `lecture.slot.json`.
     private func slotURL(for audio: URL) -> URL {
-        audio.deletingPathExtension().appendingPathExtension("slot.json")
+        fileBeside(audio, SlotFile.ending)
     }
 
     private func writeSlot(_ slot: ClassSlot?, notThisClass: Bool, beside audio: URL, elsewhere: Bool) {
         guard let slot else {
-            if notThisClass { try? Data(#"{"kind": "none"}"#.utf8).write(to: slotURL(for: audio), options: .atomic) }
+            if notThisClass { try? Data(#"{"\#(SlotFile.Key.kind)": "\#(SlotFile.KindValue.none)"}"#.utf8).write(to: slotURL(for: audio), options: .atomic) }
             else { try? FileManager.default.removeItem(at: slotURL(for: audio)) }
             return
         }
@@ -5732,13 +5732,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         iso.formatOptions = [.withInternetDateTime]
         iso.timeZone = .current
         var payload: [String: Any] = [
-            "class": slot.className,
-            "course": slot.course,
-            "kind": slot.kind,
-            "room": slot.room,
-            "scheduled_start": iso.string(from: slot.start),
+            SlotFile.Key.class: slot.className,
+            SlotFile.Key.course: slot.course,
+            SlotFile.Key.kind: slot.kind,
+            SlotFile.Key.room: slot.room,
+            SlotFile.Key.scheduledStart: iso.string(from: slot.start),
         ]
-        if elsewhere { payload["filed"] = "elsewhere" }
+        if elsewhere { payload[SlotFile.Key.filed] = SlotFile.FiledValue.elsewhere }
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
         try? data.write(to: url, options: .atomic)
     }
@@ -5890,7 +5890,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 try made.start()
                 keyWatcher = nil
                 recorder = made; recordSource = .microphone; tempURL = url; startedAt = Date(); status = ""; silentSeconds = 0
-                captureMode = "mic"
+                captureMode = CaptureFile.ModeValue.mic
                 captureInputName = made.deviceName
                 captureInputUID = "file-mic"
                 captureBuiltIn = builtIn
@@ -5953,7 +5953,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         keyWatcher = KeyClickPref.on ? KeyWatcher() : nil
         keyWatcher?.start()
         recorder = r; recordSource = .microphone; tempURL = url; startedAt = Date(); status = ""; silentSeconds = 0
-        captureMode = "mic"
+        captureMode = CaptureFile.ModeValue.mic
         captureInputName = r.deviceName
         captureInputUID = startedUID ?? MicInput.selected()?.uid
         captureBuiltIn = startedUID.map(inTheMac.contains) ?? true
@@ -6104,7 +6104,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         marks = []
         status = ""
         silentSeconds = 0
-        captureMode = "system_audio"
+        captureMode = CaptureFile.ModeValue.systemAudio
         captureInputName = nil
         captureInputUID = nil
         captureAutomatic = true
@@ -6287,12 +6287,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Sidecar beside the audio: `lecture.m4a` → `lecture.marks.json`.
     private func marksURL(for audio: URL) -> URL {
-        audio.deletingPathExtension().appendingPathExtension("marks.json")
+        fileBeside(audio, MarksFile.ending)
     }
 
     /// Sidecar beside the audio: `lecture.m4a` → `lecture.capture.json`.
     private func captureURL(for audio: URL) -> URL {
-        audio.deletingPathExtension().appendingPathExtension("capture.json")
+        fileBeside(audio, CaptureFile.ending)
     }
 
     private func recordingElapsed() -> Double {
@@ -6321,21 +6321,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Mode, input, bitrate, volume, and silent spans, for the transcript JSON.
     private func writeCapture(beside audio: URL, softened: String? = nil) {
         var input: Any = NSNull()
-        if captureMode == "mic", let name = captureInputName {
+        if captureMode == CaptureFile.ModeValue.mic, let name = captureInputName {
             input = [
-                "name": name,
-                "uid": captureInputUID ?? "",
-                "automatic": captureAutomatic,
+                CaptureFile.InputKey.name: name,
+                CaptureFile.InputKey.uid: captureInputUID ?? "",
+                CaptureFile.InputKey.automatic: captureAutomatic,
             ] as [String: Any]
         }
         var payload: [String: Any] = [
-            "mode": captureMode,
-            "input": input,
-            "bitrate": AudioPref.bitRate,
-            "volume": captureVolume ?? NSNull(),
-            "silent_spans": silentSpans.map { ["start": $0.start, "end": $0.end] },
+            CaptureFile.Key.mode: captureMode,
+            CaptureFile.Key.input: input,
+            CaptureFile.Key.bitrate: AudioPref.bitRate,
+            CaptureFile.Key.volume: captureVolume ?? NSNull(),
+            CaptureFile.Key.silentSpans: silentSpans.map { [CaptureFile.SilentSpansKey.start: $0.start, CaptureFile.SilentSpansKey.end: $0.end] },
         ]
-        if let softened { payload[SoftenedCopies.field] = softened }
+        if let softened { payload[CaptureFile.Key.softened] = softened }
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
         try? data.write(to: captureURL(for: audio), options: .atomic)
     }
@@ -6347,7 +6347,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try? FileManager.default.removeItem(at: url)
             return
         }
-        let payload: [String: Any] = ["marks": marks.map { ["t": $0.t, "label": $0.label] }]
+        let payload: [String: Any] = [MarksFile.Key.marks: marks.map { [MarksFile.MarksKey.t: $0.t, MarksFile.MarksKey.label: $0.label] }]
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
         try? data.write(to: url, options: .atomic)
     }

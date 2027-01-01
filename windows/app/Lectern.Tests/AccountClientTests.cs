@@ -216,8 +216,10 @@ public sealed class AccountClientFaultTests
     {
         using var server = AccountServerBox.Start();
         if (server is null) return;
-        var pc = new AccountPc(server, patience: 1);
+        var pc = new AccountPc(server);
         await pc.SignInAsync();
+        // Only the slow answer is not waited for. A busy machine can need more than a second for any other.
+        var hasty = new AccountClient(server.Config, pc.Secrets, 1);
         var epoch = (await pc.Client.StartAsync(AccountCases.Bytes("check")))!;
         var write = AccountCases.Write();
         Task<AccountPut> Put() => pc.Client.PutAsync(epoch, AccountCases.Id("a"), 0, write, Enumerable.Repeat((byte)'a', 500).ToArray());
@@ -233,7 +235,7 @@ public sealed class AccountClientFaultTests
                  })
         {
             await server.FaultAsync("changes", kind, seconds: seconds);
-            var error = await AccountCases.Fails(want, Get);
+            var error = await AccountCases.Fails(want, kind == "slow" ? () => hasty.ChangesAsync(epoch, 0, 9) : Get);
             Assert.Equal((kind, (double)wait, why), (kind, error.Wait, error.Why));
             Assert.Empty((await Get()).Records);
         }

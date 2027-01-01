@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://julian-schwabecher.github.io/lectern/schema/recording-files-v1.schema.json",
+  "title": "The files beside a recording in Lectern, format version 1",
+  "description": "What Lectern knows about a recording before it has a transcript is in small JSON files beside it: lecture.m4a has lecture.marks.json, lecture.slot.json and so on, each only when there is something to say. They move with the recording. Each entry of $defs is one of them: x-ending is what follows the recording's name without its own ending, and x-from-recorder says that the recorder writes it. Lectern can add fields, so read the ones you know and ignore the rest. tools/shared_names.py makes the names in Lectern's own code from this file.",
+  "$defs": {
+    "marks": {
+      "title": "The marks set while recording",
+      "x-ending": ".marks.json",
+      "x-from-recorder": true,
+      "type": "object",
+      "required": ["marks"],
+      "properties": {
+        "marks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["t", "label"],
+            "properties": {
+              "t": { "description": "Seconds from the start of the recording.", "type": "number" },
+              "label": { "description": "What the mark says, such as didn't follow.", "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "slot": {
+      "title": "The class on the timetable it was recorded for",
+      "x-ending": ".slot.json",
+      "x-from-recorder": true,
+      "type": "object",
+      "properties": {
+        "class": { "description": "The class: the name of its word list.", "type": "string" },
+        "course": { "description": "The course as the timetable calls it.", "type": "string" },
+        "kind": {
+          "description": "What was on. none, and then nothing else: a recording that was started as none of the classes while one was on.",
+          "enum": ["lecture", "tutorial", "event", "none"]
+        },
+        "room": { "type": "string" },
+        "scheduled_start": { "description": "When the class begins on the timetable, with the offset from UTC.", "type": "string" },
+        "filed": {
+          "description": "elsewhere: no word list has this class, and its lectures are filed under another one. Otherwise left out.",
+          "enum": ["elsewhere"]
+        }
+      }
+    },
+    "capture": {
+      "title": "How it was recorded",
+      "x-ending": ".capture.json",
+      "x-from-recorder": true,
+      "type": "object",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["mic", "system_audio"] },
+        "input": {
+          "description": "The microphone. null for system audio, or when it is not known.",
+          "type": ["object", "null"],
+          "properties": {
+            "name": { "type": "string" },
+            "uid": { "description": "The system's id for it.", "type": "string" },
+            "automatic": { "description": "Lectern chose it.", "type": "boolean" }
+          }
+        },
+        "bitrate": { "description": "Bits per second.", "type": "integer" },
+        "volume": { "description": "The level of the microphone when the recording began, 0 to 1. null when it is not known.", "type": ["number", "null"] },
+        "silent_spans": {
+          "description": "Stretches in which nothing was heard, in seconds from the start.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["start", "end"],
+            "properties": { "start": { "type": "number" }, "end": { "type": "number" } }
+          }
+        },
+        "softened": { "description": "The id (a UUID) of a copy with the sound of typing turned down. The copy is only on the computer that recorded.", "type": "string" }
+      }
+    },
+    "origin": {
+      "title": "Which recording of your iPhone or iPad it is",
+      "x-ending": ".origin.json",
+      "x-from-recorder": false,
+      "type": "object",
+      "required": ["id", "attempt"],
+      "properties": {
+        "id": { "description": "The id it has there, a UUID.", "type": "string" },
+        "attempt": { "description": "1, and one more each time it was sent again.", "type": "integer", "minimum": 1 },
+        "size": { "description": "The size of the recording in bytes. When it is another one, this file belongs to another recording.", "type": "integer" }
+      }
+    }
+  }
+}

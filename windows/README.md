@@ -4,6 +4,7 @@ A native app for Windows 10 (2004 and later) and 11 on x64, with the same Python
 [its releases](https://github.com/Julian-Schwabecher/lectern/releases?q=windows-v) are pre-releases, and the notes of each say what is missing and what nobody has tried on a real PC. The
 guide is about the Mac app and has no page about this one yet. [CONTRIBUTING.md](../CONTRIBUTING.md) has the rules for code that both use, and
 [RELEASING.md](RELEASING.md) the steps of a release.
+[PARITY.md](PARITY.md) lists what this app and the Mac's can do, and what each lacks.
 
 ## What is where
 
