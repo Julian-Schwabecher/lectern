@@ -140,6 +140,34 @@ public class AppPartsTests : IDisposable
         Assert.False(File.Exists(Path.Combine(p.Support, "factory-reset.json")));
     }
 
+    [Theory]
+    [InlineData(false)]   // the folder is a link from the start
+    [InlineData(true)]    // it becomes one after a reset that could not delete its file
+    public void WhatALinkedSpeakersFolderLeadsToStays(bool later)
+    {
+        var p = _place.Paths;
+        var folder = Path.Combine(p.Support, "Caches", "meeting-transcriber-speakers");
+        var elsewhere = Path.Combine(p.Support, "elsewhere");
+        var (file, held) = (Path.Combine(elsewhere, "mine.json"), Path.Combine(folder, "mine.json"));
+        Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
+        Directory.CreateDirectory(later ? folder : elsewhere);
+        File.WriteAllText(later ? held : file, "[]");
+        FactoryReset.Order(p.Support, new Settings());
+        if (later)
+        {
+            Hold(held, true);
+            try { FactoryReset.Run(p.Support); } finally { Hold(held, false); }
+            Assert.True(File.Exists(Path.Combine(p.Support, "factory-reset.json")));
+            Directory.Move(folder, elsewhere);
+        }
+        if (OperatingSystem.IsWindows()) Command("cmd", "/c", "mklink", "/J", folder, elsewhere);
+        else Directory.CreateSymbolicLink(folder, elsewhere);
+        Assert.Equal(!later, FactoryReset.Run(p.Support));
+        Assert.True(File.Exists(file));
+        Assert.True(Directory.Exists(folder));
+        Assert.False(File.Exists(Path.Combine(p.Support, "factory-reset.json")));
+    }
+
     // MARK: forms
 
     [Fact]

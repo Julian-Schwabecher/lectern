@@ -28,11 +28,15 @@ public static class FactoryReset
     /// <summary>Who spoke when in each draft's sound, which the engine keeps for the accurate pass (SPEAKERS_KEPT in transcribe_meetings.py).</summary>
     static readonly string Speakers = Path.Combine("Caches", "meeting-transcriber-speakers");
 
+    /// <summary>Whether that folder is a link or a junction. What it leads to is not Lectern's to empty.</summary>
+    static bool SpeakersElsewhere(string support) =>
+        new DirectoryInfo(Path.Combine(support, Speakers)) is { Exists: true } folder && folder.Attributes.HasFlag(FileAttributes.ReparsePoint);
+
     /// <summary>Its files, or none where the folder can't be read: everything else is reset all the same.</summary>
     static string[] SpeakersIn(string support)
     {
         var folder = Path.Combine(support, Speakers);
-        try { return Directory.Exists(folder) ? [.. Directory.GetFiles(folder).Select(f => Path.Combine(Speakers, Path.GetFileName(f)))] : []; }
+        try { return Directory.Exists(folder) && !SpeakersElsewhere(support) ? [.. Directory.GetFiles(folder).Select(f => Path.Combine(Speakers, Path.GetFileName(f)))] : []; }
         catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"factory reset: {Speakers} stays: {e.Message}"); return []; }
     }
 
@@ -87,7 +91,9 @@ public static class FactoryReset
             foreach (var (name, print) in left.ToList())
                 try
                 {
-                    Files.Retry(() => { if (Print(At(name)) == print) File.Delete(At(name)); });
+                    // The folder may have become a link since its files were written down.
+                    if (!(Path.GetDirectoryName(name) == Speakers && SpeakersElsewhere(support)))
+                        Files.Retry(() => { if (Print(At(name)) == print) File.Delete(At(name)); });
                     left.Remove(name);
                 }
                 catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"factory reset: {name} stays for now: {e.Message}"); }
