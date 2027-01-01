@@ -181,9 +181,12 @@ def _cue_seconds(clock: str, loose: bool) -> float:
 
 def _plain(text: str) -> str:
     """A line without tags, entities and marks that are not seen. "x < 3" is not a tag."""
-    text = _TAG.sub("", _WORD_TIME.sub("", re.sub(r"\[br\]|<br\s*/?>", " ", text, flags=re.I)))
-    text = re.sub(r"&(?:#\d+|#x[0-9a-f]+|[a-z]\w+);", lambda m: html.unescape(m.group()), text, flags=re.I)
-    text = re.sub(r"\[(?:BLANK_AUDIO|SPEAKER_TURN)\]", "", text)
+    if "<" in text or "[" in text or "{" in text:   # nearly all lines have none, and there are many
+        text = _TAG.sub("", _WORD_TIME.sub("", re.sub(r"\[br\]|<br\s*/?>", " ", text, flags=re.I)))
+    if "&" in text:
+        text = re.sub(r"&(?:#\d+|#x[0-9a-f]+|[a-z]\w+);", lambda m: html.unescape(m.group()), text, flags=re.I)
+    if "[" in text:
+        text = re.sub(r"\[(?:BLANK_AUDIO|SPEAKER_TURN)\]", "", text)
     return " ".join(re.sub("[\u200b\u200e\u200f\u2060\ufeff]", "", text).split())
 
 
@@ -603,12 +606,16 @@ def _bare_line(line: str) -> str:
         line = re.sub(r"~~(.*?)~~", r"\1", line)
     if "WATCH: http" in line:
         line = _NOT_SAID_PART.sub("", line)
-    line = re.sub(rf"^#{{1,6}}\s+(?=[\[(]?{_T}[\])]?$)", "", re.sub(r"\s*\\$", "", line))
-    line = re.sub(rf"^({_T}\s*[-–—]\s*{_T})\t([^\t]+)\t", r"\1 \2: ", line)  # NVivo's columns
-    spoken = re.match(r"^(\S.{0,80}?) (?:(\d+) hours? )?(\d+) minutes? (\d+) seconds?$", line)  # Teams, copied from its window
+    if line.endswith("\\"):
+        line = re.sub(r"\s*\\$", "", line)
+    if line.startswith("#"):
+        line = re.sub(rf"^#{{1,6}}\s+(?=[\[(]?{_T}[\])]?$)", "", line)
+    if "\t" in line:
+        line = re.sub(rf"^({_T}\s*[-–—]\s*{_T})\t([^\t]+)\t", r"\1 \2: ", line)  # NVivo's columns
+    spoken = line.endswith(("second", "seconds")) and re.match(r"^(\S.{0,80}?) (?:(\d+) hours? )?(\d+) minutes? (\d+) seconds?$", line)  # Teams, copied from its window
     if spoken and _name_like(spoken[1]):
         line = f"{spoken[1]}  {spoken[2] or 0}:{int(spoken[3]):02}:{int(spoken[4]):02}"
-    return "" if re.fullmatch(r"page \d+ of \d+", line, re.I) else line
+    return "" if line[:1] in ("p", "P") and re.fullmatch(r"page \d+ of \d+", line, re.I) else line
 
 
 def _without_header(lines: list[str], timed: dict[int, Said]) -> None:
