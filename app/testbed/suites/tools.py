@@ -2090,6 +2090,21 @@ def word_times(box: Box):
         "80.00 no", "84.00 times"], "what each time is on")
 
 
+@case("tools", "copy-from-within-a-turn")
+def copy_within(box: Box):
+    "A copy that starts in the middle of a turn has the time of its first word, also in a turn with a formula. Without a recording it has the turn's."
+    def turn(at: int, text: str) -> dict:
+        return {"speaker": "Instructor", "start": at, "end": at + 20, "text": text,
+                "words": [{"text": w, "start": at + i, "end": at + i + 0.5} for i, w in enumerate(text.split())]}
+    turns = [turn(60, "So now the limit of a function is next."), turn(100, "Then x squared is the value of it.")]
+    audio = box.write("meetings/Processed/a.m4a", "x")
+    for data, limit, value in (({"audio": str(audio), "turns": turns}, "01:03", "01:45"), ({"turns": turns}, "01:00", "01:40")):
+        box.app("--selftest-transcript", box.json("shown.json", data), box.out / "page.txt")
+        rows = dict(line.split("\t", 1) for line in (box.out / "page.txt").read_text().splitlines() if line.startswith("copy-"))
+        same((rows["copy-partial"], rows["copy-later"]), (f"**Instructor** [{limit}]: limit of a function", f"**Instructor** [{value}]: value"), "the copies")
+        same(rows["copy-all"], "**Instructor** [01:00]: So now the limit of a function is next. | **Instructor** [01:40]: Then x\u00b2 is the value of it.", "all of it")
+
+
 @case("tools", "maths-on-old-transcripts")
 def maths_backfill(box: Box):
     "--math adds formulas to finished transcripts once, and takes away those an older version saw in plain words; drafts, damaged files and the readable page are left alone, and a dry run changes nothing. Formulas that a later version wrote stay, so that an update does not write every lecture again."

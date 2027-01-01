@@ -429,6 +429,16 @@ extension TranscriptTextView {
         return (at, box(NSRange(location: at, length: 1)).minY - clip.bounds.minY)
     }
 
+    /// Lay the text out as far as a page that shows this stretch, or the page there is now, reaches. The rest follows on its
+    /// own a moment later, as after a lecture is opened: a long one takes too long to wait for.
+    func layOut(around range: NSRange) {
+        guard let layoutManager, let textContainer, let length = textStorage?.length else { return }
+        layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(length, NSMaxRange(range) + 4000)))
+        let page = enclosingScrollView?.contentView.bounds ?? .zero
+        if layoutManager.usedRect(for: textContainer).maxY < max(box(range).minY, page.minY) + page.height { layoutManager.ensureLayout(for: textContainer) }
+        sizeToFit()
+    }
+
     /// Put that line back where it was.
     func keep(_ place: (at: Int, below: CGFloat), rewrapped: Bool) {
         guard let scroll = enclosingScrollView, let layoutManager, let textContainer, place.at < textStorage?.length ?? 0 else { return }
@@ -535,7 +545,9 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     private let textView = TranscriptTextView()
     private var textScroll: NSScrollView { pane.scroll }
     private var rendered = RenderedTranscript()
-    private var openDoc: TranscriptDoc?
+    private var openDoc: TranscriptDoc? { didSet { openTexts = nil } }
+    /// What each turn of it says, and its maths as LaTeX, for a search. Made for the first one.
+    private var openTexts: [(start: Double, text: SpokenText, math: SpokenText)]?
     private let split = NSSplitView()
     private var firstListWidth: NSLayoutConstraint?
     private var contentsPopover: NSPopover?
@@ -1279,11 +1291,11 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         }
         if !showingNotes, found.count < 500 {
             // Maths is drawn as notation, so what was said is not always on the page. Then mark the formulas of the turn that says it.
-            func turns(_ words: (TranscriptTurn) -> String) -> Set<Double> {
-                Set(doc.turns.filter { words($0).range(of: query, options: .caseInsensitive) != nil }.map(\.start))
-            }
-            var said = turns(\.text)
-            if said.isEmpty, found.isEmpty { said = turns(\.math) }   // typed as LaTeX
+            let texts = openTexts ?? doc.turns.map { ($0.start, SpokenText($0.text), SpokenText($0.math)) }
+            openTexts = texts
+            var said = Set(texts.filter { $0.text.firstMatch(query) != nil }.map(\.start))
+            if said.isEmpty, found.isEmpty { said = Set(texts.filter { $0.math.firstMatch(query) != nil }.map(\.start)) }   // typed as LaTeX
+            said.formIntersection(doc.turns.filter { !$0.mathSpans.isEmpty }.map(\.start))
             rendered.text.enumerateAttribute(transcriptTurnKey, in: NSRange(location: 0, length: said.isEmpty ? 0 : text.length)) { value, range, _ in
                 guard let start = (value as? NSNumber)?.doubleValue, said.contains(start),
                       !found.contains(where: { NSLocationInRange($0.location, range) }) else { return }
@@ -1303,9 +1315,8 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     /// Bring a stretch of text into view: a third of the way down the page, or this far under its top edge.
     private func reveal(_ range: NSRange, animated: Bool, below top: CGFloat? = nil) {
         window?.contentView?.layoutSubtreeIfNeeded()
-        if let container = textView.textContainer { textView.layoutManager?.ensureLayout(for: container) }
-        textView.sizeToFit()
         let clip = textScroll.contentView
+        textView.layOut(around: range)
         let box = textView.box(range)
         let bottom = max(0, textView.frame.height - clip.bounds.height)
         let to = NSPoint(x: 0, y: min(max(0, box.minY - (top ?? clip.bounds.height * 0.3)), bottom))
@@ -1627,8 +1638,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         if abs(style.paragraphSpacing - room) > 0.5, let wider = style.mutableCopy() as? NSMutableParagraphStyle {
             wider.paragraphSpacing = room
             storage.addAttribute(.paragraphStyle, value: wider, range: (storage.string as NSString).paragraphRange(for: words))
-            textView.layoutManager?.ensureLayout(for: container)
-            textView.sizeToFit()
+            textView.layOut(around: words)
         }
         e.frame = NSRect(x: x, y: box.minY - 5, width: width, height: height)
         textView.covered = words
