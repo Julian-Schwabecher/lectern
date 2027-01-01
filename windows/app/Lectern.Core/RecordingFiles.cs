@@ -47,8 +47,6 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
     /// <summary>Held while decks are put beside a recording or taken from it, never while they are copied there.</summary>
     public Lock SlideGate { get; } = new();
 
-    static readonly string[] Sidecars = [".marks.json", ".slot.json", ".capture.json"];
-
     public string NewRecording()
     {
         Directory.CreateDirectory(Paths.Work());
@@ -64,9 +62,9 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
     public static void WriteMarks(string audio, IReadOnlyList<TimedNote> marks)
     {
         if (marks.Count == 0) return;
-        Files.WriteJson(Beside(audio, ".marks.json"), new JsonObject
+        Files.WriteJson(Beside(audio, MarksFile.Ending), new JsonObject
         {
-            ["marks"] = new JsonArray([.. marks.Select(m => new JsonObject { ["label"] = m.Label, ["t"] = m.Time })]),
+            [MarksFile.Key.Marks] = new JsonArray([.. marks.Select(m => new JsonObject { [MarksFile.MarksKey.Label] = m.Label, [MarksFile.MarksKey.T] = m.Time })]),
         });
     }
 
@@ -76,7 +74,7 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
         var slot = ticket.Slot;
         if (slot is null)
         {
-            if (ticket.NotThisClass) Files.WriteWhole(Beside(audio, ".slot.json"), """{"kind": "none"}""");
+            if (ticket.NotThisClass) Files.WriteWhole(Beside(audio, SlotFile.Ending), $$"""{"{{SlotFile.Key.Kind}}": "{{SlotFile.KindValue.None}}"}""");
             return;
         }
         WriteSlot(audio, slot, elsewhere);
@@ -86,28 +84,28 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
     {
         var json = new JsonObject
         {
-            ["class"] = slot.ClassName, ["course"] = slot.Course, ["kind"] = slot.Kind, ["room"] = slot.Room,
-            ["scheduled_start"] = new DateTimeOffset(DateTime.SpecifyKind(slot.Start, DateTimeKind.Local)).ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture),
+            [SlotFile.Key.Class] = slot.ClassName, [SlotFile.Key.Course] = slot.Course, [SlotFile.Key.Kind] = slot.Kind, [SlotFile.Key.Room] = slot.Room,
+            [SlotFile.Key.ScheduledStart] = new DateTimeOffset(DateTime.SpecifyKind(slot.Start, DateTimeKind.Local)).ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture),
         };
-        if (elsewhere) json["filed"] = "elsewhere";
-        Files.WriteJson(Beside(audio, ".slot.json"), json);
+        if (elsewhere) json[SlotFile.Key.Filed] = SlotFile.FiledValue.Elsewhere;
+        Files.WriteJson(Beside(audio, SlotFile.Ending), json);
     }
 
     public static void WriteCapture(string audio, CaptureInfo info)
     {
         var json = CaptureJson(info);
-        if (info.Softened is { } copy) json["softened"] = copy;
-        Files.WriteJson(Beside(audio, ".capture.json"), json);
+        if (info.Softened is { } copy) json[CaptureFile.Key.Softened] = copy;
+        Files.WriteJson(Beside(audio, CaptureFile.Ending), json);
     }
 
     static JsonObject CaptureJson(CaptureInfo info) => new()
     {
-        ["mode"] = info.App ? "system_audio" : "mic",
-        ["input"] = info.App || info.InputName is null ? null
-            : new JsonObject { ["name"] = info.InputName, ["uid"] = info.InputId ?? "", ["automatic"] = info.Automatic },
-        ["bitrate"] = info.BitRate,
-        ["volume"] = info.Volume,
-        ["silent_spans"] = new JsonArray([.. info.Silent.Select(s => new JsonObject { ["start"] = s.Start, ["end"] = s.End })]),
+        [CaptureFile.Key.Mode] = info.App ? CaptureFile.ModeValue.SystemAudio : CaptureFile.ModeValue.Mic,
+        [CaptureFile.Key.Input] = info.App || info.InputName is null ? null
+            : new JsonObject { [CaptureFile.InputKey.Name] = info.InputName, [CaptureFile.InputKey.Uid] = info.InputId ?? "", [CaptureFile.InputKey.Automatic] = info.Automatic },
+        [CaptureFile.Key.Bitrate] = info.BitRate,
+        [CaptureFile.Key.Volume] = info.Volume,
+        [CaptureFile.Key.SilentSpans] = new JsonArray([.. info.Silent.Select(s => new JsonObject { [CaptureFile.SilentSpansKey.Start] = s.Start, [CaptureFile.SilentSpansKey.End] = s.End })]),
     };
 
     /// <summary>
@@ -157,7 +155,7 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
 
     string Finish(string wav, string dest, Action<string>? take = null)
     {
-        foreach (var end in Sidecars)
+        foreach (var end in RecorderFiles.Endings)
         {
             var from = Beside(wav, end);
             if (!File.Exists(from)) continue;
@@ -173,7 +171,7 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
         // draft or a virus scanner holds it, the ticket stays too, and it is thrown away later.
         try { if (File.Exists(wav)) { take?.Invoke(wav); Files.Retry(() => File.Delete(wav)); } }
         catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: {Path.GetFileName(wav)} is saved and goes later: {e.Message}"); return dest; }
-        foreach (var end in Sidecars.Append(".saving.m4a").Append(".ticket.json")) TryDelete(Beside(wav, end));
+        foreach (var end in RecorderFiles.Endings.Append(".saving.m4a").Append(".ticket.json")) TryDelete(Beside(wav, end));
         return dest;
     }
 
@@ -237,7 +235,7 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
             {
                 TryDelete(wav);
                 SlideDecks.Discard(wav);
-                foreach (var end in Sidecars.Append(".ticket.json")) TryDelete(Beside(wav, end));
+                foreach (var end in RecorderFiles.Endings.Append(".ticket.json")) TryDelete(Beside(wav, end));
                 continue;
             }
             found.Add((wav, ticket, seconds));

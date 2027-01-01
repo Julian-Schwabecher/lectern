@@ -67,7 +67,7 @@ internal sealed class ScheduleRecordings(LecternPaths paths)
         {
             var name = Path.GetFileName(file);
             if (!name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".fast.json", StringComparison.OrdinalIgnoreCase)
-                || name.EndsWith(".slot.json", StringComparison.OrdinalIgnoreCase) || name.Equals("index.json", StringComparison.OrdinalIgnoreCase)) continue;
+                || name.EndsWith(SlotFile.Ending, StringComparison.OrdinalIgnoreCase) || name.Equals("index.json", StringComparison.OrdinalIgnoreCase)) continue;
             var parent = Path.GetDirectoryName(file)!;
             var folder = Path.GetFileName(parent);
             if (Path.GetFullPath(parent).Equals(Path.GetFullPath(paths.Transcripts), StringComparison.OrdinalIgnoreCase)) folder = "";
@@ -124,9 +124,9 @@ internal sealed class ScheduleRecordings(LecternPaths paths)
     static Dictionary<string, string> Sidecar(string audio)
     {
         var said = new Dictionary<string, string>();
-        var file = Path.ChangeExtension(audio, ".slot.json");
+        var file = Path.ChangeExtension(audio, SlotFile.Ending);
         if (!File.Exists(file) || Files.ReadObject(file) is not { } obj) return said;
-        foreach (var key in (string[])["class", "course", "kind", "room", "scheduled_start"])
+        foreach (var key in (string[])[SlotFile.Key.Class, SlotFile.Key.Course, SlotFile.Key.Kind, SlotFile.Key.Room, SlotFile.Key.ScheduledStart])
             if (obj[key] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out string? s) && s.Trim().Length > 0) said[key] = s.Trim();
         return said;
     }
