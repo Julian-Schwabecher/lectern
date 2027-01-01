@@ -348,6 +348,57 @@ public class EarlyM4aTests : RecorderTestBase
         Assert.Empty(_place.Work);
     }
 
+    [Fact]
+    public async Task TheMeetingsFolderGoneWhileItRecordsIsMadeAgain()
+    {
+        Directory.CreateDirectory(_place.Paths.Inbox);
+        var r = Plugged();
+        await r.StartAsync(new("Physics", null));
+        Say(2);
+        await Reads(2);
+        Directory.Delete(_place.Paths.Meetings, true);
+        Say(1);
+        await Reads(3);
+        Assert.Contains("Physics.m4a", await r.StopAsync());
+        Assert.Equal(0, _ffmpeg.AtStop);
+        Assert.Empty(_place.Work);
+    }
+
+    /// <summary>FolderMoves waits for that: until then marks and class are not beside the sound.</summary>
+    [Fact]
+    public async Task ItSaysThatItSavesUntilAllIsThere()
+    {
+        var r = Plugged();
+        var wrong = new List<string>();
+        r.Changed += s =>
+        {
+            if (s.State == RecorderState.Idle && _place.Work.Length > 0) lock (wrong) wrong.Add(string.Join(" ", _place.Work));
+        };
+        await r.StartAsync(new("Physics", null));
+        Say(3);
+        r.Mark(MarkKind.Matters);
+        await Reads(3);
+        await r.StopAsync();
+        Assert.Empty(wrong);
+        Assert.Contains(_place.Inbox, f => f.EndsWith(".marks.json"));
+    }
+
+    [Fact]
+    public async Task TheNextRecordingHasAnEncodingOfItsOwn()
+    {
+        var r = Plugged();
+        foreach (var name in new[] { "Physics", "Calculus" })
+        {
+            await r.StartAsync(new(name, null));
+            Say(name == "Physics" ? 2 : 3);
+            await Reads(name == "Physics" ? 2 : 3);
+            Assert.EndsWith($"{name}.m4a", await r.StopAsync());
+        }
+        Assert.Equal(2, _ffmpeg.Early.Count);
+        Assert.Equal(0, _ffmpeg.AtStop);
+        Assert.Equal([2.0, 3.0], _place.Inbox.Where(f => f.EndsWith(".m4a")).Select(f => RecordingFiles.Mp4Seconds(Path.Combine(_place.Paths.Inbox, f))).Order());
+    }
+
     // MARK: the disk
 
     string NewWav() { Directory.CreateDirectory(_place.Paths.Work()); return Path.Combine(_place.Paths.Work(), "meeting-1.wav"); }
