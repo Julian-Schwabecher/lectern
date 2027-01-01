@@ -250,14 +250,25 @@ public sealed partial class Engine : IEngine, IDisposable
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    static string? ReadLiveDraft(LecternPaths paths)
+    (string File, DateTime Written, long Length, string? Words)? _liveRead;
+
+    string? ReadLiveDraft(LecternPaths paths)
     {
-        var file = Path.Combine(paths.Meetings, "live-draft.json");
+        var file = new FileInfo(Path.Combine(paths.Meetings, "live-draft.json"));
         // One that has not moved for minutes is left from a recording that is over. It gets a new stretch every 90 s.
-        if (!File.Exists(file) || DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromMinutes(5)) return null;
-        if (Files.ReadObject(file) is not { } live || live["complete"]?.GetValueKind() == JsonValueKind.True) return null;
-        var words = string.Join(" ", (live["words"] as JsonArray ?? []).Select(w => Text(w as JsonObject, "text")).OfType<string>());
-        return words.Length > 0 ? words : null;
+        if (!file.Exists) return null;
+        var age = DateTime.UtcNow - file.LastWriteTimeUtc;
+        if (age > TimeSpan.FromMinutes(5)) return null;
+        // Hours of words take long to read, and between two stretches they are the same.
+        if (_liveRead is { } had && had.File == file.FullName && had.Written == file.LastWriteTimeUtc && had.Length == file.Length) return had.Words;
+        _liveRead = null;
+        if (Files.ReadObject(file.FullName) is not { } live) return null;
+        var words = live["complete"]?.GetValueKind() == JsonValueKind.True ? ""
+            : string.Join(" ", (live["words"] as JsonArray ?? []).Select(w => Text(w as JsonObject, "text")).OfType<string>());
+        var read = words.Length > 0 ? words : null;
+        // Another version can have the same time on a disk that counts in steps of two seconds, so a new file is read again.
+        if (age > TimeSpan.FromSeconds(3)) _liveRead = (file.FullName, file.LastWriteTimeUtc, file.Length, read);
+        return read;
     }
 
     // MARK: starting passes
