@@ -2451,12 +2451,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onFilesChanged = { [unowned self] in self.phoneLink?.folderChanged() }
         w.onDraftToastOpen = { [unowned self] in self.openDraftReady() }
         w.onDraftToastClose = { [unowned self] in self.closeDraftPopup(dismiss: true) }
-        w.onWindowClosed = { [unowned self] in
-            self.placeDraftPopup()
-            DispatchQueue.main.async { if self.draftWatch != nil { self.startDraftWatch() } }   // it is still visible while it closes
-        }
+        w.onWindowClosed = { [unowned self] in self.placeDraftPopup() }
         w.onWindowShown = { [unowned self] in
-            if self.draftWatch != nil { self.startDraftWatch() }
             self.placeDraftPopup()
             self.findUnsaved()   // one can have been taken away in Finder
         }
@@ -4242,16 +4238,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         beginSystemAudioRecording()
     }
 
-    /// Watch the fast pass so a draft popup can say when the transcript is ready. The popup is in the window, so while that is closed
-    /// every 5 seconds is enough. Each look wakes the Mac, for as long as Lectern is in the menu bar.
+    /// Watch the fast pass so a draft popup can say when the transcript is ready.
     private func startDraftWatch() {
         draftWatch?.invalidate()
         checkDraftJob()
-        let every: TimeInterval = statusWindowCache?.window.isVisible == true ? 1 : 5
-        draftWatch = Timer.scheduledTimer(withTimeInterval: every, repeats: true) { [weak self] _ in
+        draftWatch = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             self?.checkDraftJob()
         }
-        draftWatch?.tolerance = every * 0.3   // together with other timers, where there are some
+        draftWatch?.tolerance = 0.3   // together with other timers, where there are some: each look wakes the Mac
     }
 
     private static let draftIsReady = intelMac ? "Transcript ready" : "Draft transcript ready"
