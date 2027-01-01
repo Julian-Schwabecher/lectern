@@ -8,6 +8,35 @@ func ffmpegBinary() -> String {
     runtimeTool("ffmpeg", fallbacks: ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"])
 }
 
+/// The ffmpegs that make an m4a at the moment. They run beside the main thread, which can end them.
+enum Conversions {
+    struct Quitting: LocalizedError { var errorDescription: String? { "Lectern was quitting." } }
+    private static let lock = NSLock()
+    private static var running: [Process] = []
+    private static var quitting = false
+    static var ended: Bool { lock.withLock { quitting } }
+
+    static func run(_ p: Process) throws {
+        try lock.withLock {
+            if quitting { throw Quitting() }
+            try p.run()
+            running.append(p)
+        }
+        p.waitUntilExit()
+        lock.withLock { running.removeAll { $0 === p } }
+        if ended { throw Quitting() }
+    }
+
+    /// The recording that is running needs the last room on the disk. What is being converted is saved as it was recorded, which takes none.
+    static func makeRoom() { lock.withLock { running.forEach { $0.terminate() } } }
+
+    /// Lectern ends. The next launch converts again, so nothing may take the ending of ffmpeg for a fault.
+    static func end() {
+        lock.withLock { quitting = true }
+        makeRoom()
+    }
+}
+
 /// Inbox archive: 48 kHz mono AAC, same as the old AVAudioRecorder file.
 func cafToM4a(_ caf: URL, _ m4a: URL) throws {
     try? FileManager.default.removeItem(at: m4a)
@@ -17,8 +46,7 @@ func cafToM4a(_ caf: URL, _ m4a: URL) throws {
                    "-c:a", "aac", "-b:a", AudioPref.ffmpegBitRate, m4a.path]
     p.standardOutput = FileHandle.nullDevice
     p.standardError = FileHandle.nullDevice
-    try p.run()
-    p.waitUntilExit()
+    try Conversions.run(p)
     guard p.terminationStatus == 0, FileManager.default.fileExists(atPath: m4a.path) else {
         throw NSError(domain: "lectern", code: 10,
                       userInfo: [NSLocalizedDescriptionKey: "could not write the Inbox m4a"])
@@ -53,13 +81,14 @@ func savedMark(for recording: URL) -> URL {
     recording.deletingPathExtension().appendingPathExtension("live.saved")
 }
 
-/// At launch: the live copies whose recordings were saved before Lectern quit, and an m4a that was not finished.
+/// At launch: the live copies whose recordings were saved before Lectern quit, and an m4a that was not finished. Not one
+/// that another Lectern is making.
 func clearSavedCopies() {
     for name in (try? FileManager.default.contentsOfDirectory(atPath: lecternSupportDir.path)) ?? [] {
         if name.hasSuffix(".live.saved") {
             removeWork(String(name.dropLast("saved".count)) + "caf")
             removeWork(name)
-        } else if name.hasSuffix(".saving.m4a") {
+        } else if name.hasSuffix(".saving.m4a"), !heldByAnotherLectern(readTicket(for: lecternSupportDir.appendingPathComponent(name.dropLast(".saving.m4a".count) + ".caf"))) {
             removeWork(name)
         }
     }

@@ -110,7 +110,7 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
         let part = try hiddenName(ticket, "-side")
         try openInbox()
         if try isHere(ticket) {
-            syncFolder(inbox)   // a crash can have come between the move and this
+            for folder in [inbox] + (try folders(in: inbox)) { try flushed { try flushNames(in: folder) } }   // a crash can have come between the move and this
             return
         }
         var info = stat()
@@ -136,7 +136,7 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
         }
         chmod(sound.path, 0o644)
         try beforeStep("flush")
-        try flush(sound)
+        try flushed { try flushToDisk(sound) }
 
         let sides = Self.sides(of: recording, ticket)
         let given = Self.audioName(recording.fileName), plain = Self.plainStem(recording)
@@ -145,6 +145,8 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
         } catch let e as PhoneShelfError where e == Self.nameRefused {   // letters that this disk does not take
             try put(sound, sides, named: plain, given.ending, in: folder, part: part)
         }
+        // It has its name, so it is not taken back. But it counts as arrived, and goes from iCloud, only when that is on the disk too.
+        try flushed { try flushNames(in: folder) }
         if sound == copy { unlink(audio.path) }
     }
 
@@ -168,11 +170,10 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
                     try moveNew(temp, to: file)
                     made.append(file)
                 }
-                syncFolder(folder)
+                try? flushNames(in: folder)
                 try beforeStep("name audio")
                 try moveNew(sound, to: Self.path(folder, "\(stem).\(ending)"))
                 try? beforeStep("done")
-                syncFolder(folder)
                 let root = root
                 DispatchQueue.main.async { phoneArrived("\(stem).\(ending)", root) }
                 return
@@ -223,17 +224,8 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
         if fcntl(fd, F_FULLFSYNC) != 0 && fsync(fd) != 0 { throw said(errno) }
     }
 
-    /// Onto the disk itself. A disk on the network knows only the weaker way.
-    private func flush(_ file: URL) throws {
-        let fd = open(file.path, O_RDONLY)
-        if fd < 0 { throw said(errno) }
-        defer { close(fd) }
-        if fcntl(fd, F_FULLFSYNC) != 0 && fsync(fd) != 0 { throw said(errno) }
-    }
-
-    /// The names in a folder. Where a disk can't do that for one folder, all of it is flushed.
-    private func syncFolder(_ folder: URL) {
-        do { try flush(folder) } catch { sync() }
+    private func flushed(_ work: () throws -> Void) throws {
+        do { try work() } catch let e as POSIXError { throw said(e.code.rawValue) }
     }
 
     /// What a crash in the middle of `put` left of this ticket: side files, and no recording.
@@ -948,6 +940,14 @@ func phoneInboxSelftest(_ folder: URL) -> Int32 {
         try? Data("sound".utf8).write(to: here)
         let came = (try? shelf.put(here, recording("a.m4a"))) != nil
         check("from another disk: \(files(root))", mounted && came && files(root) == ["Inbox/a.m4a", "Inbox/a.origin.json"] && !fm.fileExists(atPath: here.path))
+        try? Data("sound".utf8).write(to: here)
+        let d = recording("d.m4a", attempt: 4)
+        flushFailsInTest = disk.path
+        let refused = (try? shelf.put(here, d)) == nil
+        flushFailsInTest = nil
+        check("what that disk does not take has not arrived, and comes again: \(files(root))", refused && fm.fileExists(atPath: here.path) && !files(root).contains("Inbox/d.m4a")
+              && (try? shelf.put(here, d)) != nil && files(root).contains("Inbox/d.m4a"))
+        for file in ["d.m4a", "d.origin.json"] { try? fm.removeItem(at: root.appendingPathComponent("Inbox/\(file)")) }
         try? Data(count: 3_000_000).write(to: here)
         var why = ""
         do { try shelf.put(here, recording("b.m4a", attempt: 2, size: 3_000_000)) } catch { why = error.localizedDescription }

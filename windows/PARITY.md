@@ -13,6 +13,7 @@ The features a user would name, in both apps, as the code on `main` has them. Ch
 | Pick the microphone that hears the room by itself | yes | yes | |
 | Go on with another microphone when one is unplugged | no | yes | The Mac saves, and offers to record the rest: `microphoneStopped` in `app/main.swift` |
 | Save at sleep, sign-out or a crash, and offer the rest of the class | yes | yes | |
+| Start the next recording while the last one is being saved | yes † | partly | Windows can, but its card stays on “Saving…” until the last one is saved |
 | Warn about silence and a full disk | yes | yes | |
 | Make the `.m4a` while it records, so that Stop & save is short | partly | yes † | Windows: only while the PC is plugged in. The Mac: system audio; a microphone's `.caf` is converted at Stop |
 | Warn about Voice Isolation | yes | doesn't apply | A microphone mode of macOS |

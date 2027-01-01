@@ -493,7 +493,7 @@ final class RecordConsole: NSObject {
     @objc func stopClicked() {
         guard !owner.justPressedRecord else { return }
         owner.onStop()
-        owner.notePressedRecord()
+        owner.notePressedRecord(stop: true)
         DispatchQueue.main.async { self.owner.updateLive() }
     }
 
@@ -558,9 +558,10 @@ final class TodayPage: NSObject {
         page.clear()
 
         if !s.allGood, s.health != ["Checking…"], !s.health.isEmpty { page.add(attention(s), after: 14) }
-        if !left.isEmpty { page.add(unsaved(left), after: 14) }
+        let saving = left.filter { $0.action == .saving }, waiting = left.filter { $0.action != .saving }
+        if !waiting.isEmpty { page.add(unsaved(waiting), after: 14) }
         page.add(console.card, after: 14)
-        if let work = working(s) { page.add(work, after: 14) }
+        if let work = working(s, saving) { page.add(work, after: 14) }
         page.add(spacerView(8), after: 0)
 
         page.header("Classes", link: "Schedule") { [weak self] in self?.owner.select(.schedule) }
@@ -603,7 +604,6 @@ final class TodayPage: NSObject {
         for row in rows {
             let button = glassButton(row.action.rawValue, target: self, action: #selector(unsavedClicked(_:)))
             button.identifier = .init(row.id)
-            button.isEnabled = row.action != .saving
             card.add(formRow(row.title, subtitle: row.detail, icon: IconTile("waveform.badge.exclamationmark", color: .systemOrange), accessory: button,
                              titleWeight: .medium), separatorInset: 48, minHeight: 48)
         }
@@ -615,9 +615,10 @@ final class TodayPage: NSObject {
         owner.onUnsaved(id)
     }
 
-    /// The transcript being written, and what failed. Nothing when there is nothing to say.
-    private func working(_ s: PipelineStatus) -> NSView? {
+    /// The recordings being saved, the transcript being written, and what failed. Nothing when there is nothing to say.
+    private func working(_ s: PipelineStatus, _ saving: [UnsavedRow]) -> NSView? {
         let card = CardView()
+        for row in saving { card.add(statusRow(row.title, row.detail, busy: true), separatorInset: 44, minHeight: 46) }
         let open: () -> Void = { [weak self] in self?.owner.select(.activity) }
         if let job = s.currentJob {
             let step = job.stages.firstIndex(of: job.stage).map { "Step \($0 + 1) of \(job.stages.count) · " } ?? ""

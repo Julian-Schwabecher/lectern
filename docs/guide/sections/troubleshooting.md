@@ -80,6 +80,8 @@ macOS asks about the calendar when you choose **Use calendar**, so Lectern can r
 
 A crash does not lose the lecture. If Lectern or the Mac crashes during a recording, the sound up to that moment is still on this Mac. The next time Lectern opens, **Today** lists that recording with its class, its date and how long it is. Click **Save**. The sound goes to the Inbox under its proper name, with its marks, class and slides, and is transcribed like any other. You can record other lectures before you do that.
 
+If Lectern or the Mac went down after **Stop & save**, while the recording was being saved, there is nothing to click. Lectern saves it when it opens.
+
 A recording that could not be saved, for example because the disk with your recordings folder was unplugged, is listed there too, with the reason. Connect the disk or make room, then click **Try again**. Lectern also tries again by itself each time it opens. The recording stays on the list until it is saved.
 
 A recording that an older version of Lectern left has no note of its class. It gets the class that was on the timetable at that time, or the name Meeting.

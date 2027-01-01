@@ -33,13 +33,17 @@ Under the card are today's classes in order. A class that was recorded opens its
 
 While either mode is recording, the menu bar icon turns into a red dot with the elapsed time. System audio also shows `Mac` beside the time, and the menu names the mode. Click the icon, then **Stop & save**. The file lands in `Inbox/`.
 
-The menu has no status line. A message that needs seeing, such as an unsaved recording, no microphone access, no permission to record system audio, a failed save, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item that opens the app.
+Saving takes a moment, for a lecture of 50 minutes about half a minute. **Today** and the menu say so, and you don't have to wait for it: **Record** starts the next recording at once. Recordings are saved one after the other.
+
+Apart from that, the menu has no status line. A message that needs seeing, such as an unsaved recording, no microphone access, no permission to record system audio, a failed save, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item that opens the app.
 
 **Settings → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open **Customize menu…** to edit which commands the menu offers. **Stop & save** stays on the recording menu even if every other item is off. If **Open Lectern** is off the menu, the Dock icon and the app window still open Lectern. The rest of those choices are on [Settings](settings.html).
 
 Lectern never starts a recording on its own. The Mac will not idle-sleep while a recording is running.
 
 Quitting Lectern, logging out, restarting or shutting down while a recording is running saves it first, with its marks and class. At the end of a session there is no time to convert the sound, so the recording is then a larger `.caf`. If your recordings folder is on another disk, it is saved when Lectern opens again.
+
+Quitting while the last recording is still being saved waits until it is. If the next one is already running, or the Mac logs out or shuts down, the last one is saved when Lectern opens again.
 
 ### Room on the disk
 
@@ -53,7 +57,7 @@ The first **Record** asks for microphone permission. macOS asks once more after 
 
 The menu under the class on **Today** names the microphone Lectern will use, and changes it. Input volume, quality and the [microphone mode](#microphone-mode) are in **Settings → Recording**. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.
 
-A microphone recording is written as a `.caf` while the class is going, so the live draft can read it. **Stop & save** converts it to `.m4a` and moves it into the Inbox.
+A microphone recording is written as a `.caf` while the class is going, so the live draft can read it. **Stop & save** converts it to `.m4a` and moves it into the Inbox. The `.caf` is deleted when the `.m4a` is there. If the disk is too full for both, the Inbox gets the `.caf`.
 
 Keep the lid open when this Mac's own microphone records. Closing the lid ends that recording; see [Audio input and the lid](#audio-input-and-the-lid).
 
@@ -188,6 +192,6 @@ Read the draft under **All Lectures**, or under its class in the sidebar. See [T
 
 ## Unsaved recordings
 
-A recording in progress lives in `~/Library/Application Support/Lectern/` until **Stop & save** moves it to the Inbox. If Lectern or the Mac crashes during a lecture, the sound up to that moment is still there, also after you have recorded something else. [Recovering an unsaved recording](troubleshooting.html#recovering-an-unsaved-recording) has the steps.
+A recording in progress lives in `~/Library/Application Support/Lectern/` until **Stop & save** moves it to the Inbox. If Lectern or the Mac crashes during a lecture, the sound up to that moment is still there, also after you have recorded something else. A recording that you had already stopped is saved by itself the next time Lectern opens. [Recovering an unsaved recording](troubleshooting.html#recovering-an-unsaved-recording) has the steps.
 
 If something else stops, see [Troubleshooting](troubleshooting.html).

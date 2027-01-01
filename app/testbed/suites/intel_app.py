@@ -78,7 +78,7 @@ def apple_silicon(box: Box):
 def while_it_records(box: Box):
     "During a recording Today and Activity say when it is transcribed. No live draft is started, and the message after Stop & save says the same."
     intel(box)
-    dumps = drive(box, "record", "wait 1500", "page Today", "dump today", "page Activity", "dump activity", "stop", "page Today", "dump saved",
+    dumps = drive(box, "record", "wait 1500", "page Today", "dump today", "page Activity", "dump activity", "stop", "page Today", "open-window", "until 10 transcribed tonight", "dump saved",
                   env={**INTEL, "LIVE_DRAFT": "1", "LECTERN_FILE_MIC": tone(box.root / "tone.wav", 15)})
     line = said(dumps["today"], "Transcript")
     expect(line.startswith("Made at night on this Mac: tonight"), f"Today: {line}")
