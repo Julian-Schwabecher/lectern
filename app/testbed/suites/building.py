@@ -89,8 +89,8 @@ def other_code(box: Box):
     main.write_text(main.read_text() + "\n")
     os.utime(main, (0, times.st_mtime))
     same(said(), "The build is older than app/main.swift.", "after an edit that kept the time")
-    (repo / "models.py").unlink()
-    same(said(), "The build is older than app/main.swift, models.py.", "after a file was taken away")
+    (repo / "engine/models.py").unlink()
+    same(said(), "The build is older than app/main.swift, engine/models.py.", "after a file was taken away")
 
 
 @case("building", "kept-app-is-checked")

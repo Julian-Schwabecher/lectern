@@ -15,7 +15,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True   # before the next lines, or Python would write beside the engine
 HERE = Path(__file__).resolve().parent
 if not (HERE / "osdep.py").is_file():   # in the repository; installed, the engine is one folder
-    sys.path.append(str(HERE.parent.parent))
+    sys.path.append(str(HERE.parent.parent / "engine"))
 
 import osdep  # noqa: E402
 

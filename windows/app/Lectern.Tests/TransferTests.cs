@@ -225,7 +225,7 @@ public sealed class TransferTests : IDisposable
     public async Task The_real_engine_understands_it(bool zipped)
     {
         var script = AppContext.BaseDirectory;
-        while (script != null && !File.Exists(Path.Combine(script, "transcribe_meetings.py"))) script = Path.GetDirectoryName(script);
+        while (script != null && !File.Exists(Path.Combine(script, "engine", "transcribe_meetings.py"))) script = Path.GetDirectoryName(script);
         if (OperatingSystem.IsWindows() || script == null || !File.Exists("/usr/bin/python3")) return;
         var export = Directory.CreateDirectory(box.Outside("export")).FullName;
         File.WriteAllText(Path.Combine(export, "Calc.m4a"), "not really sound");
@@ -241,7 +241,7 @@ public sealed class TransferTests : IDisposable
         {
             var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/python3") { RedirectStandardOutput = true };
             start.ArgumentList.Add("-B");
-            start.ArgumentList.Add(Path.Combine(script, "transcribe_meetings.py"));
+            start.ArgumentList.Add(Path.Combine(script, "engine", "transcribe_meetings.py"));
             foreach (var a in arguments) start.ArgumentList.Add(a);
             (start.Environment["MEETINGS_DIR"], start.Environment["LECTERN_SUPPORT"]) = (meetings, box.Paths.Support);
             using var run = System.Diagnostics.Process.Start(start)!;
