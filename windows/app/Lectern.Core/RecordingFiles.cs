@@ -186,7 +186,8 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
         for (var n = 1; ; n++)
         {
             var free = n == 1 ? stem : $"{stem} ({n})";
-            if (new[] { ".m4a", ".wav", ".caf" }.Any(e => File.Exists(Path.Combine(folder, free + e)))) continue;
+            // .origin.json: a recording from an iPhone or iPad is on its way to that name, in a folder a Mac uses too.
+            if (new[] { ".m4a", ".wav", ".caf", OriginFile.Ending }.Any(e => File.Exists(Path.Combine(folder, free + e)))) continue;
             var dest = Path.Combine(folder, free + end);
             var from = sound;
             string? part = null;
