@@ -122,6 +122,49 @@ func inferTermSource(_ term: String, documents: [DocumentChunk]) -> DictionarySo
     return .hand
 }
 
+private let documentTextsLock = NSLock()
+private var documentTexts: [String: (stamp: FileStamp, text: String)] = [:]
+/// The documents asked for since the Dictionary page was last put together. What it no longer shows is let go.
+private var documentsInUse: Set<String> = []
+
+/// The text of a course document, kept until the file changes: a word added to one list is no reason to read the PDFs of every
+/// class again. One without text is tried again, because iCloud may bring it later.
+func documentText(_ url: URL) -> String {
+    let stamp = FileStamp(url)
+    documentTextsLock.lock()
+    documentsInUse.insert(url.path)
+    let hit = documentTexts[url.path]
+    documentTextsLock.unlock()
+    if let hit, hit.stamp == stamp { return hit.text }
+    let text = autoreleasepool { canvasFileText(url) }
+    if let stamp, !text.isEmpty {
+        documentTextsLock.lock()
+        documentTexts[url.path] = (stamp, text)
+        documentTextsLock.unlock()
+    }
+    return text
+}
+
+/// The first `limit` documents that have text, in the order `next` gives them, read on all cores.
+private func readDocuments(_ limit: Int, next: () -> URL?) -> [(file: URL, text: String)] {
+    var out: [(file: URL, text: String)] = []
+    while out.count < limit {
+        var batch: [URL] = []
+        while batch.count < limit - out.count, let file = next() { batch.append(file) }
+        if batch.isEmpty { break }
+        var texts = [String](repeating: "", count: batch.count)
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: batch.count) { i in
+            let text = documentText(batch[i])
+            lock.lock()
+            texts[i] = text
+            lock.unlock()
+        }
+        out += zip(batch, texts).filter { !$0.1.isEmpty }.map { (file: $0.0, text: $0.1) }
+    }
+    return out
+}
+
 func localCanvasChunks(_ className: String) -> [DocumentChunk] {
     let root = canvasDocumentsDir(className)
     var isDir: ObjCBool = false
@@ -135,21 +178,21 @@ func localCanvasChunks(_ className: String) -> [DocumentChunk] {
     }
     guard let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey],
                                                   options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return chunks }
-    var n = 0
-    while let item = en.nextObject() as? URL {
-        if n >= 40 { break }
-        if item.lastPathComponent == "syllabus.html" { continue }
-        var dir: ObjCBool = false
-        if FileManager.default.fileExists(atPath: item.path, isDirectory: &dir), dir.boolValue { continue }
-        let ext = item.pathExtension.lowercased()
-        guard canvasDocExt(item.lastPathComponent, contentType: "") != nil || ["pdf", "txt", "md", "html", "htm", "docx", "pptx", "rtf", "csv"].contains(ext) else { continue }
-        let size = (try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        if size > 15_000_000 { continue }
-        let text = canvasFileText(item)
-        if text.isEmpty { continue }
-        let syllabusName = item.lastPathComponent.lowercased().contains("syllabus")
-        chunks.append(DocumentChunk(source: syllabusName ? .syllabus : .canvas, name: item.lastPathComponent, text: text))
-        n += 1
+    let read = readDocuments(40) {
+        while let item = en.nextObject() as? URL {
+            if item.lastPathComponent == "syllabus.html" { continue }
+            var dir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: item.path, isDirectory: &dir), dir.boolValue { continue }
+            let ext = item.pathExtension.lowercased()
+            guard canvasDocExt(item.lastPathComponent, contentType: "") != nil || ["pdf", "txt", "md", "html", "htm", "docx", "pptx", "rtf", "csv"].contains(ext) else { continue }
+            let size = (try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            if size <= 15_000_000 { return item }
+        }
+        return nil
+    }
+    for (file, text) in read {
+        let syllabusName = file.lastPathComponent.lowercased().contains("syllabus")
+        chunks.append(DocumentChunk(source: syllabusName ? .syllabus : .canvas, name: file.lastPathComponent, text: text))
     }
     return chunks
 }
@@ -159,25 +202,20 @@ func sourcesFolderChunks(_ className: String) -> [DocumentChunk] {
     var isDir: ObjCBool = false
     guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDir) else { return [] }
     if !isDir.boolValue {
-        let text = canvasFileText(folder)
+        let text = documentText(folder)
         return text.isEmpty ? [] : [DocumentChunk(source: .syllabus, name: folder.lastPathComponent, text: text)]
     }
     guard let en = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey],
                                                   options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
-    var chunks: [DocumentChunk] = []
-    var n = 0
     let exts = ["txt", "md", "text", "pdf", "html", "htm", "docx", "pptx", "rtf"]
-    while let item = en.nextObject() as? URL {
-        if n >= 30 { break }
-        guard exts.contains(item.pathExtension.lowercased()) else { continue }
-        let size = (try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        if size > 15_000_000 { continue }
-        let text = canvasFileText(item)
-        if text.isEmpty { continue }
-        chunks.append(DocumentChunk(source: .syllabus, name: item.lastPathComponent, text: text))
-        n += 1
-    }
-    return chunks
+    return readDocuments(30) {
+        while let item = en.nextObject() as? URL {
+            guard exts.contains(item.pathExtension.lowercased()) else { continue }
+            let size = (try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            if size <= 15_000_000 { return item }
+        }
+        return nil
+    }.map { DocumentChunk(source: .syllabus, name: $0.file.lastPathComponent, text: $0.text) }
 }
 
 func classDocumentChunks(_ className: String) -> [DocumentChunk] {
@@ -242,7 +280,13 @@ func loadClassDictionaries(extra: [String] = []) -> [ClassDictionary] {
         return hit.value
     }
     dictionaryCacheLock.unlock()
+    documentTextsLock.lock()
+    documentsInUse = []
+    documentTextsLock.unlock()
     let value = dictionaryClassNames(extra: extra).map { loadClassDictionary($0) }
+    documentTextsLock.lock()
+    documentTexts = documentTexts.filter { documentsInUse.contains($0.key) }
+    documentTextsLock.unlock()
     dictionaryCacheLock.lock()
     dictionaryCache = (stamp, extra, value)
     dictionaryCacheLock.unlock()
