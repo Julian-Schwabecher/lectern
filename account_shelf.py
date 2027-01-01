@@ -74,8 +74,10 @@ _quoted = json.encoder.encode_basestring_ascii
 
 
 def indented(value, line: str = "\n") -> str:
-    """json.dumps(value, indent=2) for what json.loads() gives, in half the time: with an indent Python does not use its fast encoder,
-    and that was most of the time it took to save a lecture."""
+    """json.dumps(value, indent=2) for what json.loads() gives, in half the time: with an indent the Python that Lectern installs (3.12)
+    does not use its fast encoder, and that was most of the time it took to save a lecture. 3.13 does, and is faster than this."""
+    if sys.version_info >= (3, 13):
+        return json.dumps(value, indent=2)
     kind = type(value)
     if kind is str:
         return _quoted(value)
