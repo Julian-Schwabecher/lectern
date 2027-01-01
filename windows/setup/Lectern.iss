@@ -8,7 +8,7 @@
 ; take their places by renaming when everything is there. Until then the old Lectern works.
 
 #ifndef Fast
-  #define Pack "lzma2/normal"
+  #define Pack "lzma2/ultra64"
 #else
   #define Pack "zip/1"
 #endif
