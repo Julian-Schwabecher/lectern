@@ -234,6 +234,15 @@ def caches_dir() -> Path:
     return app_support() / "Caches" if WINDOWS else Path.home() / "Library/Caches"
 
 
+def is_link(folder: Path) -> bool:
+    """Whether this folder is a link, or a junction of Windows, to another one."""
+    try:
+        found = os.lstat(folder)
+    except OSError:
+        return False
+    return stat.S_ISLNK(found.st_mode) or WINDOWS and bool(found.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def venv_python(venv: Path) -> Path:
     return venv / ("Scripts/python.exe" if WINDOWS else "bin/python")
 

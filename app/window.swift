@@ -3656,21 +3656,22 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         return submenu()?.items.filter { $0.state == .on }.map(\.title).joined(separator: ", ")
     }
 
-    /// UI test: the colour of a class's dot in the sidebar as it was made, by the name in the menu. Nil without such a row.
-    func uitestDot(_ cls: String) -> String? {
-        guard let row = side.firstIndex(where: { if case .lectures(cls, _) = $0 { return true } else { return false } }),
-              let image = (sidebar.view(atColumn: 0, row: row, makeIfNecessary: false) as? SideCell)?.plainImage,
+    /// UI test: the colour of a class's dot in the sidebar as it was made, by the name in the menu. Else what is missing: the class itself, or only
+    /// the view of its row, which macOS makes when it lays the sidebar out.
+    func uitestDot(_ cls: String) -> String {
+        guard let row = side.firstIndex(where: { if case .lectures(cls, _) = $0 { return true } else { return false } }) else { return "gone: the sidebar has no such class" }
+        guard let image = (sidebar.view(atColumn: 0, row: row, makeIfNecessary: false) as? SideCell)?.plainImage,
               let bits = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 9, pixelsHigh: 9, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                                           isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
-              let context = NSGraphicsContext(bitmapImageRep: bits), let light = NSAppearance(named: .aqua) else { return nil }
+              let context = NSGraphicsContext(bitmapImageRep: bits), let light = NSAppearance(named: .aqua) else { return "not made yet: the class is in the sidebar, its row has no view" }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
         light.performAsCurrentDrawingAppearance { image.draw(in: NSRect(x: 0, y: 0, width: 9, height: 9)) }
         NSGraphicsContext.restoreGraphicsState()
-        guard let dot = bits.colorAt(x: 4, y: 4) else { return nil }
+        guard let dot = bits.colorAt(x: 4, y: 4) else { return "not drawn" }
         let now = [dot.redComponent, dot.greenComponent, dot.blueComponent]
         func far(_ c: ClassColour) -> CGFloat { zip(now, [16, 8, 0]).map { abs($0 - CGFloat(c.light >> $1 & 255) / 255) }.reduce(0, +) }
-        return ClassColours.palette.min { far($0) < far($1) }?.name
+        return ClassColours.palette.min { far($0) < far($1) }?.name ?? "no colour"
     }
 
     /// The ways to Hand Over Lectures: the right-click menu of a class, that of a lecture (by its row), or the toolbar.

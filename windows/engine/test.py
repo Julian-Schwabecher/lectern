@@ -574,6 +574,22 @@ tm.save((f / "a.md", "new"), (f / "there.txt", f / "moved.txt"), (f / "a.json", 
 
 
 @case()
+def old_speakers():
+    "Who spoke when in a draft's sound goes after 30 days. Where its folder is a junction, the files it leads to stay."
+    box = Box("speakers")
+    kept, elsewhere = box.caches / "meeting-transcriber-speakers", box.root / "elsewhere"
+    for folder, left in ((kept, []), (elsewhere, ["old.json"])):
+        folder.mkdir(parents=True)
+        (folder / "old.json").write_text("[]")
+        os.utime(folder / "old.json", (time.time() - 31 * 86400,) * 2)
+        if folder is elsewhere:
+            kept.rmdir()
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(kept), str(elsewhere)], check=True, capture_output=True)
+        box.python("import transcribe_meetings as tm\ntm.forget_speakers()")
+        same([f.name for f in folder.iterdir()], left, f"what is left in {folder.name}")
+
+
+@case()
 def held_open():
     "A recording another program has open waits while the others are done. A lecture with an open file is not renamed by half."
     box = Box("held")

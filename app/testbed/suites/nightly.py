@@ -2118,6 +2118,19 @@ def speakers_forgotten(box: Box):
         same(sorted(f.name for f in folder.iterdir()), ["young.json"], f"what is kept after {what}")
 
 
+@case("nightly", "speakers-folder-is-a-link")
+def speakers_linked(box: Box):
+    "Where the folder for who spoke when is a link, the files it leads to stay, however old they are."
+    old = box.json("elsewhere/old.json", [["1", 0, 2]])
+    os.utime(old, (time.time() - 31 * 86400,) * 2)
+    folder = box.caches / "meeting-transcriber-speakers"
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    folder.symlink_to(old.parent)
+    for what, run in (("the draft pass", lambda: box.pipeline()), ("the accurate pass", lambda: box.pipeline("--nightly"))):
+        run()
+        same((old.exists(), folder.is_symlink()), (True, True), f"the old file and the link after {what}")
+
+
 @case("nightly", "worker-clips-together")
 def worker_together(box: Box):
     "Cohere writes down up to eight clips at once, in the lecture's language: each gets its own text wherever it ends, and a batch that fails, a clip on its own and one that is too long are read one by one."
