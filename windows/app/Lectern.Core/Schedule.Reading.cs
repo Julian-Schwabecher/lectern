@@ -64,14 +64,19 @@ public sealed partial class Schedule
         try
         {
             var text = string.Join("\n", pages.Select(p => p.Text));
-            var kept = TimetableText.TextToKeep(text, [], null, now, nicknames, classes, events);
-            // A grid is one page. In a picture it counts before the words in their order; a PDF has its words exactly, so
-            // there the grid has to find more classes than they do.
-            if (pages.Any(p => p.Boxes.Count > 0 && TimetableText.GridText(p.Boxes, p.Picture, classes) is not null))
+            // A grid is one page. In a picture it counts before the words in their order, which then need no reading; a PDF has its
+            // words exactly, so there the grid has to find more classes than they do.
+            string? kept = null;
+            var grids = pages.Select(p => TimetableText.GridText(p.Boxes, p.Picture, classes)).ToList();
+            if (grids.Any(g => g is not null))
             {
-                var each = pages.Select(p => TimetableText.TextToKeep(p.Text, p.Boxes, p.Picture, now, nicknames, classes, events)).OfType<string>().ToList();
-                var grid = each.Count > 0 ? string.Join("\n", each) : null;
-                if (pages.All(p => p.Picture is not null) ? grid is not null : Count(grid) > Count(kept)) kept = grid;
+                var each = pages.Zip(grids, (p, grid) => TimetableText.TextToKeep(p.Text, grid, now, nicknames, classes, events)).OfType<string>().ToList();
+                if (each.Count > 0) kept = string.Join("\n", each);
+            }
+            if (kept is null || pages.Any(p => p.Picture is null))
+            {
+                var words = TimetableText.TextToKeep(text, null, now, nicknames, classes, events);
+                if (kept is null || Count(kept) <= Count(words)) kept = words;
             }
             if (kept is null)
             {
