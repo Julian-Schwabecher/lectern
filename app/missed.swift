@@ -46,9 +46,9 @@ struct LibraryRecording {
 /// "Meeting", "2026-11-04 13.57 Meeting.m4a" and "Unsorted" name no class.
 func saysNoClass(_ name: String) -> Bool {
     let stem = isRecordingFile(URL(fileURLWithPath: name)) || name.hasSuffix(".json") ? (name as NSString).deletingPathExtension : name
-    let title = recordingStart(fromName: stem + ".x") == nil ? stem : String(stem.dropFirst(16))
-    return title.trimmingCharacters(in: .whitespaces)
-        .range(of: #"^(meeting|unsorted)( \(\d+\))?$"#, options: [.regularExpression, .caseInsensitive]) != nil
+    let title = (recordingStart(fromName: stem + ".x") == nil ? stem : String(stem.dropFirst(16))).trimmingCharacters(in: .whitespaces)
+    guard let first = title.first, "mMuU".contains(first) else { return false }   // most names are of a class, and need no pattern
+    return title.range(of: #"^(meeting|unsorted)( \(\d+\))?$"#, options: [.regularExpression, .caseInsensitive]) != nil
 }
 
 struct ActiveLecture {
@@ -215,9 +215,30 @@ func stampFormatter(_ format: String) -> DateFormatter {
 func parseFlexibleDate(_ text: String) -> Date? {
     let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !s.isEmpty else { return nil }
-    for iso in isoDateFormatters { if let d = iso.date(from: s) { return d } }
-    for local in localDateFormatters { if let d = local.date(from: s) { return d } }
-    return nil
+    return keptDate(s) {
+        for iso in isoDateFormatters { if let d = iso.date(from: s) { return d } }
+        for local in localDateFormatters { if let d = local.date(from: s) { return d } }
+        return nil
+    }
+}
+
+private let keptDatesLock = NSLock()
+private var keptDates: (zone: TimeZone, dates: [String: Date?]) = (.current, [:])
+
+/// A date that was read before. The window looks at the names of all recordings every 15 seconds, and a formatter takes longer
+/// over them than everything else does. A local time is another moment in another time zone, so nothing is kept across a change.
+private func keptDate(_ text: String, _ read: () -> Date?) -> Date? {
+    let zone = TimeZone.current
+    keptDatesLock.lock()
+    if keptDates.zone != zone || keptDates.dates.count > 20_000 { keptDates = (zone, [:]) }
+    let kept = keptDates.dates[text]
+    keptDatesLock.unlock()
+    if let kept { return kept }
+    let date = read()
+    keptDatesLock.lock()
+    if keptDates.zone == zone { keptDates.dates[text] = .some(date) }
+    keptDatesLock.unlock()
+    return date
 }
 
 /// Start from a Lectern file name: `2026-11-04 14.10 Calculus`.
@@ -227,7 +248,7 @@ func recordingStart(fromName name: String) -> Date? {
     guard stem.count >= 16, stem.dropFirst(16).first?.isNumber != true else { return nil }
     let text = String(stem.prefix(16))
     // Lectern's own names are in the last format parseFlexibleDate would try.
-    return localDateFormatters.last?.date(from: text) ?? parseFlexibleDate(text)
+    return keptDate(text) { localDateFormatters.last?.date(from: text) } ?? parseFlexibleDate(text)
 }
 
 func slotSidecar(beside audio: URL) -> URL {
@@ -590,7 +611,7 @@ func selftestMissed(_ folder: URL, out: URL) {
         return pickHolds(pick["name"] ?? "", since: date("at") ?? now, slots: slots, now: date("now") ?? now)
     }
     let matched = matchClasses(timetable: slots, recordings: recordings).filter(\.recorded).map(\.slot)
-    let payload: [String: Any] = [
+    var payload: [String: Any] = [
         "seconds": ProcessInfo.processInfo.systemUptime - began,
         "recordings": recordings.count,
         "missed": scan.missed.map { ["key": $0.key, "className": $0.className, "label": $0.label] },
@@ -605,9 +626,17 @@ func selftestMissed(_ folder: URL, out: URL) {
         "lookback": "month",
         "lookbackStart": stamp(missedLookbackStart(now), "yyyy-MM-dd"),
     ]
+    encodeSlots(endedLookbackSlots(from: slots, now: now), to: folder.appendingPathComponent("past-classes.json"))
+    // The Mac moves to another time zone: the same name is another moment, also when it was read before.
+    let name = "2026-10-22 14.10 Calc.m4a", home = TimeZone.current, before = recordingStart(fromName: name)
+    setenv("TZ", "Pacific/Kiritimati", 1)
+    NSTimeZone.resetSystemTimeZone()
+    if let before, let after = recordingStart(fromName: name) {
+        let moved = TimeZone.current.secondsFromGMT(for: after) - home.secondsFromGMT(for: before)
+        payload["moved"] = moved != 0 && before.timeIntervalSince(after) == Double(moved)
+    }
     if let d = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) {
         try? d.write(to: out)
     }
-    encodeSlots(endedLookbackSlots(from: slots, now: now), to: folder.appendingPathComponent("past-classes.json"))
     exit(0)
 }
