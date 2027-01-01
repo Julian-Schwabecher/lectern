@@ -1604,9 +1604,9 @@ def _groups(folder: Path, members: list[Path], beside: set[Path] = frozenset()) 
     # Teams puts the start into the recording's name and not into the transcript's, and Google Meet's two
     # can be some minutes apart.
     for g in [g for g in groups if talk(g)]:
-        same = [a for a in groups if silent(a) and a.title.lower() == g.title.lower() and (a.start or a.dup == g.dup) and _same_day(a, g)
+        same = [a for a in groups if a.title.lower() == g.title.lower() and (a.start or a.dup == g.dup) and silent(a) and _same_day(a, g)
                 and not ((a.nameless or g.nameless) and beside & {*a.audio, *g.docs})]
-        if len(same) == 1 and sum(talk(b) and b.title.lower() == g.title.lower() and _same_day(same[0], b) for b in groups) == 1:
+        if len(same) == 1 and sum(b.title.lower() == g.title.lower() and talk(b) and _same_day(same[0], b) for b in groups) == 1:
             join(same[0], g)
     # A folder with one recording and one transcript, whatever they are called, unless something speaks against it.
     alone, texts = [g for g in groups if g.audio], [g for g in groups if talk(g)]
