@@ -134,7 +134,9 @@ public sealed partial class LecternServices : IDisposable
     /// <summary>What waits in a folder that was in use before comes along, and is transcribed.</summary>
     void TakeAlong()
     {
-        if (!_options.Test && _moves.Run() > 0) _engine.RunNow();
+        // One that began to save before the change lands in the old folder, and its marks and class right after its sound.
+        if (_options.Test || Recorder.Status.State == RecorderState.Saving || Recorder.Unsaved.Any(u => u.Saving)) return;
+        if (_moves.Run() > 0) _engine.RunNow();
     }
 
     /// <summary>Starts a recording, and stops and saves the one that runs.</summary>
