@@ -68,7 +68,7 @@ The features a user would name, in both apps, as the code on `main` has them. Ch
 | Recordings, and exports of other apps | yes | yes | `.doc` is † on Windows |
 | Check and pair them before the import | yes | yes † | |
 | **Settings and files** | | | |
-| Choose the recordings folder | yes | partly | Windows leaves waiting and failed recordings and the word lists in the old one: `ChangeFolder` in `SettingsPage.cs`. The Mac's `moveWaiting` takes them along |
+| Choose the recordings folder | yes | yes † | What waits for its transcript comes along. 0.1.0 leaves it in the old folder |
 | Naming scheme | yes | yes † | |
 | Advanced settings | yes | yes † | |
 | Colour of the app icon | yes | yes † | |
@@ -93,16 +93,15 @@ The features a user would name, in both apps, as the code on `main` has them. Ch
 
 ## The gaps, in the order to close them
 
-1. **Changing the recordings folder on Windows.** A recording that still waits in the old folder is no longer transcribed. Settings says only that what is there stays.
-2. **Another microphone on the Mac.** When one is unplugged, the rest of the lecture is only recorded if somebody answers the question.
-3. **Signing on Windows.** The warning is the first thing a new user sees, and Smart App Control allows no exception. It costs money or an application, so it takes time.
-4. **A guide for Windows.** Much of the Mac's fits, but its menus and folders are others. It goes online with the release it describes.
-5. **Rename, move and delete on the Mac.** In Finder a lecture is several files, and it is easy to miss one.
-6. **Class times without a Google client on Windows.** To make one is too much for most students. A timetable works meanwhile.
-7. **Word lists in the Mac app.** A text file works, but its rules have to be known.
-8. **Sorting by meaning on Windows.** It only decides when timetable and word list don't, and then the lecture stays unsorted.
-9. **The accurate pass in other languages on Windows.** The draft stands there until then. Few lectures need it, and the download is large.
-10. **The small ones on the Mac:** night hours, class times by hand, `record-meeting` in the app, an uninstaller.
-11. **The small ones on Windows:** hints for Parakeet, which is not the default, and the choice for speaker labels.
+1. **Another microphone on the Mac.** When one is unplugged, the rest of the lecture is only recorded if somebody answers the question.
+2. **Signing on Windows.** The warning is the first thing a new user sees, and Smart App Control allows no exception. It costs money or an application, so it takes time.
+3. **A guide for Windows.** Much of the Mac's fits, but its menus and folders are others. It goes online with the release it describes.
+4. **Rename, move and delete on the Mac.** In Finder a lecture is several files, and it is easy to miss one.
+5. **Class times without a Google client on Windows.** To make one is too much for most students. A timetable works meanwhile.
+6. **Word lists in the Mac app.** A text file works, but its rules have to be known.
+7. **Sorting by meaning on Windows.** It only decides when timetable and word list don't, and then the lecture stays unsorted.
+8. **The accurate pass in other languages on Windows.** The draft stands there until then. Few lectures need it, and the download is large.
+9. **The small ones on the Mac:** night hours, class times by hand, `record-meeting` in the app, an uninstaller.
+10. **The small ones on Windows:** hints for Parakeet, which is not the default, and the choice for speaker labels.
 
 The account and the link to the iPhone and iPad are not in this order: they wait for a server and for an app. Nobody has decided about Windows on ARM and about the link on Windows.
