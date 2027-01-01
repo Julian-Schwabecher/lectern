@@ -578,8 +578,10 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
         guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return nil }
         var read = Read(mark: mark)
         let isSide = file.path.hasSuffix(Self.origin)
+        func whole() -> [String: Any]? { (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] }
+        // Nearly all of a transcript is the times of its words, and nothing here needs them. `whole` for one that was moved this moment.
         if isSide || data.range(of: Data(#""origin""#.utf8)) != nil,
-           let all = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+           let all = isSide ? whole() : transcriptJSON(file, without: ["words", "all_turns"]) ?? whole() {
             if let said = isSide ? all : all["origin"] as? [String: Any], let id = said[OriginFile.Key.id] as? String, let attempt = said[OriginFile.Key.attempt] as? Int {
                 read.ticket = PhoneTicket(id: id.uppercased(), attempt: attempt)
                 read.size = (said[OriginFile.Key.size] as? NSNumber)?.int64Value
@@ -906,6 +908,12 @@ func phoneInboxSelftest(_ folder: URL) -> Int32 {
         check("a draft", state(r, shelf) == "draft Calculus/a.json")
         write(lecture(#""ready": true "#), root, "Transcripts/Calculus/a.json")   // as long as before
         check("that is finished", state(r, shelf) == "final Calculus/a.json")
+        func spoken(_ words: String) -> String { #"{"origin": \#(side), "ready": true, "turns": [{"text": "x", "words": [\#(words)]}]}"# }
+        for (words, want) in [(#"{"text": "origin", "origin": {"id": "x", "attempt": 7}}"#, "final Calculus/a.json"), (#"{"text": "é"}"#, "final Calculus/a.json"), (#"{"text": }"#, "transcribing")] {
+            write(spoken(words), root, "Transcripts/Calculus/a.json")
+            check("with the words \(words) it is \(state(r, shelf))", state(r, shelf) == want)
+        }
+        write(lecture(#""ready": true "#), root, "Transcripts/Calculus/a.json")
         write(lecture(#""ready": true, "status": "accurate""#), root, "Transcripts/b.json")
         utimes(root.appendingPathComponent("Transcripts/b.json").path, [timeval(tv_sec: 1000, tv_usec: 0), timeval(tv_sec: 1000, tv_usec: 0)])
         check("of two the newer one: \(state(r, shelf))", state(r, shelf) == "final Calculus/a.json")

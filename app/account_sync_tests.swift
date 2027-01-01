@@ -362,6 +362,37 @@ private final class AccountSyncChecks {
         same(exported?.items, 25, "an export hands over everything")
         same(Set(got.map(\.ref)), Set(w.macs[0].shelf.items.keys), "with its content")
         same(w.macs[1].shelf.items.count, 0, "and changes nothing on the Mac")
+
+        // Reading is the slow part, so nothing is read that can't go now
+        w = World(folder, ["a"])
+        let many = w.macs[0]
+        many.piece = 10
+        many.restart()
+        for i in 0..<25 { many.shelf.set(lecture("l\(i)")) }
+        await many.sync()
+        var before = many.shelf.reads
+        same(await many.sync()?.status.phase, .asksToUpload(25), "it goes on asking about all of them")
+        same(many.shelf.reads, before, "and reads none of them again for that")
+        many.edit("l3") { $0.text = Data("longer".utf8) }
+        many.shelf.broken = [ref("l3")]
+        same(await many.sync()?.status.phase, .asksToUpload(24), "one that changed is read again, and not asked about when it can't be read")
+        many.shelf.broken = []
+        _ = many.engine.agreeToUpload()
+        before = many.shelf.reads
+        let one = await many.sync()
+        same(one?.status.waiting, 15, "a piece leaves the rest waiting")
+        same(one?.wait, 1, "and the next one comes soon")
+        same(many.shelf.reads - before, 10, "and only what is sent was read")
+        await many.sync(); await many.sync()
+        same(w.onServer(), many.shelf.items, "the next pieces send the rest as it is by then")
+        w.server.allowed = 0
+        for i in 0..<5 { many.shelf.set(lecture("n\(i)")) }
+        await many.sync(now: false)
+        before = many.shelf.reads
+        let full = await many.sync(now: false)
+        same(full?.status.phase, .trouble(AccountEngine.sentence(.full)), "a full account says so at each look")
+        same(full?.status.waiting, 5, "and that they wait")
+        check(many.shelf.reads - before <= 1, "and does not read them all again: \(many.shelf.reads - before)")
     }
 
     func edits() async {

@@ -104,6 +104,7 @@ final class AccountEngine: @unchecked Sendable {
     private var running = false
     private var failures = 0, notBefore: Date?, pageSize = 50, retriedBlocked = false
     private var fullSince: Date?, fullAt: Int64 = -1
+    private var readable: [AccountRef: String] = [:]   // the stamp with which something the account doesn't know could be read
 
     // Of one pass
     private var here: [AccountRef: String] = [:]    // what is on this Mac, with its stamp. "": just written
@@ -626,8 +627,17 @@ final class AccountEngine: @unchecked Sendable {
         for (n, ref) in left.enumerated() {
             let id = ids[ref]!
             status.waiting = others + stays + left.count - n
+            // What the account doesn't know goes up whatever is in it. So it isn't read when it can't go now: with 200 lectures that takes
+            // longer than sending them. But once it has to be, or the person would be asked about something that can't be read.
+            let new = memory.entries[id] == nil
+            if new, memory.agreed, sent >= piece { soon = true; stays += 1; continue }
+            if new, let stamp = here[ref], !stamp.isEmpty, readable[ref] == stamp {
+                guard memory.agreed else { askFor.insert(Self.key(ref)); stays += 1; continue }
+                if isFull() { trouble = Self.sentence(.full); stays += 1; continue }
+            }
             do {
                 guard let item = try read(ref) else { continue }
+                if new { readable[ref] = here[ref] }
                 let content = Print(item)
                 if let e = memory.entries[id] {
                     if !e.deleted, !e.resend, e.rev > 0, e.base == content {
