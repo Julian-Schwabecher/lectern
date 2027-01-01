@@ -2047,6 +2047,27 @@ def search_words(box: Box):
     same(dumps["none"]["found"], [], "a semicolon")
 
 
+@case("windows", "search-marks-the-page")
+def search_marks(box: Box):
+    "A search marks each match in the open lecture, and the formulas of a turn that says it where the page has maths. The page goes to the first one, near the start, far down or at the end."
+    turns = [{"speaker": "Instructor", "start": n * 10, "end": n * 10 + 9, "text": f"Turn {n} goes on with the same thing."} for n in range(400)]
+    turns[0]["text"] = "Turn 0 has the Serum and the serum."
+    turns[5]["text"] = "Turn 5 says x squared and then plus."
+    turns[6]["text"] = "Turn 6 says squared alone."
+    turns[300]["text"] = "Turn 300 has the theorem."
+    turns[399]["text"] = "Turn 399 has the corollary."
+    box.json(f"{LIMITS}.json", {"engine": "cohere-asr", "duration": 4000, "turns": turns})
+    dumps = drive(box, "page Lectures", "open-lecture 0", "search serum", "dump serum", "search squared", "dump squared", "search x squared", "dump formula",
+                  "search ^2", "dump latex", "search theorem", "dump theorem", "search corollary", "dump corollary", "search nowhere", "dump nowhere")
+    same({n: dumps[n]["marked"] for n in dumps}, {
+        "serum": ["Serum", "serum"], "squared": ["x\u00b2", "squared"], "formula": ["x\u00b2"], "latex": ["x\u00b2"],
+        "theorem": ["theorem"], "corollary": ["corollary"], "nowhere": []}, "what is marked")
+    same(dumps["serum"]["readerTop"], "", "the line at the top for a match near the start")
+    for name, turn in (("theorem", 300), ("corollary", 399)):
+        top = re.search(r"Turn (\d+)", dumps[name]["readerTop"] or "")
+        expect(top and turn - 25 < int(top[1]) < turn, f"the page for {name}, in turn {turn}, starts at {dumps[name]['readerTop']!r}")
+
+
 @case("windows", "search-while-reading")
 def search_while_reading(box: Box):
     "Until the lectures are read a search lists those with the word in their title, and what was open stays open. Then come the rest."

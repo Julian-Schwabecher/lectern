@@ -800,6 +800,12 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         return text.substring(from: top.at).components(separatedBy: .newlines).first.map { String($0.prefix(60)) } ?? ""
     }
 
+    /// What the search marked on the page, from the top.
+    func marked() -> [String] {
+        guard let reader = views.lazy.compactMap({ $0 as? TranscriptTextView }).first else { return [] }
+        return reader.foundRanges.map { (reader.string as NSString).substring(with: $0) }
+    }
+
     switch cmd {
     case "scroll-reader":
         guard let reader = views.lazy.compactMap({ $0 as? TranscriptTextView }).first else { return ("", "no lecture is open") }
@@ -1012,7 +1018,7 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         let windows = roots.map { ["title": $0.window?.title ?? "", "text": uitestTexts($0, without: sidebar + [card].compactMap { $0 }).joined(separator: "\n")] }
         writeJSON(["windows": windows, "sidebar": list(status?.uitestSidebar), "card": uitestTexts(card).joined(separator: "\n"),
                    "reader": views.lazy.compactMap { $0 as? NSTextView }.first?.string ?? "", "rows": rows(), "list": list(table), "found": found(),
-                   "readerTop": readerTop(), "playing": status?.uitestPlaying() ?? false, "player": status?.uitestPlayerTime() ?? -1,
+                   "readerTop": readerTop(), "marked": marked(), "playing": status?.uitestPlaying() ?? false, "player": status?.uitestPlayerTime() ?? -1,
                    "dialogs": uitestDialogs, "controls": uitestControls(uitestViews(roots.first))],
                   to: out.appendingPathComponent("\(arg.isEmpty ? "dump" : arg).dump.json"))
         return ("", nil)
