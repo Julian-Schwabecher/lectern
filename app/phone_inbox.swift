@@ -241,7 +241,7 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
         for folder in [inbox] + (try folders(in: inbox)) {
             let list = try listing(folder)
             for side in list.sides where side.ticket == ticket && side.audio == nil {
-                for ending in side.isOthers ? [Self.origin] : [".marks.json", ".slot.json", Self.origin] { unlink(folder.appendingPathComponent(side.stem + ending).path) }
+                for ending in side.isOthers ? [Self.origin] : [MarksFile.ending, SlotFile.ending, Self.origin] { unlink(folder.appendingPathComponent(side.stem + ending).path) }
             }
             for name in list.names where name.hasPrefix(Self.hidden) && name.hasSuffix("-side.nosync") { unlink(folder.appendingPathComponent(name).path) }
         }
@@ -249,7 +249,7 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
 
     // MARK: names
 
-    static let origin = ".origin.json"
+    static let origin = OriginFile.ending
 
     /// ` (2)` after a class and any other title, and ` 2` after `Recording`: with that, the pipeline still knows it for a name that
     /// says nothing, and gives it a topic. Free is a name of which there is nothing at all, for the files of a recording are found
@@ -351,21 +351,21 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
         func json(_ value: Any) -> Data? { try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes]) }
         var out: [(ending: String, data: Data)] = []
         // The size too: after a crash, a recording of this Mac can have come to lie under the name that was meant for this one.
-        if let data = json(["id": ticket.id, "attempt": ticket.attempt, "size": r.size] as [String: Any]) { out.append((origin, data)) }
+        if let data = json([OriginFile.Key.id: ticket.id, OriginFile.Key.attempt: ticket.attempt, OriginFile.Key.size: r.size] as [String: Any]) { out.append((origin, data)) }
         var slot: [String: String] = [:]
-        for key in ["class", "course", "kind", "room", "scheduled_start"] {
+        for key in [SlotFile.Key.class, SlotFile.Key.course, SlotFile.Key.kind, SlotFile.Key.room, SlotFile.Key.scheduledStart] {
             guard let value = object(r.slot)?[key] as? String else { continue }
             // The class becomes a folder.
-            let said = key == "class" ? cleaned(value, longest: 100) : String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+            let said = key == SlotFile.Key.class ? cleaned(value, longest: 100) : String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
             if !said.isEmpty { slot[key] = said }
         }
-        if !slot.isEmpty, let data = json(slot) { out.append((".slot.json", data)) }
-        let marks = ((object(r.marks)?["marks"] as? [Any]) ?? []).prefix(5000).compactMap { mark -> [String: Any]? in
-            guard let mark = mark as? [String: Any], let t = mark["t"] as? Double, t.isFinite, t >= 0, t < 1_000_000, let label = mark["label"] as? String else { return nil }
+        if !slot.isEmpty, let data = json(slot) { out.append((SlotFile.ending, data)) }
+        let marks = ((object(r.marks)?[MarksFile.Key.marks] as? [Any]) ?? []).prefix(5000).compactMap { mark -> [String: Any]? in
+            guard let mark = mark as? [String: Any], let t = mark[MarksFile.MarksKey.t] as? Double, t.isFinite, t >= 0, t < 1_000_000, let label = mark[MarksFile.MarksKey.label] as? String else { return nil }
             let said = label.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-            return said.isEmpty ? nil : ["t": t, "label": String(said.prefix(200))]
+            return said.isEmpty ? nil : [MarksFile.MarksKey.t: t, MarksFile.MarksKey.label: String(said.prefix(200))]
         }
-        if !marks.isEmpty, let data = json(["marks": marks]) { out.append((".marks.json", data)) }
+        if !marks.isEmpty, let data = json([MarksFile.Key.marks: marks]) { out.append((MarksFile.ending, data)) }
         return out
     }
 
@@ -480,7 +480,7 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
                 if (name as NSString).pathExtension != "slides", lstat(file.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR { try read(file, below, &found, &seen) }
                 continue
             }
-            if name == "index.json" || [".fast.json", ".slides.json", ".slot.json", ".marks.json", ".capture.json", Self.origin].contains(where: name.hasSuffix) { continue }
+            if name == "index.json" || ([".fast.json", ".slides.json", Self.origin] + recorderFileEndings).contains(where: name.hasSuffix) { continue }
             seen.insert(file.path)
             guard let read = contents(of: file, away: away) else {
                 if exists(file) || away { found.unread = true }   // else it was renamed or deleted since
@@ -580,9 +580,9 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
         let isSide = file.path.hasSuffix(Self.origin)
         if isSide || data.range(of: Data(#""origin""#.utf8)) != nil,
            let all = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-            if let said = isSide ? all : all["origin"] as? [String: Any], let id = said["id"] as? String, let attempt = said["attempt"] as? Int {
+            if let said = isSide ? all : all["origin"] as? [String: Any], let id = said[OriginFile.Key.id] as? String, let attempt = said[OriginFile.Key.attempt] as? Int {
                 read.ticket = PhoneTicket(id: id.uppercased(), attempt: attempt)
-                read.size = (said["size"] as? NSNumber)?.int64Value
+                read.size = (said[OriginFile.Key.size] as? NSNumber)?.int64Value
             }
             read.isTranscript = all["turns"] is [Any]
             read.ready = all["ready"] as? Bool ?? false

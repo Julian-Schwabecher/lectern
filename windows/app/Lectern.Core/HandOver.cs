@@ -298,8 +298,8 @@ public static partial class HandOver
     /// <summary>The class a recording without a transcript will go to, where something says it: the recorder, its folder or its name.</summary>
     static string? ClassOf(string file, string name, IReadOnlyList<Nickname> nicknames)
     {
-        var slot = Path.ChangeExtension(file, ".slot.json");
-        if (File.Exists(slot) && Files.ReadObject(slot)?["class"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out string? said) && said.Trim().Length > 0)
+        var slot = Path.ChangeExtension(file, SlotFile.Ending);
+        if (File.Exists(slot) && Files.ReadObject(slot)?[SlotFile.Key.Class] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out string? said) && said.Trim().Length > 0)
             return said.Trim();
         var folder = name.Contains('/') ? name.Split('/')[0] : "";
         foreach (var text in new[] { folder, Path.GetFileNameWithoutExtension(file) }.Where(t => t.Length > 0))
