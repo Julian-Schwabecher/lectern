@@ -1504,25 +1504,35 @@ SPEAKERS_KEPT = CACHES / "meeting-transcriber-speakers"  # who spoke when in a d
 
 def speakers_kept(wav: Path, num_speakers: int | None) -> Path:
     """Where the answer about this sound is kept, by these models with these settings."""
-    import intel_engine
     import models
+    if osdep.WINDOWS:
+        import intel_engine
+        asked = (num_speakers, intel_engine.WINDOW_SHIFT, intel_engine.SPEAKERS_APART, sorted(models.ONNX_FILES["speaker-diarization"].items()))
+    else:   # the program and its model, by the size and time of their files: one that was fetched again is asked again
+        folders = [models.fluidaudio_models_dir() / name for name in models.DIARIZER_DIRS.get(DIARIZER) or models.DIARIZER_DIRS["pyannote"]]
+        files = [FLUIDAUDIO, *sorted(f for folder in folders for f in folder.rglob("*") if f.is_file())]
+        asked = (num_speakers, DIARIZER, [(str(f), (at := f.stat()).st_size, at.st_mtime_ns) for f in files])
     for old in SPEAKERS_KEPT.glob("*.json*"):
         with contextlib.suppress(OSError):
             if time.time() - old.stat().st_mtime > 30 * 86400:
                 old.unlink()
+    said = hashlib.sha256()
     with open(wav, "rb") as f:
-        said = hashlib.file_digest(f, "sha256")
-    said.update(repr((num_speakers, intel_engine.WINDOW_SHIFT, intel_engine.SPEAKERS_APART,
-                      sorted(models.ONNX_FILES["speaker-diarization"].items()))).encode())
+        while part := f.read(1 << 20):
+            said.update(part)
+    said.update(repr(asked).encode())
     return SPEAKERS_KEPT / f"{said.hexdigest()}.json"
 
 
-def diarize_once(wav: Path, num_speakers: int | None) -> list[Segment]:
-    """diarize_onnx(), or what it said when the draft was made: the accurate pass asks the same about the same sound."""
-    kept = speakers_kept(wav, num_speakers)
+def diarize_once(wav: Path, num_speakers: int | None, ask) -> list[Segment]:
+    """What ask() says, or what it said when the draft was made: the accurate pass asks the same about the same sound."""
+    try:
+        kept = speakers_kept(wav, num_speakers)
+    except OSError:   # a file of the model goes away just now
+        return ask()
     with contextlib.suppress(OSError, ValueError, TypeError):
         return [Segment(who, start, end) for who, start, end in json.loads(kept.read_text())]
-    segs = diarize_onnx(wav, num_speakers)
+    segs = ask()
     with contextlib.suppress(OSError):
         atomic_write(kept, json.dumps([[s.speaker, s.start, s.end] for s in segs]))
     return segs
@@ -3749,10 +3759,13 @@ def realign(words: list[Word], text: str, edges: tuple[float, float] | None = No
 
 
 def diarize(wav: Path, workdir: Path, num_speakers: int | None) -> list[Segment]:
-    if osdep.WINDOWS:   # a Mac with an Intel processor asks only once
-        return diarize_once(wav, num_speakers)
     if onnx_engine():
-        return diarize_onnx(wav, num_speakers)
+        ask = functools.partial(diarize_onnx, wav, num_speakers)
+        return diarize_once(wav, num_speakers, ask) if osdep.WINDOWS else ask()   # a Mac with an Intel processor asks only once
+    return diarize_once(wav, num_speakers, lambda: diarize_fluid(wav, workdir, num_speakers))
+
+
+def diarize_fluid(wav: Path, workdir: Path, num_speakers: int | None) -> list[Segment]:
     if DIARIZER == "nemotron":
         rttm = workdir / "diar.rttm"
         run([FLUIDAUDIO, "nemotron3-diarize", wav, "--variant", "offline", "--models", nemotron_dir(),
