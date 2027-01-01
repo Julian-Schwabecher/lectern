@@ -2250,7 +2250,7 @@ def reminder(box: Box):
 def menu_warning(box: Box):
     "The menu bar menu warns about a recording that the lid cut short, and not about one that was stopped."
     sound = tone(box.root / "tone.wav", 20)
-    drive(box, "page Today", "record", "wait 1200", "stop", "menu", env={"LECTERN_FILE_MIC": sound})
+    drive(box, "page Today", "open-window", "record", "wait 1200", "stop", "until 10 transcribing in the background", "menu", env={"LECTERN_FILE_MIC": sound})
     lid = box.write("lid", "open")
     drive(box, "page Today", "record", "wait 1200", f"shell echo closed > '{lid}'", "wait 1500", "menu", env={"LECTERN_FILE_MIC": sound, "LECTERN_TEST_LID": lid})
     idle = "●  Record | Record system audio | One-off recording"

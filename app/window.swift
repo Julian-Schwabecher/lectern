@@ -462,6 +462,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private(set) var scan = ClassScan()
     /// Classes whose recording was saved after the last scan began.
     private var savedSlots: Set<String> = []
+    /// The classes of recordings that are being saved: they are not missed.
+    var savingSlots: () -> Set<String> = { [] }
     private var missedList: [ClassSlot] { scan.missed }
     private var refreshCount = 0
     private var missedScanning = false
@@ -1012,16 +1014,18 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         add("Record System Audio", #selector(recordSystem))
     }
 
-    /// When Record or Stop was last clicked. One turns into the other, so the second click of a double click must do nothing.
-    private var recordPressed = Date.distantPast
-    var justPressedRecord: Bool { Date().timeIntervalSince(recordPressed) < 1 }
-    /// Called when the start or the save is done. Either can take a moment, and a second click waits for it.
-    func notePressedRecord() { recordPressed = Date() }
+    /// Until when a click on Record or Stop counts for nothing. One turns into the other, so the second click of a double click must do nothing.
+    private var recordWaits = Date.distantPast
+    var justPressedRecord: Bool { Date() < recordWaits }
+    /// Called when the start or the stop is done. Either can take a moment, and a second click waits for it. After Stop only as
+    /// long as a double click can take: the next lecture may be starting.
+    func notePressedRecord(stop: Bool = false) { recordWaits = Date().addingTimeInterval(stop ? NSEvent.doubleClickInterval : 1) }
 
     @objc private func recordClicked() {
         guard !justPressedRecord else { return }
-        if live().recording.isEmpty { onRecord(nil) } else { onStop() }
-        notePressedRecord()
+        let stops = !live().recording.isEmpty
+        if stops { onStop() } else { onRecord(nil) }
+        notePressedRecord(stop: stops)
         DispatchQueue.main.async { self.updateLive() }
     }
     @objc private func recordOneOff() { onRecordEvent(false); DispatchQueue.main.async { self.updateLive() } }
@@ -1083,6 +1087,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let now = Date(), key = slot.key
         if !live().recording.isEmpty, let on = recordingSlot(), on.key == key { return .recording }
         if slot.start > now { return .upcoming }
+        if savingSlots().contains(key) { return .recorded(nil) }
         if let json = scan.transcripts[key] { return lecture(at: json).map { .recorded($0) } ?? .unknown }
         if let file = scan.failed[key], !savedSlots.contains(key) { return .failed(file) }
         if scan.recorded.contains(key) || savedSlots.contains(key) { return .recorded(nil) }

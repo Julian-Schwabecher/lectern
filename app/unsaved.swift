@@ -13,6 +13,9 @@ struct RecordingTicket: Codable, Equatable {
     var pid = getpid()
     var stopped = false         // it ended as it should, and only the way to the Inbox was closed
     var saved = false           // its readable copy is in the Inbox; the file itself cannot be opened
+    // Not in the tickets of older versions, so these two can be missing.
+    var saving: Bool?           // the Lectern with this pid is bringing it to the Inbox
+    var goesTo: String?         // its place in the Inbox, written down just before its sound gets there
 }
 
 func ticketSidecar(for recording: URL) -> URL {
@@ -22,6 +25,10 @@ func ticketSidecar(for recording: URL) -> URL {
 func writeTicket(_ ticket: RecordingTicket, for recording: URL) {
     guard let data = try? JSONEncoder().encode(ticket) else { return }
     try? data.write(to: ticketSidecar(for: recording), options: .atomic)
+}
+
+func readTicket(for recording: URL) -> RecordingTicket? {
+    (try? Data(contentsOf: ticketSidecar(for: recording))).flatMap { try? JSONDecoder().decode(RecordingTicket.self, from: $0) }
 }
 
 /// A recording in the work folder that is not in the Inbox.
@@ -47,9 +54,9 @@ func soundSeconds(_ url: URL) -> Double {
     return Double(audio.length) / audio.processingFormat.sampleRate
 }
 
-/// Another Lectern that still runs is recording into this file.
-private func heldByAnotherLectern(_ ticket: RecordingTicket?) -> Bool {
-    guard let ticket, !ticket.stopped, ticket.pid != getpid() else { return false }
+/// Another Lectern that still runs is recording into this file, or saving it.
+func heldByAnotherLectern(_ ticket: RecordingTicket?) -> Bool {
+    guard let ticket, !ticket.stopped || ticket.saving == true, ticket.pid != getpid() else { return false }
     var path = [CChar](repeating: 0, count: 4096)
     guard proc_pidpath(ticket.pid, &path, UInt32(path.count)) > 0 else { return false }
     return (String(cString: path) as NSString).lastPathComponent == (Bundle.main.executablePath as NSString?)?.lastPathComponent
@@ -63,7 +70,7 @@ func listUnsaved(except running: URL?) -> [UnsavedRecording] {
         let files = ["caf", "m4a"].map { dir.appendingPathComponent("\(id).\($0)") }
         // By the file that is there, not by a live copy that can be read: that one belongs to the m4a of system audio.
         let recording = files.first { soundSeconds($0) > 0 } ?? files.first { fm.fileExists(atPath: $0.path) } ?? files[1]
-        let ticket = (try? Data(contentsOf: ticketSidecar(for: recording))).flatMap { try? JSONDecoder().decode(RecordingTicket.self, from: $0) }
+        let ticket = readTicket(for: recording)
         guard !heldByAnotherLectern(ticket) else { return nil }
         let present = fm.fileExists(atPath: recording.path) ? recording : liveCopy(of: recording)
         let made = (try? fm.attributesOfItem(atPath: present.path)[.creationDate]) as? Date
@@ -108,34 +115,94 @@ func savingCopy(of recording: URL) -> URL {
     recording.deletingPathExtension().appendingPathExtension("saving.m4a")
 }
 
+/// Only in a test: Lectern ends here as in a crash, in the middle of a save.
+func crashInTest(_ step: String) {
+    guard env["LECTERN_TEST_CRASH_AT"] == step else { return }
+    kill(getpid(), SIGKILL)
+    while true { pause() }   // not one line more
+}
+
+/// What is written has reached the disk, and not only its cache: after this the recording it was made from is deleted.
+private func flush(_ url: URL) {
+    guard let file = try? FileHandle(forUpdating: url) else { return }
+    _ = fcntl(file.fileDescriptor, F_FULLFSYNC)
+    try? file.close()
+}
+
+/// Names that a save has chosen and not reached yet. When Lectern is quit during a recording, two are saved at a time.
+private enum ChosenNames {
+    private static let lock = NSLock()
+    private static var taken: Set<String> = []
+
+    /// `stem`, with a number behind it when that name is taken.
+    static func choose(_ stem: String, in dir: URL) -> URL {
+        lock.withLock {
+            var free = dir.appendingPathComponent(stem), n = 2
+            // origin.json: a recording from the iPhone or iPad is on its way to that name.
+            while taken.contains(free.path) || ["m4a", "caf", "origin.json"].contains(where: { FileManager.default.fileExists(atPath: "\(free.path).\($0)") }) {
+                free = dir.appendingPathComponent("\(stem) (\(n))"); n += 1
+            }
+            taken.insert(free.path)
+            return free
+        }
+    }
+    static func free(_ name: URL) { lock.withLock { _ = taken.remove(name.path) } }
+}
+
 /// Put the sound of a recording into `dir` as `stem`, with a number behind it when that name is taken. An m4a, or the
 /// sound as it was recorded when none can be made or `convert` is off. When this fails, the recording is where it was.
-/// `letGo` gets the sound as it was recorded once its m4a is in place, and has to take it out of the work folder.
-func fileRecording(_ recording: URL, as stem: String, in dir: URL, convert: Bool = true,
-                   letGo: (URL) -> Void = { try? FileManager.default.removeItem(at: $0) }) throws -> URL {
+/// `goes` hears where, just before the sound goes there. `letGo` gets the sound as it was recorded once its m4a is in
+/// place, and that place, and has to take it out of the work folder.
+func fileRecording(_ recording: URL, as stem: String, in dir: URL, convert: Bool = true, goes: (URL) -> Void = { _ in },
+                   letGo: (_ sound: URL, _ dest: URL) -> Void) throws -> URL {
     let fm = FileManager.default
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-    var free = stem, n = 2
-    // origin.json: a recording from the iPhone or iPad is on its way to that name.
-    while ["m4a", "caf", "origin.json"].contains(where: { fm.fileExists(atPath: dir.appendingPathComponent("\(free).\($0)").path) }) {
-        free = "\(stem) (\(n))"; n += 1
-    }
     let sound = readableRecording(recording)
+    func place(_ file: URL) throws -> URL {
+        let name = ChosenNames.choose(stem, in: dir)
+        defer { ChosenNames.free(name) }
+        let dest = URL(fileURLWithPath: "\(name.path).\(file.pathExtension)")
+        goes(dest)
+        try moveWhole(file, to: dest)
+        crashInTest("placed")
+        return dest
+    }
     if convert, sound.pathExtension.lowercased() == "caf" {
-        let m4a = savingCopy(of: recording), dest = dir.appendingPathComponent("\(free).m4a")
+        let m4a = savingCopy(of: recording)
         do {
             try cafToM4a(sound, m4a)
             guard soundSeconds(m4a) > soundSeconds(sound) - 2 else { throw CocoaError(.fileWriteUnknown) }
-            try moveWhole(m4a, to: dest)
-            letGo(sound)
+            flush(m4a)
+            crashInTest("converted")
+            let dest = try place(m4a)
+            letGo(sound, dest)
             return dest
         } catch {
             try? fm.removeItem(at: m4a)   // what a full disk left of it
+            if error is Conversions.Quitting { throw error }
         }
     }
-    let dest = dir.appendingPathComponent("\(free).\(sound.pathExtension)")
-    try moveWhole(sound, to: dest)
-    return dest
+    return try place(sound)
+}
+
+/// At launch: a save that was cut off after the sound had its place in the Inbox. What belongs beside it follows, and the
+/// recording is not saved a second time. Gives those recordings. When the two are not the same length, or one cannot be
+/// read, it is left alone and saved again: twice is better than not at all.
+func finishCutSaves() -> [URL] {
+    let fm = FileManager.default, dir = lecternSupportDir, ending = ".ticket.json"
+    return ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).sorted().filter { $0.hasSuffix(ending) }.compactMap { name in
+        let files = ["caf", "m4a"].map { dir.appendingPathComponent("\(name.dropLast(ending.count)).\($0)") }
+        let recording = files.first { fm.fileExists(atPath: $0.path) } ?? files[fm.fileExists(atPath: liveCopy(of: files[1]).path) ? 1 : 0]
+        guard var ticket = readTicket(for: recording), !ticket.saved, let path = ticket.goesTo, !heldByAnotherLectern(ticket) else { return nil }
+        let dest = URL(fileURLWithPath: path), there = soundSeconds(dest), sound = readableRecording(recording)
+        guard there > 0, !fm.fileExists(atPath: sound.path) || abs(there - soundSeconds(sound)) < 2 else { return nil }
+        let whole = moveRecordingSidecars(from: recording, to: dest)
+        try? fm.removeItem(at: sound)
+        (ticket.saving, ticket.goesTo) = (nil, nil)
+        clearWorkFiles(of: recording, ticket: ticket, keeping: !whole)
+        try? Data().write(to: readySidecar(for: dest))
+        return recording
+    }
 }
 
 /// `lecture.m4a` and ".slot.json" → `lecture.slot.json`, in the same folder.

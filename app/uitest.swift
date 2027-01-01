@@ -214,8 +214,8 @@ extension App {
             let timedOut = Date().timeIntervalSince(started) >= limit
             if self.isRecording, !timedOut { return }
             if self.isRecording { self.stop() }
-            // stop() clears the recorder first, then converts and moves the file.
-            if self.tempURL != nil, !timedOut { return }
+            // The file is made after stop(), and nobody ends Lectern before that: Quit waits for it too.
+            if self.isSaving, !timedOut { return }
             if SoftenedCopies.working > 0, !timedOut { return }
             timer.invalidate()
             self.finishUItestFlow(audio: audio, out: out, sourceSeconds: sourceSeconds,
@@ -318,6 +318,9 @@ extension App {
             "failedRuns": fail,
             "runs": runs,
         ]
+        // As Quit does. exit() asks nobody.
+        let limit = Date().addingTimeInterval(60)
+        while isSaving, Date() < limit { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
         writeJSON(summary, to: out.appendingPathComponent("ui.json"))
         try? ((fail == 0 ? "OK" : "FAILED") + "\n").write(to: out.appendingPathComponent("ui.txt"),
                                                           atomically: true, encoding: .utf8)
@@ -480,6 +483,10 @@ extension App {
                 refresh()
                 note = isRecording ? "still recording" : status
                 if isRecording { problems.append("Stop did not stop the recording") }   // Stop ignores the first second: wait 1100 after record
+            case "hotkey":
+                // The global shortcut: it starts a recording, or stops the one that is running.
+                uitestHotKey()
+                note = isRecording ? "recording" : status
             case "mark":
                 mark(arg.isEmpty ? "this matters" : arg)
             case "level":
