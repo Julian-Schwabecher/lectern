@@ -96,7 +96,8 @@ class Repo:
         self.env |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", **{f"GIT_{who}_{what}": "t@example.com" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}}
         folder.mkdir()
         self.git("init", "-q", "-b", "main")
-        for name in ("app/main.swift", "app/testdata/parser-db/catalog.json", "app/testdata/lecture.txt", "windows/app/Program.cs", "windows/old.txt", "windows/README.md",
+        for name in ("app/main.swift", "app/testdata/parser-db/catalog.json", "app/testdata/shared/calendar.json", "app/testdata/schedule-week.ics",
+                     "app/testbed/fakes/account_server.py", "app/testdata/lecture.txt", "windows/app/Program.cs", "windows/old.txt", "windows/README.md",
                      "models.py", "transcribe_meetings.py", "models.json", "docs/index.html", "docs/appcast.xml", "docs/guide/install.html", "README.md", "LICENSE",
                      "bench/a.py", "server/README.md", "tools/build_docs.py", "docs/images/icon-256.png", ".github/workflows/mac-tests.yml",
                      ".github/workflows/windows-tests.yml", ".github/workflows/intel-build.yml", ".github/ISSUE_TEMPLATE/problem.yml"):
@@ -148,6 +149,10 @@ CHANGES = {
     "the Mac app": (edit("app/main.swift"), "true", "false"),
     "a lecture of the Mac's tests": (edit("app/testdata/lecture.txt"), "true", "false"),
     "a timetable both test": (edit("app/testdata/parser-db/catalog.json"), "true", "true"),
+    "a calendar both test": (edit("app/testdata/schedule-week.ics"), "true", "true"),
+    "a case for both apps": (edit("app/testdata/shared/calendar.json"), "true", "true"),
+    "the stand-in for the account server": (edit("app/testbed/fakes/account_server.py"), "true", "true"),
+    "a new file of cases for both apps": (edit("app/testdata/shared/new.json"), "true", "true"),
     "the Windows app": (edit("windows/app/Program.cs"), "false", "true"),
     "the Windows app, a new file": (edit("windows/app/a file, new.cs"), "false", "true"),
     "shared Python": (edit("models.py"), "true", "true"),
