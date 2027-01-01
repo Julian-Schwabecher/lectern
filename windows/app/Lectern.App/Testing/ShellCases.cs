@@ -54,6 +54,7 @@ public static partial class UiTest
         new("message", s => { s.Window.Say("Saved. The draft is ready in a few minutes.", Tone.Good, "Activity", () => { }); return Task.CompletedTask; }),
         new("flyout", s => { Flyout(s); return Task.CompletedTask; }),
         new("flyout-recording", s => { Recording(s); Flyout(s); return Task.CompletedTask; }),
+        .. RecordingCases,
     ];
 
     private static void Recording(Stage s)
