@@ -108,6 +108,7 @@ public sealed partial class MainWindow : Window, IShell
         PreviewKeyDown += OnKey;
         S.Library.Changed += OnLibrary;
         S.Settings.Changed += OnSettings;
+        if (S.FolderMoves is { } moves) { moves.Changed += OnFolderMoves; OnFolderMoves(); }
         S.Recorder.Changed += OnRecorder;
         ClassColours.Changed += Again;
         Theme.Changed += Again;
@@ -127,7 +128,7 @@ public sealed partial class MainWindow : Window, IShell
         if (!other) { folder.Visibility = Visibility.Collapsed; return; }
         var free = MayRestart;
         folder.Title = "Lectern has to restart to use the new folder";
-        folder.Text = "New recordings already go there. Your lectures and timetable are read from it after a restart." + (free ? "" : " That can wait until the recording is saved.");
+        folder.Text = "New recordings already go there, and those that still wait come along. Your lectures are read from it after a restart." + (free ? "" : " That can wait until the recording is saved.");
         folder.Content = free ? Ui.Button("Restart Lectern", () => _ = RestartNow()) : null;
         folder.Visibility = Visibility.Visible;
     }
@@ -268,6 +269,7 @@ public sealed partial class MainWindow : Window, IShell
     }
 
     private void OnLibrary() => Dispatcher.BeginInvoke(NameLectures);
+    private void OnFolderMoves() => Dispatcher.BeginInvoke(() => { if (S.FolderMoves?.Problem is { } problem) Say(problem, Tone.Warning); });
     private void OnSettings(Settings now) => Dispatcher.BeginInvoke(FolderBar);
 
     /// <summary>Colours changed: what was drawn with the old ones is made again. An open lecture stays open.</summary>
@@ -512,6 +514,7 @@ public sealed partial class MainWindow : Window, IShell
         Theme.Changed -= Again;
         S.Library.Changed -= OnLibrary;
         S.Settings.Changed -= OnSettings;
+        if (S.FolderMoves is { } moves) moves.Changed -= OnFolderMoves;
         S.Recorder.Changed -= OnRecorder;
         Ending = true;
         Close();

@@ -42,6 +42,12 @@ public static partial class UiTest
             s.Check(asked, "it restarts");
             s.Check(s.Window.FolderWaits(), "nothing is added to the old folder");
         }),
+        new("folder-before", async s =>
+        {
+            s.Fakes.FolderMoves.Say(@"2 recordings are still in D:\Lectures. Lectern keeps trying to take them along.");
+            await Stage.Settle();
+            s.Check(s.Says(@"2 recordings are still in D:\Lectures. Lectern keeps trying to take them along."), "it says what could not come along");
+        }),
         new("dialog", s => { _ = s.Window.AskText("Rename lecture", "Title", "The squeeze theorem", "Rename"); return Task.CompletedTask; }),
         new("dialog-danger", async s =>
         {
