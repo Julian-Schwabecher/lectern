@@ -7,9 +7,9 @@ on:
   push:
     branches: ["t3/**intel**", main]
     paths:
-      - intel_engine.py
-      - models.json
-      - models.py
+      - engine/intel_engine.py
+      - engine/models.json
+      - engine/models.py
       - bench/intel_speech.py
       - .github/workflows/intel-engine.yml
   workflow_dispatch:
@@ -61,9 +61,9 @@ jobs:
           python3 -m pip install --quiet --no-deps --only-binary :all: --require-hashes -r wheels.txt
       - name: Models
         run: |
-          time python3 models.py download --draft
-          python3 models.py download --draft
-          python3 models.py status --draft
+          time python3 engine/models.py download --draft
+          python3 engine/models.py download --draft
+          python3 engine/models.py status --draft
           find models-here -type f | xargs ls -l
       - name: Speech
         if: matrix.what == 'speech'
@@ -89,7 +89,7 @@ jobs:
           cp said/said.wav "meetings/Inbox/2026-11-04 14.10 Calculus.wav"
           ffmpeg -nostdin -v error -f lavfi -i anullsrc=r=16000:cl=mono -t 100 "meetings/Inbox/2026-11-05 14.10 Calculus.wav"
           pmset -g batt || true
-          time python3 transcribe_meetings.py --no-notify
+          time python3 engine/transcribe_meetings.py --no-notify
           find meetings -type f; cat caches/meeting-transcriber.status
           python3 app/testdata/check_transcript.py meetings/Transcripts/*Calculus*.json
           head -30 meetings/Transcripts/*11-04*.md

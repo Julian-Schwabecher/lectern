@@ -4,7 +4,7 @@ import os
 import re
 import shutil
 
-from bed import REPO, RUN, Box, case, expect, load_json, same, tone
+from bed import ENGINE, RUN, Box, case, expect, load_json, same, tone
 from suites import questions, remote, tools
 from suites.fastpass import models_here
 from suites.nightly import ANSWER, LONG, NEWEST, NIGHT, NOTES_ON, STEM, accurate, course, draft, family, long_draft, named, turn
@@ -386,7 +386,7 @@ def two_runs(box: Box):
         text = box.write(f"meetings/Inbox/{week}.txt", f"Speaker 1: Week {week} begins.\n")
         box.json(f"meetings/Inbox/{week}.lectern-import.json", {"title": "Calculus", "source": "auto", "transcript": str(text), "summary": None})
     run = f"""import json, os, sys, time
-sys.path.insert(0, {str(REPO)!r})
+sys.path.insert(0, {str(ENGINE)!r})
 import transcribe_meetings as t
 real = t.to_disk
 def slow(f):

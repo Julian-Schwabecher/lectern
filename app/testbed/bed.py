@@ -7,7 +7,7 @@ A suite is a file in suites/ that registers cases:
     @case("watchdog", "all-good")
     def all_good(box: Box):
         "One line that says what has to be true."
-        done = box.run(["/bin/zsh", "-f", REPO / "watchdog.sh", "--dry-run"])
+        done = box.run(["/bin/zsh", "-f", ENGINE / "watchdog.sh", "--dry-run"])
         same(done.stdout.strip(), "All good.", "the watchdog's report")
 
 A case passes when it returns, fails when it raises, and is left out with a reason when it raises Skip.
@@ -37,6 +37,7 @@ from typing import Callable
 BED = Path(__file__).resolve().parent
 APP = BED.parent
 REPO = APP.parent
+ENGINE = REPO / "engine"
 TESTDATA = APP / "testdata"
 PARSER = TESTDATA / "parser-db"
 LECTURES = TESTDATA / "lectures"
@@ -45,7 +46,7 @@ FAKES = BED / "fakes"
 RESULTS = Path(os.environ.get("BED_RESULTS") or BED / "results").resolve()   # elsewhere for a second run at the same time
 CACHE = BED / "cache"            # kept between runs: recognized timetable photos, compiled Python, coverage builds
 COMPILED = CACHE / "python"
-PIPELINE = REPO / "transcribe_meetings.py"
+PIPELINE = ENGINE / "transcribe_meetings.py"
 BUILT_APP = APP / "build" / "Lectern.app"
 LINUX = sys.platform == "linux"  # GitHub's Linux machines run the cases that need neither the app nor macOS, without the guard
 REAL_HOME = Path.home()
@@ -203,7 +204,7 @@ compileall.compile_dir(sysconfig.get_paths()["stdlib"], quiet=2, rx=unused)
 for folder in sys.argv[1:]:
     compileall.compile_dir(folder, maxlevels=0, quiet=2)"""
     for python in {RUN.python, "/usr/bin/python3"}:   # the second is what the fakes start with
-        subprocess.run([python, "-c", code, str(REPO), str(FAKES)], env={**os.environ, "PYTHONPYCACHEPREFIX": str(COMPILED)},
+        subprocess.run([python, "-c", code, str(ENGINE), str(FAKES)], env={**os.environ, "PYTHONPYCACHEPREFIX": str(COMPILED)},
                        capture_output=True)   # without it everything works, only slower
 
 
@@ -391,7 +392,7 @@ class Box:
             "SETUP_FILE": str(self.work / "setup.json"),
             "NAMING_CONFIG": str(self.root / "naming.json"),
             "MODEL_CONFIG": str(self.work / "models.json"),
-            "MODEL_CATALOG": str(REPO / "models.json"),
+            "MODEL_CATALOG": str(ENGINE / "models.json"),
             "CLOUD_CLIENTS": str(self.work / "cloud-clients.json"),
             "CANVAS_FILE": str(self.work / "canvas.json"),
             "CANVAS_TOKEN_FILE": str(self.work / "canvas-token.json"),
@@ -428,7 +429,7 @@ class Box:
 
     def put_overnight_models(self) -> None:
         """Files with the names of every overnight model, which is what the pipeline looks for."""
-        for model in json.loads((REPO / "models.json").read_text(encoding="utf-8"))["accurate"]:
+        for model in json.loads((ENGINE / "models.json").read_text(encoding="utf-8"))["accurate"]:
             for name in ("config.json", "model.safetensors") if model.get("mlx") else ():
                 self.write(f"hf-hub/models--{model['mlx'].replace('/', '--')}/snapshots/bed/{name}", "{}")
 
@@ -554,7 +555,7 @@ class Box:
     def python(self, code: str, *args, **kw):
         """Run a snippet with the repo's modules importable. It answers by calling out(value)."""
         answer = self.out / f"answer-{time.monotonic_ns()}.json"
-        head = (f"import json, os, sys\nfrom pathlib import Path\nsys.path.insert(0, {str(REPO)!r})\n"
+        head = (f"import json, os, sys\nfrom pathlib import Path\nsys.path.insert(0, {str(ENGINE)!r})\n"
                 f"def out(value): Path({str(answer)!r}).write_text(json.dumps(value, default=str))\n")
         done = self.run([kw.pop("python", RUN.python), "-c", head + code, *args], **kw)
         return json.loads(answer.read_text()) if answer.exists() else done

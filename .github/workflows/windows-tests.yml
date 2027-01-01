@@ -239,7 +239,7 @@ jobs:
         if: steps.has.outputs.agent == 'yes'
         with:
           path: ~\AppData\Local\Lectern\Models
-          key: windows-models-${{ hashFiles('models.json', 'models.py') }}
+          key: windows-models-${{ hashFiles('engine/models.json', 'engine/models.py') }}
       - name: Install, transcribe a clip and uninstall
         if: ${{ !cancelled() && steps.has.outputs.agent == 'yes' }}
         timeout-minutes: 25

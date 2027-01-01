@@ -4,7 +4,7 @@ import re
 import shutil
 from pathlib import Path
 
-from bed import APP, REPO, Box, case, expect, same
+from bed import APP, ENGINE, REPO, Box, case, expect, same
 
 
 def listed(text: str) -> set[str]:
@@ -26,8 +26,8 @@ def inputs_change(box: Box):
     repo = repo_copy(box)
     inputs = lambda: set(box.run(["/bin/zsh", repo / "app/build.sh", "--inputs"]).stdout.splitlines())
     before = inputs()
-    names = {"app/main.swift", "app/Info.plist", "app/icon/Lectern.icns", "app/icon/tiles/11/navy-dark.png", "app/icon/palettes.tsv", "transcribe_meetings.py",
-             "models.json", "watchdog.sh", "tools/embed.swift", "tools/pdftext.swift", "app/sign.sh", "app/entitlements/Lectern.entitlements", "app/build.sh", "app/ci-build.sh"}
+    names = {"app/main.swift", "app/Info.plist", "app/icon/Lectern.icns", "app/icon/tiles/11/navy-dark.png", "app/icon/palettes.tsv", "engine/transcribe_meetings.py",
+             "engine/models.json", "engine/watchdog.sh", "tools/embed.swift", "tools/pdftext.swift", "app/sign.sh", "app/entitlements/Lectern.entitlements", "app/build.sh", "app/ci-build.sh"}
     # All of them at once: the list has a line for each file, so it says which one it missed.
     changed = lambda: listed("\n".join(before ^ inputs()))
     was = {name: (repo / name).read_bytes() for name in names}
@@ -47,7 +47,7 @@ def inputs_change(box: Box):
     same(sorted(changed()), sorted(gone), "what counts as changed when files are gone")
     for name in gone:
         shutil.copy(REPO / name, repo / name)
-    new = {"app/new.swift", "new.py", "new folder/a file"}
+    new = {"app/new.swift", "engine/new.py", "new.py", "new folder/a file"}
     for name in new:
         box.write(f"repo/{name}", "new")
     (repo / "app/linked.swift").symlink_to("main.swift")
@@ -64,11 +64,11 @@ def named_files_count(box: Box):
     folders = {str(parent) for name in counts for parent in Path(name).parents}
     named = set()
     for script in ("build.sh", "sign.sh", "ci-build.sh"):
-        for root, name in re.findall(r"\$\{?(HERE|ROOT)\}?/([\w.][\w./-]*)", (APP / script).read_text()):
-            named.add(f"app/{name}" if root == "HERE" else name)
+        for root, name in re.findall(r"\$\{?(HERE|ROOT|ENGINE)\}?/([\w.][\w./-]*)", (APP / script).read_text()):
+            named.add({"HERE": "app/", "ROOT": "", "ENGINE": "engine/"}[root] + name)
     bundled = re.search(r"^for f in (.+); do$", (APP / "build.sh").read_text(), re.M)
-    named |= set(bundled[1].split())
-    expect({"app/main.swift", "app/icon/tiles/11", "tools/embed.swift", "tools/pdftext.swift", "transcribe_meetings.py"} <= named, f"it only found {sorted(named)}")
+    named |= {f"engine/{name}" for name in bundled[1].split()}
+    expect({"app/main.swift", "app/icon/tiles/11", "tools/embed.swift", "tools/pdftext.swift", "engine/transcribe_meetings.py", "engine/install-agents.sh"} <= named, f"it only found {sorted(named)}")
     # What the build makes, and the speech tool, which GitHub's Macs do without.
     missing = {n for n in named - counts - folders if not f"{n}/".startswith(("app/build/", "vendor/"))}
     same(sorted(missing), [], "files that are named and do not count")

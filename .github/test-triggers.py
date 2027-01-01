@@ -98,7 +98,7 @@ class Repo:
         self.git("init", "-q", "-b", "main")
         for name in ("app/main.swift", "app/testdata/parser-db/catalog.json", "app/testdata/shared/calendar.json", "app/testdata/schedule-week.ics",
                      "app/testbed/fakes/account_server.py", "app/testdata/lecture.txt", "windows/app/Program.cs", "windows/old.txt", "windows/README.md",
-                     "models.py", "transcribe_meetings.py", "models.json", "docs/index.html", "docs/appcast.xml", "docs/guide/install.html", "README.md", "LICENSE",
+                     "engine/models.py", "engine/transcribe_meetings.py", "engine/models.json", "engine/watchdog.sh", "docs/index.html", "docs/appcast.xml", "docs/guide/install.html", "README.md", "LICENSE",
                      "bench/a.py", "server/README.md", "tools/build_docs.py", "docs/images/icon-256.png", ".github/workflows/mac-tests.yml",
                      ".github/workflows/windows-tests.yml", ".github/workflows/intel-build.yml", ".github/ISSUE_TEMPLATE/problem.yml"):
             self.write(name, f"{name}\n" * 20)
@@ -156,8 +156,9 @@ CHANGES = {
     "a new file of cases for both apps": (edit("app/testdata/shared/new.json"), "true", "true"),
     "the Windows app": (edit("windows/app/Program.cs"), "false", "true"),
     "the Windows app, a new file": (edit("windows/app/a file, new.cs"), "false", "true"),
-    "shared Python": (edit("models.py"), "true", "true"),
-    "models.json": (edit("models.json"), "true", "true"),
+    "shared Python": (edit("engine/models.py"), "true", "true"),
+    "models.json": (edit("engine/models.json"), "true", "true"),
+    "a Mac script of the engine": (edit("engine/watchdog.sh"), "true", "false"),
     "the website": (edit("docs/index.html", "docs/guide/install.html"), "true", "false"),
     "the Mac's update feed": (edit("docs/appcast.xml"), "true", "false"),
     "the Windows update feed": (edit("docs/windows-update.json"), "false", "false"),
@@ -183,7 +184,7 @@ CHANGES = {
     "moved from app/ to windows/": (move("app/testdata/lecture.txt", "windows/lecture.txt"), "true", "true"),
     "deleted in windows/": (lambda r: r.git("rm", "-q", "windows/old.txt"), "true", "true"),
     "deleted in app/": (lambda r: r.git("rm", "-q", "app/main.swift"), "true", "false"),
-    "a deleted engine file": (lambda r: r.git("rm", "-q", "models.py"), "true", "true"),
+    "a deleted engine file": (lambda r: r.git("rm", "-q", "engine/models.py"), "true", "true"),
     "a link in windows/": (lambda r: (r.at / "windows/link").symlink_to("old.txt"), "false", "true"),
     "a file that is a link now": (lambda r: ((r.at / "windows/old.txt").unlink(), (r.at / "windows/old.txt").symlink_to("README.md")), "true", "true"),
     "a Windows script": (script("windows/setup/parts.sh", "#!/bin/bash\necho b\n"), "false", "true"),

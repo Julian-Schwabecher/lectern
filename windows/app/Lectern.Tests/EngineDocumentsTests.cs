@@ -11,7 +11,7 @@ public sealed class EngineDocumentsTests : IDisposable
     public EngineDocumentsTests()
     {
         Directory.CreateDirectory(_folder.Paths.Engine);
-        foreach (var file in Directory.EnumerateFiles(Root, "*.py").Append(Path.Combine(Root, "windows", "engine", "read_documents.py")))
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(Root, "engine"), "*.py").Append(Path.Combine(Root, "windows", "engine", "read_documents.py")))
             File.Copy(file, Path.Combine(_folder.Paths.Engine, Path.GetFileName(file)));
     }
 

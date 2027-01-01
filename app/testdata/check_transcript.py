@@ -189,7 +189,7 @@ def selftest() -> int:
                       CLOUD_CLIENTS=str(root / "cloud-clients.json"), ASR_MODEL="cohere-nano")
     for name in ("MODEL_FAST", "MODEL_ACCURATE", "ACCURATE_MODEL", "ACCURATE_HOST", "MODEL_CATALOG"):
         os.environ.pop(name, None)
-    sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(ROOT / "engine"))
     import transcribe_meetings as t
 
     problems: list[str] = []

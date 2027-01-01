@@ -8,15 +8,16 @@ public sealed class NamingAndLanguagesTests : IDisposable
 {
     readonly ScheduleTestFolder _folder = new();
     static readonly string Root = Path.GetFullPath(Path.Combine(ScheduleTestFolder.TestData, "..", ".."));
+    static readonly string Engine = Path.Combine(Root, "engine");
 
     public void Dispose() => _folder.Dispose();
 
     /// <summary>What the engine itself says, or null where there is no Python.</summary>
     static string? Python(string code, string? naming = null)
     {
-        var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? "python" : "python3") { RedirectStandardOutput = true, WorkingDirectory = Root, StandardOutputEncoding = Encoding.UTF8 };
+        var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? "python" : "python3") { RedirectStandardOutput = true, WorkingDirectory = Engine, StandardOutputEncoding = Encoding.UTF8 };
         foreach (var argument in (string[])["-X", "utf8", "-c", code]) start.ArgumentList.Add(argument);
-        start.Environment["PYTHONPATH"] = Root;
+        start.Environment["PYTHONPATH"] = Engine;
         if (naming is not null) start.Environment["NAMING_CONFIG"] = naming;
         try
         {
@@ -102,7 +103,7 @@ public sealed class NamingAndLanguagesTests : IDisposable
     [Fact]
     public void WhatTheChosenModelsWrite()
     {
-        var paths = _folder.Paths with { Engine = Root };
+        var paths = _folder.Paths with { Engine = Engine };
         var both = ModelLanguages.Of(paths, new Settings { DraftModel = "ultra", AccurateModel = "cohere2" });
         Assert.Equal("en", both.Offered[0]);
         Assert.Contains("fr", both.Offered);

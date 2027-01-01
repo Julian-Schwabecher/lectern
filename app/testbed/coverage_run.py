@@ -11,11 +11,11 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from bed import APP, BUILT_APP, CACHE, REPO, RESULTS, RUN, pipeline_python
+from bed import APP, BUILT_APP, CACHE, ENGINE, REPO, RESULTS, RUN, pipeline_python
 
 VENV = CACHE / "coverage-python"
 APP_COPY = CACHE / "coverage-app/Lectern.app"
-MODULES = sorted(p for p in REPO.glob("*.py"))
+MODULES = sorted(p for p in ENGINE.glob("*.py"))
 
 
 def tool(name: str) -> str:

@@ -20,7 +20,7 @@ if [[ "$ARCH" == x86_64 ]]; then
 fi
 
 # FluidAudio: the draft (Cohere Transcribe 2.0 Nano, or Parakeet) and the speaker labels, on the Neural Engine.
-FLUID="$HERE/vendor/FluidAudio"
+FLUID="${HERE:h}/vendor/FluidAudio"
 CLI="$FLUID/.build/release/fluidaudiocli"
 SERVE_SRC="$FLUID/Sources/FluidAudioCLI/Commands/ASR/Cohere/CohereTranscribeCommand.swift"
 SERVE_PATCH="$HERE/patches/fluidaudio-cohere-serve.patch"

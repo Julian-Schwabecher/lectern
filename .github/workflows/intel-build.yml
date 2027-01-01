@@ -9,9 +9,8 @@ on:
     branches: [main, "t3/**intel**"]
     paths:
       - "app/**"
-      - "*.py"
+      - "engine/**"
       - "*.sh"
-      - "models.json"
       - "tools/**"
       - "docs/appcast*.xml"
       - ".github/workflows/intel-build.yml"
@@ -101,7 +100,7 @@ jobs:
           "$BIN/python/bin/python3" -c 'import platform, sherpa_onnx; print(platform.machine(), platform.python_version(), sherpa_onnx.version); sherpa_onnx.OfflineRecognizer'
           "$BIN/bin/ffmpeg" -hide_banner -loglevel error -f lavfi -i "sine=duration=2" -ac 1 -ar 16000 "$RUNNER_TEMP/tone.wav"
           "$BIN/bin/ffprobe" -v error -show_entries format=duration -of csv=p=0 "$RUNNER_TEMP/tone.wav" | tee /dev/stderr | grep -q '^2\.0'
-          ./install-runtime.sh | tee "$REPORTS/runtime-again.log"
+          engine/install-runtime.sh | tee "$REPORTS/runtime-again.log"
           ! grep -q downloading "$REPORTS/runtime-again.log"
 
       # The scripts and tests that look for a build take the one for Apple Silicon.

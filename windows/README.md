@@ -15,7 +15,7 @@ guide is about the Mac app and has no page about this one yet. [CONTRIBUTING.md]
 | `app/Lectern.App` | `Lectern.exe`: the window (WPF), the tray icon, and the switches below |
 | `app/Lectern.Tests` | tests of the core. They run on Linux too |
 | `app/Lectern.Windows.Tests` | tests of `Lectern.Windows`, only on Windows |
-| `engine/` | what the engine needs only on Windows. The engine itself is the `*.py` in the root of the repository |
+| `engine/` | what the engine needs only on Windows. The engine itself is in `engine/` in the root of the repository |
 | `setup/` | the installer, the accurate pass's tools, and the tests of both |
 
 ## Build the installer

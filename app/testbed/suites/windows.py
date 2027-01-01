@@ -19,11 +19,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
-from bed import REPO, Box, Skip, Stuck, alone, case, expect, load_json, same, tone
+from bed import ENGINE, Box, Skip, Stuck, alone, case, expect, load_json, same, tone
 from suites.ui import faults, library, untimed
 
 PAGES = ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Menu bar", "Models", "Dictionary", "Integrations"]   # from General on in Settings
-CATALOG = load_json(REPO / "models.json")
+CATALOG = load_json(ENGINE / "models.json")
 AGENT = f"com.{getpass.getuser()}.meeting-transcriber"
 PIPELINE_AGENTS = ("", ".nightly", ".watchdog")
 SETTINGS = ("audioQuality", "menuBar", "reminder", "schedule", "micInput", "appIcon", "softenTyping", "phoneLink")
@@ -907,7 +907,7 @@ def canvas_word_lists_page(box: Box):
 @case("windows", "transfer-sources")
 def transfer_sources(box: Box):
     "The apps the transfer menu offers are the ones the importer knows, and the one picked stays picked."
-    sys.path.insert(0, str(REPO))
+    sys.path.insert(0, str(ENGINE))
     from import_transfer import SOURCE_LABELS
     labels = list(SOURCE_LABELS.values())
     dumps = drive(box, "page Integrations", *(f"choose {a} = {b}" for a, b in zip(labels, labels[1:])), "page General",

@@ -31,10 +31,11 @@ while IFS= read -r -d '' path; do
     docs/schema/recording-files-v1.schema.json|tools/shared_names.py) answer true "$name makes names in Lectern for Windows." ;;
     docs/images/icon-64.png|docs/images/icon-256.png|LICENSE) answer true "$name is read by the build or the tests." ;;
     .github/workflows/windows-tests.yml|.github/windows-tests-needed.sh) answer true "$name is these tests." ;;
-    # The Mac app, the website and what is only read by people. The engine (*.py and models.json) is not here.
-    app/*|bench/*|docs/*|examples/*|patches/*|reports/*|research_notes/*|server/*|tools/*) ;;
+    # The Mac app, the website and what is only read by people. Of engine/ only what the Mac alone uses is.
+    app/*|bench/*|docs/*|examples/*|research_notes/*|server/*|tools/*) ;;
     .github/ISSUE_TEMPLATE/*|.github/workflows/*|.github/*.md|.github/mac-tests-*.sh|.github/test-triggers.py) ;;
-    README.md|CONTRIBUTING.md|SECURITY.md|accurate-tools.txt|install*.sh|watchdog.sh|record-meeting) ;;
+    README.md|CONTRIBUTING.md|SECURITY.md|install.sh) ;;
+    engine/patches/*|engine/accurate-tools.txt|engine/install-*.sh|engine/watchdog.sh|engine/record-meeting) ;;
     *) answer true "$name can matter to Windows." ;;
   esac
 done < "$list"

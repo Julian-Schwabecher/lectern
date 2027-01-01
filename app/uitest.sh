@@ -72,7 +72,7 @@ prepare_env() {
   export MODEL_CONFIG="$OUT/work/models.json"
   export LIVE_DRAFT=$([[ "$LIVE" == 1 ]] && print 1 || print 0)
   export LECTERN_TEST_LID="${LECTERN_TEST_LID:-open}"
-  export TRANSCRIBER="$ROOT/transcribe_meetings.py"
+  export TRANSCRIBER="$ROOT/engine/transcribe_meetings.py"
   export FLUIDAUDIO_BIN="$HERE/build/Lectern.app/Contents/MacOS/fluidaudiocli"
   SET=(-reminderOn YES -reminderMinutes 10 -menuBarOn YES)
 }
@@ -116,7 +116,7 @@ run_flow() {
       py="/usr/bin/python3"
     fi
     MEETINGS_DIR="$OUT/meetings" LECTERN_SUPPORT="$OUT/work" FLUIDAUDIO_BIN="$FLUIDAUDIO_BIN" \
-      "$py" "$ROOT/transcribe_meetings.py" --no-notify "$saved" || return 1
+      "$py" "$ROOT/engine/transcribe_meetings.py" --no-notify "$saved" || return 1
     python3 - "$OUT/meetings/Transcripts" "$OUT/flow" <<'PY'
 import json, sys
 from pathlib import Path
@@ -139,7 +139,7 @@ PY
 run_ui() {
   print "== ui click-through =="
   seed_lecture
-  MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$ROOT/transcribe_meetings.py" --write-index >/dev/null || true
+  MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$ROOT/engine/transcribe_meetings.py" --write-index >/dev/null || true
   local code=0
   "$BIN" --uitest-ui "$OUT/ui" $SET || code=$?
   cat "$OUT/ui/ui.txt"
@@ -172,7 +172,7 @@ run_ui_intel() {
 run_speed() {
   print "== speed =="
   seed_lecture
-  MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$ROOT/transcribe_meetings.py" --write-index >/dev/null || true
+  MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$ROOT/engine/transcribe_meetings.py" --write-index >/dev/null || true
   local script="$OUT/speed/script.txt"
   print -l "page Today" "page Activity" "page Lectures" "open-lecture 0" "search derivative" "search " \
     "page Schedule" "page Dictionary" "page Models" "page Integrations" "page Recording" "page Menu bar" "page General" "page Today" \

@@ -185,7 +185,7 @@ def one_door(box: Box):
 import ast
 starts = {"Popen", "run", "call", "check_call", "check_output", "system", "execv", "execvp"}
 doors = []
-for path in sorted([*Path(sys.argv[1]).glob("*.py"), *Path(sys.argv[1]).glob("tools/*.py")]):
+for path in sorted([*Path(sys.argv[1]).glob("engine/*.py"), *Path(sys.argv[1]).glob("tools/*.py")]):
     if "CLAUDE_BIN" not in (code := path.read_text()):
         continue   # the docs are built with a newer Python than this one, which can't parse that script
     for fn in ast.walk(ast.parse(code)):

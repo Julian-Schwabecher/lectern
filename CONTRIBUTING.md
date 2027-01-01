@@ -1,6 +1,6 @@
 # Contributing to Lectern
 
-This repository has two apps: Lectern for the Mac, and [Lectern for Windows](windows/README.md), which is a test version. They share the engine, the Python files that transcribe.
+This repository has two apps: Lectern for the Mac, and [Lectern for Windows](windows/README.md), which is a test version. They share the engine, the Python files in `engine/` that transcribe.
 
 One student maintains Lectern beside their courses. Small, clear reports and small pull requests are the easiest to take.
 
@@ -64,7 +64,7 @@ python windows/setup/build.py                    # the installer, in windows/set
 The first two lines for Windows work on Linux too. These work anywhere:
 
 ```sh
-python3 naming.py --selftest           # math_latex.py has one too
+python3 engine/naming.py --selftest           # math_latex.py has one too
 python3 tools/build_docs.py && python3 tools/check_docs.py   # after a change in docs/guide
 ```
 
@@ -91,7 +91,7 @@ The Mac tests take about half an hour. Without a Mac or a PC with Windows, this 
 
 | What | Used by |
 |---|---|
-| The `*.py` files in the root, and `models.json` | both. Only `account_shelf.py` and `quick_start.py` are the Mac's alone |
+| The `*.py` files in `engine/`, and `models.json` there | both. Only `account_shelf.py` and `quick_start.py` are the Mac's alone |
 | `docs/FORMAT.md` and `docs/schema` | both, and other people's tools |
 | `app/`, and the `*.sh` files in the root | the Mac. The timetables in `app/testdata/parser-db` and the cases in `app/testdata/shared` are read by the tests of both |
 | `windows/` | Windows |
@@ -102,7 +102,7 @@ A change to something both use needs the Mac tests **and** the Windows tests gre
 - **The app calls the engine by a contract.** [windows/engine/README.md](windows/engine/README.md) has the commands, what they print and the files they leave. If you change one of these, change that page and the callers in `app/*.swift` and `windows/app` with it.
 - **A new module** has to import on Python 3.9, which macOS brings. For the Mac, add it to the list in `app/build.sh` and to `pipeline-python39` in `app/testbed/suites/pipeline.py`. The Windows installer takes along what the engine imports by itself.
 - **A new Python package** has to be there on each side: `install-runtime.sh` or `accurate-tools.txt` for the Mac, `PINS` in `windows/setup/build.py` or `windows/engine/accurate-cuda.txt` for Windows, pinned like the others there.
-- **A new model** goes into `models.json`. The lists at the top are for Apple Silicon. `windows` has its own, as `intel` has for drafts, so a model at the top doesn't show up on Windows. Every download names one commit, in `revisions` or in `models.py`, where `ONNX_FILES` and `HUB_FILES` also have the size and SHA-256 of each file that Windows fetches. `python3 models.py check` looks for that, for the system it runs on. A model for Windows also needs its credit in `MODEL_CREDITS` in `windows/setup/build.py`, one for the Mac in the README and the guide's Models page.
+- **A new model** goes into `engine/models.json`. The lists at the top are for Apple Silicon. `windows` has its own, as `intel` has for drafts, so a model at the top doesn't show up on Windows. Every download names one commit, in `revisions` or in `models.py`, where `ONNX_FILES` and `HUB_FILES` also have the size and SHA-256 of each file that Windows fetches. `python3 engine/models.py check` looks for that, for the system it runs on. A model for Windows also needs its credit in `MODEL_CREDITS` in `windows/setup/build.py`, one for the Mac in the README and the guide's Models page.
 - **Saved files are a contract too.** A Meetings folder can be synced between a Mac and a PC. [docs/FORMAT.md](docs/FORMAT.md) says which fields of a transcript can be relied on and when `schema_version` goes up. A new field goes into that page, the schema and the guide. The word lists and the files beside a recording, such as `.slot.json` and `.marks.json`, are also read by both apps, so change their format in both. The names in `.marks.json`, `.slot.json`, `.capture.json` and `.origin.json` come from `docs/schema/recording-files-v1.schema.json`: change them there and run `python3 tools/shared_names.py`. Don't edit the files it makes.
 - **A rule that is written in Swift and in C#** gets its test case in [app/testdata/shared](app/testdata/shared/README.md), which the tests of both apps run. If the apps differ, the case says so under `known`.
 

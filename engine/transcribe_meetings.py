@@ -177,7 +177,7 @@ def _fluid_bin() -> Path:
     bundled = HERE.parent.parent / "MacOS" / "fluidaudiocli"
     if bundled.is_file():
         return bundled
-    return HERE / "vendor/FluidAudio/.build/release/fluidaudiocli"
+    return HERE.parent / "vendor/FluidAudio/.build/release/fluidaudiocli"
 
 
 def _venv_python() -> Path:
@@ -186,7 +186,7 @@ def _venv_python() -> Path:
         candidates.append(Path(os.environ["VENV_PYTHON"]))
     candidates += [
         osdep.venv_python(app_support() / "venv"),
-        osdep.venv_python(HERE / "vendor/venv"),
+        osdep.venv_python(HERE.parent / "vendor/venv"),
     ]
     for candidate in candidates:
         if candidate.exists():
@@ -10112,7 +10112,7 @@ def semantic_selftest() -> int:
     check("a conference talk stays unsorted", pick_similar({"Programming": 0.46}, 0.65)[0], None)
 
     global VOCAB
-    VOCAB = HERE / "examples" / "vocab"
+    VOCAB = HERE.parent / "examples" / "vocab"
     fluids = ("Classical mechanics today is fluids and gravitation. Pressure in a fluid, "
               "and the orbit of a satellite under gravity.")
     calculus = ("Today we differentiate polynomials. The derivative of x squared is 2x, and the "

@@ -24,7 +24,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from bed import APP, BUILT_APP, REAL_HOME, REPO, RUN, Box, Skip, case, checked, expect, ffmpeg, load_json, same, tone
+from bed import APP, BUILT_APP, ENGINE, REAL_HOME, REPO, RUN, Box, Skip, case, checked, expect, ffmpeg, load_json, same, tone
 
 DOCS = REPO / "docs"
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
@@ -61,7 +61,7 @@ def snapshot(folder: Path) -> dict[str, bytes]:
 
 # ---------------------------------------------------------------- watchdog
 
-WATCHDOG = REPO / "watchdog.sh"
+WATCHDOG = ENGINE / "watchdog.sh"
 AGENT = "com.student.meeting-transcriber"
 STATUS = "home/Library/Caches/meeting-transcriber.status"
 STATE = "home/Library/Caches/meeting-transcriber-watchdog.state"
@@ -630,14 +630,14 @@ def scripts_parse(box: Box):
         elif (done := box.run([shell[1], "-n", path], ok=None)).returncode or done.stderr:
             wrong.append(done.stderr.strip())
     same(wrong, [], "scripts with an error")
-    expect({"install.sh", "watchdog.sh", "record-meeting", "app/build.sh"} <= set(checked), f"only looked at {checked}")
+    expect({"install.sh", "engine/watchdog.sh", "engine/record-meeting", "app/build.sh"} <= set(checked), f"only looked at {checked}")
 
 
 def installer(box: Box, *, agents: str = "", build: str = "", app: str = "") -> list:
     """install.sh with stand-ins for the parts that build. Building "installs" an app that notes how it is started."""
     box.env["USER"] = "student"
     script = copy_script(box, "install.sh")
-    stub(box, "install-agents.sh", agents, at="repo")
+    stub(box, "install-agents.sh", agents, at="repo/engine")
     stub(box, "Lectern", app, at="built")
     stub(box, "build.sh", build or f"mkdir -p ~/Applications/Lectern.app/Contents/MacOS; cp {box.root}/built/Lectern ~/Applications/Lectern.app/Contents/MacOS/",
          at="repo/app")
@@ -711,7 +711,7 @@ def git(box: Box, folder: Path, *args) -> str:
 def release_upstream(box: Box, models: str) -> None:
     """A FluidAudio on the "internet" that knows these models. The file Lectern patches is rebuilt from the patch itself."""
     source: list[str] = []
-    for line in (REPO / "patches/fluidaudio-cohere-serve.patch").read_text().splitlines():
+    for line in (ENGINE / "patches/fluidaudio-cohere-serve.patch").read_text().splitlines():
         if hunk := re.match(r"@@ -(\d+)", line):
             source += ["//"] * (int(hunk[1]) - 1 - len(source))
         elif source and not line.startswith("+"):
@@ -728,8 +728,8 @@ def release_upstream(box: Box, models: str) -> None:
 
 def tools_installer(box: Box, swift: str = "") -> list:
     box.env["LECTERN_ARCH"] = "arm64"   # an Intel Mac has no use for FluidAudio
-    script = copy_script(box, "install-agents.sh")
-    box.write("repo/patches/fluidaudio-cohere-serve.patch", (REPO / "patches/fluidaudio-cohere-serve.patch").read_text())
+    script = copy_script(box, "engine/install-agents.sh")
+    box.write("repo/engine/patches/fluidaudio-cohere-serve.patch", (ENGINE / "patches/fluidaudio-cohere-serve.patch").read_text())
     stub(box, "swift", swift or "mkdir -p .build/release; print -r -- \"#!/bin/zsh -f\nprint 'models: $(<models)'\" > .build/release/fluidaudiocli; chmod +x .build/release/fluidaudiocli")
     return ["/bin/zsh", script]
 
@@ -767,8 +767,9 @@ def builder(box: Box) -> list:
     copy_script(box, "app/sign.sh")
     shutil.copytree(APP / "icon", repo / "app/icon")
     shutil.copy(APP / "Info.plist", repo / "app")
+    (repo / "engine").mkdir(exist_ok=True)
     for part in from_repo():
-        shutil.copy(REPO / part.name, repo)
+        shutil.copy(ENGINE / part.name, repo / "engine")
     (repo / "app/build/sparkle-2.11.0/Sparkle.framework").mkdir(parents=True)
     stub(box, "swiftc", 'touch "${@[$(( ${@[(i)-o]} + 1 ))]}"')
     stub(box, "codesign")
@@ -789,7 +790,7 @@ def tools_by_build(box: Box):
 def build_each(box: Box):
     "The two versions are built side by side, each for its own processor and with its own update feed, and only the one for Apple Silicon has FluidAudio."
     command, repo = builder(box), box.root / "repo"
-    box.write("repo/intel_engine.py", "# speech on an Intel Mac\n")
+    box.write("repo/engine/intel_engine.py", "# speech on an Intel Mac\n")
     box.write(CLI, "the speech tool").chmod(0o755)
     made = {}
     for arch, folder in (("arm64", "app/build"), ("x86_64", "app/build/intel")):
@@ -869,7 +870,7 @@ def no_compiler(box: Box):
     "Without Apple's Command Line Tools it says how to get them and downloads nothing."
     release_upstream(box, "2.0-nano")
     command = tools_installer(box)
-    copy_script(box, "install-agents.sh", {"/usr/bin/xcode-select -p >": f"{stub(box, 'xcode-select', 'exit 2')} -p >"})
+    copy_script(box, "engine/install-agents.sh", {"/usr/bin/xcode-select -p >": f"{stub(box, 'xcode-select', 'exit 2')} -p >"})
     done = box.run(command, ok=False)
     expect("xcode-select --install" in done.stderr, done.stderr)
     same((box.root / "repo/vendor").exists(), False, "something was downloaded")
@@ -918,7 +919,7 @@ DOWNLOADS = {"cpython": [], "ffmpeg": RUNTIME[2:], "ffprobe": ["bin/ffmpeg", *RU
 
 def runtime(box: Box, script: str = "install-runtime.sh", uses: str = "Lectern", intel: bool = False, **env) -> list:
     """The installer with its pinned checksums changed to those of the small archives, and curl that copies from web/."""
-    web, text = box.root / "web", (REPO / "install-runtime.sh").read_text()
+    web, text = box.root / "web", (ENGINE / "install-runtime.sh").read_text()
     web.mkdir()
     pins = dict(re.findall(r'^  (\w+)="?([^"\n]+)"?$', re.search(r'\nif \[\[ -n "\$INTEL" \]\]; then\n(.*?)\nelse\n(.*?)\nfi\n', text, re.S)[1 if intel else 2], re.M))
     python = web / unquote(re.search(r'PY_URL="(.*)"', text)[1].rsplit("/", 1)[1].replace("$PY_ARCH", pins["PY_ARCH"]))
@@ -940,16 +941,16 @@ def runtime(box: Box, script: str = "install-runtime.sh", uses: str = "Lectern",
             for file in files:
                 z.writestr(file.removeprefix(f"{SITE_PACKAGES}/"), file)
         swaps[re.search(rf'^{name}_SHA="(\w+)"', text, re.M)[1]] = sha256(wheel.read_bytes()).hexdigest()
-    copy_script(box, "install-runtime.sh", swaps)
+    copy_script(box, "engine/install-runtime.sh", swaps)
     stub(box, "curl", """dest="${@[$(( ${@[(i)-o]} + 1 ))]}" url="${@[-1]}" name="${${@[-1]:t}//\\%2B/+}"
 [[ -f web/$name ]] || { print -u2 "curl: (6) Could not resolve host: ${${url#https://}%%/*}"; exit 6 }
 cp "web/$name" "$dest\"""")
     box.write("calls/mlx", "cohere_asr_v2")
     box.env.update({"LECTERN_SUPPORT": None, "LECTERN_INTEL": "1" if intel else "0"})
     if script != "install-runtime.sh":
-        copy_script(box, script)
-        copy_script(box, "accurate-tools.txt")
-    return ["/bin/zsh", box.root / "repo" / script]
+        copy_script(box, f"engine/{script}")
+        copy_script(box, "engine/accurate-tools.txt")
+    return ["/bin/zsh", box.root / "repo/engine" / script]
 
 
 def have(box: Box, support: str = "Lectern") -> list[str]:
@@ -1157,7 +1158,7 @@ for how in ("missing", "damaged", "full-disk", "stopped"):
 
 
 VENV = "Library/Application Support/Lectern/venv"
-PIP = "pip install -q -c repo/accurate-tools.txt mlx-audio soundfile sentencepiece mlx-lm"
+PIP = "pip install -q -c repo/engine/accurate-tools.txt mlx-audio soundfile sentencepiece mlx-lm"
 
 
 def pip_calls(box: Box) -> list[str]:
@@ -1179,7 +1180,7 @@ def accurate(box: Box):
 @case("install", "accurate-exact-versions")
 def accurate_exact(box: Box):
     "Every package comes in one exact version, on macOS 14 (Darwin 23) and on every later one: mlx has no newer one for macOS 14."
-    lines = [line for line in (REPO / "accurate-tools.txt").read_text().splitlines() if line and not line.startswith("#")]
+    lines = [line for line in (ENGINE / "accurate-tools.txt").read_text().splitlines() if line and not line.startswith("#")]
     form = re.compile(r'([\w-]+)==(\d+(?:\.\d+)+)(?:; platform_release (<|>=) "24")?')
     parts = [form.fullmatch(line) for line in lines]
     same([line for line, part in zip(lines, parts) if not part], [], "lines that are not one exact version")
@@ -1285,7 +1286,7 @@ def microphone(box: Box, ffmpeg: str = RECORDER, at: str = "stubs") -> None:
 
 def record(box: Box, *args) -> tuple[str, list[str]]:
     """Start record-meeting and press Ctrl-C once it records. Returns the time in the name it chose, and what was in the Inbox by then."""
-    job = box.start([*HEARS_CTRL_C, "/bin/zsh", REPO / "record-meeting", *args])
+    job = box.start([*HEARS_CTRL_C, "/bin/zsh", ENGINE / "record-meeting", *args])
     part = Path(box.until("ffmpeg was not started", lambda: (box.calls_dir / "recording").exists() and (box.calls_dir / "recording").read_text().strip()))
     inbox = box.files(box.inbox)
     box.stop(job, signal.SIGINT)
@@ -1308,7 +1309,7 @@ for how, whom in (("window-closed", os.killpg), ("window-closed-on-the-script", 
     def record_window_closed(box: Box, whom):
         "Closing the Terminal window ends the recording and saves it whole, and nothing goes on recording unseen."
         microphone(box)
-        job = box.start([*HEARS_CTRL_C, "/bin/zsh", REPO / "record-meeting", "Calculus"])
+        job = box.start([*HEARS_CTRL_C, "/bin/zsh", ENGINE / "record-meeting", "Calculus"])
         box.until("ffmpeg was not started", lambda: (box.calls_dir / "recording").exists())
         whom(job.pid, signal.SIGHUP)
         job.wait(10)
@@ -1321,10 +1322,10 @@ def record_no_place(box: Box):
     microphone(box, ONE_SOUND)
     stub(box, "date", "print '2026-11-04 14.10'")
     for _ in range(2):
-        box.run(["/bin/zsh", REPO / "record-meeting", "Calculus"])
+        box.run(["/bin/zsh", ENGINE / "record-meeting", "Calculus"])
     same(box.files(box.inbox), ["2026-11-04 14.10 Calculus (2).m4a", "2026-11-04 14.10 Calculus.m4a"], "in the Inbox")
     box.inbox.chmod(0o555)
-    done = box.run(["/bin/zsh", REPO / "record-meeting", "Physics"], ok=False)
+    done = box.run(["/bin/zsh", ENGINE / "record-meeting", "Physics"], ok=False)
     path = Path(done.stderr.splitlines()[-1].partition("still in ")[2])
     expect(path.is_file() and path.read_text() == "sound\n", done.stderr)
 
@@ -1336,7 +1337,7 @@ def record_disk_full(box: Box):
     microphone(box, f"""args=("$@"); args[1,${{args[(i)-i]}}+1]=()
 trap '' XFSZ; ulimit -f 1000
 exec {ffmpeg.exe} -hide_banner -loglevel error -f lavfi -i "sine=440:duration=600" $args""")
-    done = box.run(["/bin/zsh", REPO / "record-meeting", "Calculus"])
+    done = box.run(["/bin/zsh", ENGINE / "record-meeting", "Calculus"])
     saved, = [box.inbox / f for f in box.files(box.inbox)]
     expect("broke off by itself" in done.stderr and "Saved to Inbox: " in done.stdout, done.stdout + done.stderr)
     ffmpeg("-i", saved, "-ar", "16000", box.root / "read.wav")
@@ -1355,7 +1356,7 @@ def record_whole(box: Box):
 def record_breaks_off(box: Box):
     "When the recording ends with an error, for example because the microphone was unplugged, what was recorded is still saved."
     microphone(box, ONE_SOUND)
-    done = box.run(["/bin/zsh", REPO / "record-meeting", "Calculus"], ok=None)
+    done = box.run(["/bin/zsh", ENGINE / "record-meeting", "Calculus"], ok=None)
     same([(name[17:], sound) for name, sound in snapshot(box.inbox).items()], [("Calculus.m4a", b"sound\n")], "in the Inbox")
     expect(done.returncode == 0 and "Saved to Inbox: " in done.stdout, done.stdout + done.stderr)
 
@@ -1365,7 +1366,7 @@ def record_chosen_microphone(box: Box):
     "MIC= picks the microphone; without it the first one is recorded."
     microphone(box, ONE_SOUND)
     for mic in (None, "2"):
-        box.run(["/bin/zsh", REPO / "record-meeting"], ok=None, env={"MIC": mic})
+        box.run(["/bin/zsh", ENGINE / "record-meeting"], ok=None, env={"MIC": mic})
     same([re.search(r" -i (\S+) ", call)[1] for call in stub_calls(box) if call.startswith("ffmpeg ")], [":0", ":2"], "the microphones")
 
 
@@ -1373,7 +1374,7 @@ def record_chosen_microphone(box: Box):
 def record_nothing(box: Box):
     "When nothing could be recorded it fails and does not say it saved something."
     microphone(box, "print -u2 'Input/output error'; exit 251")
-    done = box.run(["/bin/zsh", REPO / "record-meeting"], ok=False)
+    done = box.run(["/bin/zsh", ENGINE / "record-meeting"], ok=False)
     expect("Saved" not in done.stdout, done.stdout)
     same(box.files(box.inbox), [], "in the Inbox")
 
@@ -1382,7 +1383,7 @@ def record_nothing(box: Box):
 def record_list(box: Box):
     "--list prints the microphones and records nothing."
     microphone(box)
-    same(box.run(["/bin/zsh", REPO / "record-meeting", "--list"], ok=None).stdout.splitlines(),
+    same(box.run(["/bin/zsh", ENGINE / "record-meeting", "--list"], ok=None).stdout.splitlines(),
          ["[AVFoundation indev @ 0x1] AVFoundation audio devices:", "[AVFoundation indev @ 0x1] [0] MacBook Pro Microphone"], "the list")
 
 
@@ -1390,7 +1391,7 @@ def record_list(box: Box):
 def record_private_ffmpeg(box: Box):
     "It works on a Mac without Homebrew, with the ffmpeg Lectern installed for itself."
     microphone(box, ONE_SOUND, at="home/Library/Application Support/Lectern/runtime/bin")
-    done = box.run(["/bin/zsh", REPO / "record-meeting", "Calculus"], ok=None, env={"PATH": f"{box.root}/stubs:{SYSTEM_PATH}"})
+    done = box.run(["/bin/zsh", ENGINE / "record-meeting", "Calculus"], ok=None, env={"PATH": f"{box.root}/stubs:{SYSTEM_PATH}"})
     same(([f[17:] for f in box.files(box.inbox)], done.stderr), (["Calculus.m4a"], ""), "in the Inbox, and errors")
 
 
@@ -1401,7 +1402,7 @@ def record_chosen_folder(box: Box):
     (box.home / f"Library/LaunchAgents/{AGENT}.plist").write_bytes(
         plistlib.dumps({"Label": AGENT, "EnvironmentVariables": {"MEETINGS_DIR": str(box.meetings)}}))
     box.json("home/Library/Application Support/Lectern/setup.json", {"completed": True, "save": "folder", "meetingsDir": str(box.meetings)})
-    box.run(["/bin/zsh", REPO / "record-meeting", "Calculus"], env={"MEETINGS_DIR": None})
+    box.run(["/bin/zsh", ENGINE / "record-meeting", "Calculus"], env={"MEETINGS_DIR": None})
     same([f[17:] for f in box.files(box.inbox)], ["Calculus.m4a"], "in the chosen folder's Inbox")
 
 
@@ -1524,9 +1525,9 @@ def icloud_schema(box: Box):
 def pipeline_files(box: Box):
     "The transcriber in the app is the one in this folder, and has every module and script it asks for."
     same((BUNDLED / NO_COMPILED).is_file(), True, "a file where Python would make its folder for compiled files")
-    old = [p.name for p in from_repo() if p.read_bytes() != (REPO / p.name).read_bytes()]
+    old = [p.name for p in from_repo() if p.read_bytes() != (ENGINE / p.name).read_bytes()]
     same(old, [], "files in the app that are not the repo's (build again?)")
-    there, ours, wanted = {p.name for p in from_repo()}, {p.stem for p in REPO.glob("*.py")}, set()
+    there, ours, wanted = {p.name for p in from_repo()}, {p.stem for p in ENGINE.glob("*.py")}, set()
     for module in BUNDLED.glob("*.py"):
         for node in ast.walk(ast.parse(module.read_text())):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
@@ -1550,7 +1551,7 @@ def pipeline_starts(box: Box):
     code = ("import importlib, sys; sys.path.insert(0, sys.argv[1]); m = {n: importlib.import_module(n) for n in sys.argv[2:]}; "
             "print(m['transcribe_meetings'].FLUIDAUDIO, m['models'].CATALOG_PATH, sep='\\n')")
     said = box.run([RUN.python, "-c", code, BUNDLED, *sorted(p.stem for p in BUNDLED.glob("*.py"))], env=own).stdout
-    speech = CONTENTS / "MacOS/fluidaudiocli" if HAS_SPEECH else BUNDLED / "vendor/FluidAudio/.build/release/fluidaudiocli"
+    speech = CONTENTS / "MacOS/fluidaudiocli" if HAS_SPEECH else BUNDLED.parent / "vendor/FluidAudio/.build/release/fluidaudiocli"
     same(said.splitlines(), [str(speech), str(BUNDLED / "models.json")], "the speech models' program and the model list it uses")
 
 
@@ -2061,7 +2062,7 @@ def disk_image(box: Box):
     box.write("repo/app/build/Lectern.app/Contents/MacOS/Lectern", "")
     expect("missing fluidaudiocli" in box.run(["/bin/zsh", script, "1.0"], ok=False).stderr, "it does not say what is missing")
     box.write("repo/app/build/Lectern.app/Contents/MacOS/fluidaudiocli", "as it comes from FluidAudio").chmod(0o755)
-    expect("lacks patches/fluidaudio-cohere-serve.patch" in box.run(["/bin/zsh", script, "1.0"], ok=False).stderr, "it does not say what is missing")
+    expect("lacks engine/patches/fluidaudio-cohere-serve.patch" in box.run(["/bin/zsh", script, "1.0"], ok=False).stderr, "it does not say what is missing")
     same(stub_calls(box), [], "hdiutil calls")
     expect("Build Lectern.app first" in box.run(["/bin/zsh", script, "1.0"], env={"LECTERN_ARCH": "x86_64"}, ok=False).stderr, "it takes the wrong app for an Intel Mac")
 

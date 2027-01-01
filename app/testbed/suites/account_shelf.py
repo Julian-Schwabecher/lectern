@@ -10,7 +10,7 @@ import shutil
 import time
 from pathlib import Path
 
-from bed import APP, PIPELINE, REPO, RUN, Box, Skip, case, expect, load_json, same, tone
+from bed import APP, ENGINE, PIPELINE, RUN, Box, Skip, case, expect, load_json, same, tone
 from suites.nightly import NIGHT, STEM, accurate, course, draft, turn
 from suites.saving import SWEEP, sweep
 
@@ -33,7 +33,7 @@ class Mac:
     def ask(self, *asked, env=None) -> list[dict]:
         """One run of the helper, asked these things one after another."""
         lines = "".join(json.dumps({"n": n, **a}) + "\n" for n, a in enumerate(asked))
-        done = self.box.run([RUN.python, REPO / "account_shelf.py", "--serve"], stdin=lines, env={**self.env, **(env or {})})
+        done = self.box.run([RUN.python, ENGINE / "account_shelf.py", "--serve"], stdin=lines, env={**self.env, **(env or {})})
         answers = [json.loads(line) for line in done.stdout.splitlines()]
         same([a.pop("n") for a in answers], list(range(len(asked))), f"the answers' numbers; {done.stderr[-600:]}")
         self.said = done.stderr

@@ -6,7 +6,7 @@ import time
 import wave
 from pathlib import Path
 
-from bed import FAKES, PIPELINE, REPO, RUN, Box, case, checked, expect, ffmpeg, load_json, same, tone
+from bed import ENGINE, FAKES, PIPELINE, RUN, Box, case, checked, expect, ffmpeg, load_json, same, tone
 from suites.nightly import disk_gone
 
 ONE, TWO, THREE = (f"2026-11-0{day} 14.10 Calculus" for day in (4, 5, 6))
@@ -98,7 +98,7 @@ def what_is_sent(box: Box):
     job, = folders(box)
     same(box.files(job), ["accurate_worker.py", "input.m4a", "languages.py", "run.sh", "segments.json"], "the job's files")
     same((job / "input.m4a").read_bytes() == (box.meetings / f"Processed/Calculus/{ONE}.m4a").read_bytes(), True, "the recording")
-    same((job / "accurate_worker.py").read_bytes() == (REPO / "accurate_worker.py").read_bytes(), True, "the worker")
+    same((job / "accurate_worker.py").read_bytes() == (ENGINE / "accurate_worker.py").read_bytes(), True, "the worker")
     spec = load_json(job / "segments.json")
     same([[s, t] for _, _, s, t in spec["segments"]],
          [["Speaker 1", "Today we continue with the derivative."], ["Speaker 1", "It is the limit of a quotient."]], "segments")
@@ -668,7 +668,7 @@ def job_script(box: Box):
 @case("remote", "model-in-the-job")
 def model_in_job(box: Box):
     "Every accurate model on offer reaches the host as its GPU repo in a script sh can read; a broken choice falls back to the default."
-    offered = {m["id"]: m["cuda"] for m in load_json(REPO / "models.json")["accurate"] if m["id"] != "off"}
+    offered = {m["id"]: m["cuda"] for m in load_json(ENGINE / "models.json")["accurate"] if m["id"] != "off"}
     default = offered["cohere2"]
     rows = [({"accurate": i}, None, repo) for i, repo in offered.items()]
     rows += [({}, None, default), ({"accurate": "no-such-model"}, None, default), ({}, "Qwen/Qwen3-ASR-0.6B", "Qwen/Qwen3-ASR-0.6B"),
@@ -687,7 +687,7 @@ for choice, env in json.loads(sys.argv[1]):
     answers.append([parsed, re.findall(r'ACCURATE_BACKEND=cuda ACCURATE_MODEL=(.*) "\\$HOME', script)])
 out(answers)
 """, json.dumps([row[:2] for row in rows]))
-    commits = load_json(REPO / "models.json")["revisions"]
+    commits = load_json(ENGINE / "models.json")["revisions"]
     same(got, [[0, [f"{repo} ACCURATE_REVISION={commits[repo]}"]] for _, _, repo in rows], "sh -n, the model and its commit, by choice")
 
 
