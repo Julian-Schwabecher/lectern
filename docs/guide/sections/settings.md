@@ -2,7 +2,7 @@
 
 Every setting: where it is in the app, what it does, and its default.
 
-Every setting is in the app, except three that Lectern reads only when it starts; those are under [Advanced settings…](#advanced-settings). `install.sh` takes none. **Lectern → Settings…** (⌘,) opens a window with six panes:
+Every setting is in the app, except three that Lectern reads only when it starts; those are under [Advanced settings…](#advanced-settings). `install.sh` takes none. **Settings** at the bottom left of the window, or **Lectern → Settings…** (⌘,), opens a window with six panes:
 
 - **General**: the app icon, **Transcription**, **Claude**, **Classes**, **Set up…**, **Advanced settings…**, factory reset, and the folders
 - **Recording**: the microphone, the shortcut, the record reminder, and how lectures are named

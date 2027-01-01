@@ -556,10 +556,16 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let sideDrop = DropView(), list = sidebarScroll()
         sideDrop.onDrop = { [weak self] url in self?.onFile(url) }
         list.translatesAutoresizingMaskIntoConstraints = false
+        settingsButton.translatesAutoresizingMaskIntoConstraints = false
         sideDrop.addSubview(list)
+        sideDrop.addSubview(settingsButton)
         NSLayoutConstraint.activate([
-            list.topAnchor.constraint(equalTo: sideDrop.topAnchor), list.bottomAnchor.constraint(equalTo: sideDrop.bottomAnchor),
+            list.topAnchor.constraint(equalTo: sideDrop.topAnchor), list.bottomAnchor.constraint(equalTo: settingsButton.topAnchor, constant: -6),
             list.leadingAnchor.constraint(equalTo: sideDrop.leadingAnchor), list.trailingAnchor.constraint(equalTo: sideDrop.trailingAnchor),
+            settingsButton.leadingAnchor.constraint(equalTo: sideDrop.leadingAnchor, constant: 8),
+            settingsButton.trailingAnchor.constraint(equalTo: sideDrop.trailingAnchor, constant: -8),
+            settingsButton.bottomAnchor.constraint(equalTo: sideDrop.bottomAnchor, constant: -10),
+            settingsButton.heightAnchor.constraint(equalToConstant: 28),
         ])
         side.view = sideDrop
         let sideItem = NSSplitViewItem(sidebarWithViewController: side)
@@ -642,6 +648,32 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         scroll.autohidesScrollers = true
         return scroll
     }
+
+    /// Opens Settings. Under the list and not a row of it, so it stays in place while the classes scroll and is never selected.
+    private lazy var settingsButton: NSButton = {
+        let b = quietButton("", tip: "Open Settings (⌘,)")
+        b.title = "Settings"
+        b.font = .systemFont(ofSize: 13)
+        b.alignment = .left
+        b.contentTintColor = .labelColor
+        // The symbol is centred in 20 pt with the gap after it, as in a row, so symbol and title line up with the list.
+        if let symbol = quietSymbol(Page.general.symbol) {
+            let image = NSImage(size: NSSize(width: 26, height: symbol.size.height), flipped: false) { _ in
+                symbol.draw(in: NSRect(origin: NSPoint(x: (20 - symbol.size.width) / 2, y: 0), size: symbol.size))
+                return true
+            }
+            image.isTemplate = true
+            b.image = image
+            b.imagePosition = .imageLeading
+            b.imageHugsTitle = true
+        }
+        b.setAccessibilityLabel("Settings")
+        b.target = self
+        b.action = #selector(settingsClicked)
+        return b
+    }()
+
+    @objc private func settingsClicked() { showSettings() }
 
     func numberOfRows(in tableView: NSTableView) -> Int { side.count }
 
@@ -3741,8 +3773,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
     /// The Settings window, once it was opened.
     var uitestSettings: NSWindow? { settingsMade?.window }
-    /// The sidebar, and the card that follows a draft. Neither is part of the page.
+    /// The sidebar's list, all that is in the sidebar, and the card that follows a draft. None is part of the page.
     var uitestSidebar: NSTableView { sidebar }
+    var uitestSidebarViews: [NSView] { [sidebar, settingsButton] }
     var uitestCard: NSView? { draftToast }
     /// What a click on a class in the week opened. The window of a test is never on the screen, so there it is not shown over anything.
     var uitestSlot: NSView? { current == .schedule ? slotPopover?.contentViewController?.view : nil }
