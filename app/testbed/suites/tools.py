@@ -1383,6 +1383,30 @@ def cloud_long(box: Box):
     same([round(s, 1) for _, s, _ in got], at, "when they start")
 
 
+@case("tools", "cloud-pieces-to-the-sample")
+def cloud_pieces(box: Box):
+    "A piece of a recording has exactly its samples: none missing or twice where it begins and ends, wherever in the lecture that is."
+    sound, rate = box.root / "lecture.wav", 16000
+    count = 130 * rate + 7
+    with wave.open(str(sound), "wb") as out:
+        out.setnchannels(1), out.setsampwidth(2), out.setframerate(rate)
+        out.writeframes(b"".join((n * 31 % 65536).to_bytes(2, "little") for n in range(count)))
+    times = [(0, 60), (59, 119), (118, count / rate), (33.333, 33.9), (0.001, 0.5), (127.25, 130)]
+    got = box.python("""
+import wave, cloud_clients as c
+pieces = []
+for start, end in json.loads(sys.argv[2]):
+    c.extract_wav(Path(sys.argv[1]), Path(sys.argv[1]).with_name("piece.wav"), start, end)
+    with wave.open(str(Path(sys.argv[1]).with_name("piece.wav"))) as piece, wave.open(sys.argv[1]) as whole:
+        first = round(start * 16000)
+        whole.setpos(first)
+        frames = piece.readframes(1 << 30)
+        pieces.append([piece.getnframes(), frames == whole.readframes(piece.getnframes())])
+out(pieces)
+""", sound, json.dumps(times))
+    same(got, [[round(round(end, 3) * rate) - round(start * rate), True] for start, end in times], "samples in each piece, and whether they are the recording's")
+
+
 @case("tools", "cloud-not-assigned")
 def cloud_off(box: Box):
     "Without an assigned client that has a key, the recording never leaves this Mac and the local draft model does the work."
@@ -1489,6 +1513,36 @@ def slides_common(box: Box):
     for day in (5, 7, 12):
         box.json(f"meetings/Transcripts/Physics/2026-10-{day:02} 15.28 Physics.json", {"class": "Physics", "turns": [{"text": f"{SPIN} {ROLL}"}]})
     same(mark(box, j, **env)[0], [], "markers when three other lectures say the same words")
+
+
+@case("tools", "slides-scores")
+def slides_scores(box: Box):
+    "How well each page matches is the cosine of its words and the lecture's, whichever files are asked for, and a page without a word in common has none."
+    got, want = box.python("""
+import math, random, slides
+rng = random.Random(5)
+words = [a + b for a in ("tor", "ang", "mom", "kin", "vec", "lim") for b in ("que", "ular", "entum", "matics", "rix")]
+said = {name: [" ".join(rng.choices(words[k:k + 18], k=40)) for _ in range(6)] for k, name in ((0, "a.pdf"), (6, "b.pdf"), (12, "c.pdf"))}
+said["c.pdf"].append("apple banana cherry grape lemon mango olive peach quince raisin")
+slides.deck_pages = lambda path: said[path.name]
+others = [" ".join(rng.choices(words, k=9)) for _ in range(4)]
+pages = slides.Pages(None, others, decks=[(name, Path(name)) for name in said])
+texts = [(name, n, text) for name in said for n, text in enumerate(said[name], 1) if len(slides.words(text)) >= 8]
+on = lambda w, those: sum(w in slides.words(t) for t in those)
+idf = lambda w: math.log(len(texts) / on(w, [t for _, _, t in texts])) + 1
+def vector(text, rare=lambda w: 1):
+    v = {w: (1 + math.log(slides.words(text).count(w))) * idf(w) * rare(w) for w in slides.words(text) if on(w, [t for _, _, t in texts])}
+    size = math.sqrt(sum(x * x for x in v.values())) or 1
+    return {w: x / size for w, x in v.items()}
+asked, got, want = " ".join(rng.choices(words[:20], k=60)), [], []
+for files in (None, {"b.pdf", "c.pdf"}):
+    q = vector(asked, lambda w: math.log(5 / (max(on(w, others), 1) + 1)))  # a word of no other lecture counts as the rarest of theirs
+    got.append({str(i): round(s, 9) for s, i in pages.ranked(asked, files)})
+    want.append({str(i): round(sum(x * vector(t).get(w, 0) for w, x in q.items()), 9) for i, (name, _, t) in enumerate(texts) if not files or name in files})
+ranks = [s for s, _ in pages.ranked(asked)]
+out([[got, ranks == sorted(ranks, reverse=True), got[0]["18"]], [want, True, 0]])
+""")
+    same(got, want, "the scores")
 
 
 @case("tools", "slides-another-topic")

@@ -111,6 +111,28 @@ def after_the_pass(box: Box):
     same("was" in load_json(j)["turns"][0], False, "put back to what the accurate pass heard")
 
 
+@case("corrections", "text-in-parts-of-a-turn")
+def in_parts(box: Box):
+    "Two questions shown from one long turn: a correction gets to the one it is in and to the whole turn, and not to the other. Paragraphs nowhere near it are not searched for, so many corrections don't take long."
+    got = box.python("""
+import copy, corrections
+turn = lambda text, start: corrections._turn(text, start)
+long = "I was away. What is a fury a series? Thanks. And is the fury a transform the same?"
+far = [turn(f"Paragraph {n} is about something else entirely.", 100.0 + 10 * n) for n in range(40)]
+new = {"all_turns": [turn(long, 0.0), *far], "turns": [turn("What is a fury a series?", 1.5), turn("And is the fury a transform the same?", 5.0), *copy.deepcopy(far)]}
+old = copy.deepcopy(new)
+corrections.correct_text(old, {"turn": 0, "text": "What is a Fourier series?"})
+looked, whole_of = [], corrections.whole_of
+corrections.whole_of = lambda part, whole: looked.append(part["text"]) or whole_of(part, whole)
+untouched = copy.deepcopy(new["turns"][1:])
+left = corrections.carry_text(old, new)
+out([left, [t["text"] for t in new["turns"][:2]], new["all_turns"][0]["text"], new["turns"][1:] == untouched, new["all_turns"][1:] == far, sorted(looked)])
+""")
+    same(got, [0, ["What is a Fourier series?", "And is the fury a transform the same?"],
+               "I was away. What is a Fourier series? Thanks. And is the fury a transform the same?", True, True,
+               ["And is the fury a transform the same?", "What is a fury a series?"]], "the two questions, the whole turn, the rest, and what was looked for")
+
+
 @case("corrections", "text-that-has-no-place")
 def without_a_place(box: Box):
     "Where the accurate version says something else altogether, the correction is not guessed in: it waits in the JSON, the log says so without its words, and the next version it fits takes it."

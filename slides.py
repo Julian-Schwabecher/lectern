@@ -265,16 +265,22 @@ class Pages:
                     except Exception:
                         continue
                     self.items += [(pdf.name, i, t) for i, t in enumerate(pages, 1) if len(words(t)) >= 8]
-        df = Counter(w for _, _, t in self.items for w in set(words(t)))
+        said = [words(t) for _, _, t in self.items]
+        df = Counter(w for page in said for w in set(page))
         n = max(len(self.items), 1)
         self.idf = {w: math.log(n / c) + 1 for w, c in df.items()}
-        self.vecs = [self.vector(t) for _, _, t in self.items]
+        # file name -> word -> the pages it is on, and its weight there
+        self.on: dict[str, dict[str, list[tuple[int, float]]]] = defaultdict(lambda: defaultdict(list))
+        for i, page in enumerate(said):
+            there = self.on[self.items[i][0]]
+            for w, x in self._weights(page).items():
+                there[w].append((i, x))
         ldf = Counter(w for t in background for w in set(words(t)))
         self.lidf = {w: math.log((len(background) + 1) / (c + 1)) for w, c in ldf.items()} \
             if len(background) >= 3 else {}
 
-    def vector(self, text: str, query: bool = False) -> dict[str, float]:
-        tf = Counter(w for w in words(text) if w in self.idf)
+    def _weights(self, said: list[str], query: bool = False) -> dict[str, float]:
+        tf = Counter(w for w in said if w in self.idf)
         v = {w: (1 + math.log(c)) * self.idf[w] for w, c in tf.items()}
         if query and self.lidf:
             top = max(self.lidf.values())
@@ -283,12 +289,14 @@ class Pages:
         return {w: x / norm for w, x in v.items()}
 
     def ranked(self, text: str, files: set[str] | None = None) -> list[tuple[float, int]]:
-        q = self.vector(text, query=True)
-        scores = []
-        for i, v in enumerate(self.vecs):
-            if files is None or self.items[i][0] in files:
-                scores.append((sum(x * v.get(w, 0.0) for w, x in q.items()), i))
-        return sorted(scores, reverse=True)
+        q = self._weights(words(text), query=True)
+        both: dict[int, list[float]] = {i: [] for i, item in enumerate(self.items) if files is None or item[0] in files}
+        for name, there in self.on.items():
+            if files is None or name in files:
+                for w, x in q.items():
+                    for i, y in there.get(w, ()):
+                        both[i].append(x * y)
+        return sorted(((sum(products), i) for i, products in both.items()), reverse=True)
 
 
 def course_dir(lectures_folder: Path | None) -> Path | None:

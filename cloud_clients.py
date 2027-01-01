@@ -314,7 +314,8 @@ def wav_duration(path: Path) -> float:
 
 def extract_wav(src: Path, dest: Path, start: float, end: float) -> None:
     subprocess.run(
-        [ffmpeg_bin(), "-nostdin", "-y", "-i", str(src), "-ss", f"{start:.3f}", "-to", f"{end:.3f}",
+        # The times come before the file: behind it, ffmpeg reads all that lies before them, for every piece of a long lecture.
+        [ffmpeg_bin(), "-nostdin", "-y", "-ss", f"{start:.3f}", "-to", f"{end:.3f}", "-i", str(src),
          "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(dest)],
         check=True, capture_output=True,
     )
