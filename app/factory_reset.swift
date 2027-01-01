@@ -1,6 +1,6 @@
 // Settings → Factory reset… puts Lectern's choices back to the defaults it shipped with.
 // Recordings, transcripts, word lists, downloaded models, the private runtime, and the
-// recordings folder stay. Canvas, cloud keys, and Lectern's own Google Calendar sign-in go.
+// recordings folder stay. Who spoke when in each draft's sound goes: the accurate pass asks again. Canvas, cloud keys, and Lectern's own Google Calendar sign-in go.
 // The link to the iPhone and iPad is turned off before this, by the app: iCloud has to answer.
 import Cocoa
 
@@ -104,6 +104,7 @@ func factoryResetLectern() -> [String] {
     try? FileManager.default.removeItem(at: work.appendingPathComponent("google-oauth.keys.json"))
     try? FileManager.default.removeItem(at: work.appendingPathComponent("schedule-upload.json"))
     clearScheduleOcrCache()
+    try? FileManager.default.removeItem(at: cachesDir.appendingPathComponent("meeting-transcriber-speakers"))   // SPEAKERS_KEPT in transcribe_meetings.py
     try? FileManager.default.removeItem(at: work.appendingPathComponent("classes.json"))
     try? FileManager.default.removeItem(at: work.appendingPathComponent("past-classes.json"))
     try? FileManager.default.removeItem(at: work.appendingPathComponent("class-list.json"))

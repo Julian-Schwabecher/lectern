@@ -13,8 +13,10 @@ public class AppPartsTests : IDisposable
     public void AResetTakesTheChoicesAndNothingElse()
     {
         var p = _place.Paths;
-        string[] goes = ["window.json", "naming.json", "cloud-keys.json", "classes.json", "google-classes.json", Path.Combine("agents", "meeting-transcriber.json"), "settings.json"];
-        string[] stays = [Path.Combine("Recording", "meeting-1.wav"), Path.Combine("Models", "a.onnx"), Path.Combine("Softened", "a.m4a"), Path.Combine("Logs", "a.log")];
+        string[] goes = ["window.json", "naming.json", "cloud-keys.json", "classes.json", "google-classes.json", Path.Combine("agents", "meeting-transcriber.json"), "settings.json",
+            Path.Combine("Caches", "meeting-transcriber-speakers", "0123abcd.json")];
+        string[] stays = [Path.Combine("Recording", "meeting-1.wav"), Path.Combine("Models", "a.onnx"), Path.Combine("Softened", "a.m4a"), Path.Combine("Logs", "a.log"),
+            Path.Combine("Caches", "meeting-transcriber-tries.json")];
         foreach (var name in goes.Concat(stays)) { var file = Path.Combine(p.Support, name); Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, "{}"); }
         Directory.CreateDirectory(p.Vocab);
         File.WriteAllText(Path.Combine(p.Vocab, "Calculus.txt"), "limit\n");
@@ -100,6 +102,69 @@ public class AppPartsTests : IDisposable
         File.WriteAllText(held, "{\"mine\": 1}");
         FactoryReset.Run(p.Support);
         Assert.Contains("mine", File.ReadAllText(held));
+        Assert.False(File.Exists(Path.Combine(p.Support, "factory-reset.json")));
+    }
+
+    static void Command(string program, params string[] arguments)
+    {
+        using var run = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(program, arguments) { CreateNoWindow = true })!;
+        run.WaitForExit();
+        Assert.Equal(0, run.ExitCode);
+    }
+
+    /// <summary>A folder whose files can't be listed while `on`.</summary>
+    static void Shut(string folder, bool on)
+    {
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(folder, on ? UnixFileMode.None : UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        else if (on) Command("icacls", folder, "/deny", "*S-1-1-0:(RD)");   // everyone
+        else Command("icacls", folder, "/remove:d", "*S-1-1-0");
+    }
+
+    [Fact]
+    public void ASpeakersFolderThatCannotBeReadDoesNotStopTheReset()
+    {
+        var p = _place.Paths;
+        var folder = Directory.CreateDirectory(Path.Combine(p.Support, "Caches", "meeting-transcriber-speakers")).FullName;
+        File.WriteAllText(Path.Combine(folder, "0123abcd.json"), "[]");
+        File.WriteAllText(Path.Combine(p.Support, "naming.json"), "{}");
+        FactoryReset.Order(p.Support, new Settings { MeetingsFolder = "D:/Lectures", SetUp = true });
+        Shut(folder, true);
+        try
+        {
+            Assert.ThrowsAny<UnauthorizedAccessException>(() => Directory.GetFiles(folder));
+            Assert.True(FactoryReset.Run(p.Support));
+        }
+        finally { Shut(folder, false); }
+        Assert.False(File.Exists(Path.Combine(p.Support, "naming.json")));
+        Assert.Equal("D:/Lectures", Files.ReadJson<Settings>(p.SettingsFile())!.MeetingsFolder);
+        Assert.False(File.Exists(Path.Combine(p.Support, "factory-reset.json")));
+    }
+
+    [Theory]
+    [InlineData(false)]   // the folder is a link from the start
+    [InlineData(true)]    // it becomes one after a reset that could not delete its file
+    public void WhatALinkedSpeakersFolderLeadsToStays(bool later)
+    {
+        var p = _place.Paths;
+        var folder = Path.Combine(p.Support, "Caches", "meeting-transcriber-speakers");
+        var elsewhere = Path.Combine(p.Support, "elsewhere");
+        var (file, held) = (Path.Combine(elsewhere, "mine.json"), Path.Combine(folder, "mine.json"));
+        Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
+        Directory.CreateDirectory(later ? folder : elsewhere);
+        File.WriteAllText(later ? held : file, "[]");
+        FactoryReset.Order(p.Support, new Settings());
+        if (later)
+        {
+            Hold(held, true);
+            try { FactoryReset.Run(p.Support); } finally { Hold(held, false); }
+            Assert.True(File.Exists(Path.Combine(p.Support, "factory-reset.json")));
+            Directory.Move(folder, elsewhere);
+        }
+        if (OperatingSystem.IsWindows()) Command("cmd", "/c", "mklink", "/J", folder, elsewhere);
+        else Directory.CreateSymbolicLink(folder, elsewhere);
+        Assert.Equal(!later, FactoryReset.Run(p.Support));
+        Assert.True(File.Exists(file));
+        Assert.True(Directory.Exists(folder));
         Assert.False(File.Exists(Path.Combine(p.Support, "factory-reset.json")));
     }
 

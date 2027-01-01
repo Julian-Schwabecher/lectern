@@ -38,6 +38,20 @@ func uitestStayOutOfTheWay() -> Bool {
 /// Set at launch, before anything can open: true in a test run.
 var stayingOutOfTheWay = false
 
+/// Waits until the windows have heard of a setting that was just written, however slow the Mac is, and then lays this one out.
+/// They hear of it in a later turn of the main loop, so it is soon enough to listen after the write. Until the next update of the
+/// screen a table that was reloaded has no rows, and nobody sees that: macOS lays the window out before it shows it. What
+/// the app would only fill in later is still missing here. False when nothing was heard.
+private func uitestSettingShown(in window: NSWindow) -> Bool {
+    var heard = false
+    let listener = NotificationCenter.default.addObserver(forName: LecternShelf.settingsSynced, object: nil, queue: nil) { _ in heard = true }
+    defer { NotificationCenter.default.removeObserver(listener) }
+    let end = Date().addingTimeInterval(10)
+    while !heard, Date() < end { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
+    window.layoutIfNeeded()
+    return heard
+}
+
 private extension NSWindow {
     func hideFromTheScreen() {
         animationBehavior = .none
@@ -436,6 +450,16 @@ extension App {
                 let ticked = window.uitestClassMenu(cls, path, pick: cmd == "class-choose")
                 if ticked != path.last { problems.append("\(cls)'s menu has \(ticked ?? "nothing") for \(line)") }
                 note = ticked ?? ""
+            case "synced":
+                // synced colour:Calculus = "Teal" · the account brings this setting from another Mac. The value is JSON.
+                let (name, value) = uitestPair(arg)
+                let wrote = try? LecternShelf().write(AccountItem(ref: AccountRef(kind: .settings, id: "main"), fields: [name: value]), over: nil)
+                if wrote != true { problems.append("the setting \(name) was not taken") }
+                else if !uitestSettingShown(in: window.window) { problems.append("the window was not told of the setting \(name)") }
+            case "dot":
+                let (cls, colour) = uitestPair(arg)
+                note = window.uitestDot(cls)
+                if note != colour { problems.append("the dot of \(cls) is \(note), not \(colour)") }
             case "hand-over":
                 // `hand-over Calculus` from the right-click menu of the class, `hand-over 0` from that of a lecture, `hand-over toolbar`.
                 if !window.uitestHandOver(arg) { problems.append("Hand Over Lectures… is not there for \(arg)") }

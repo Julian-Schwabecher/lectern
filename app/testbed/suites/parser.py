@@ -122,6 +122,20 @@ ON_A_PAGE = {
 }
 
 
+RANGE = re.compile(r"(?i)(\d[:.]\d\d(?: ?[ap]\.?m\.?)?|\d ?[ap]\.?m\.?) ?[-–] ?(?=\d{1,2}(?:[:.]\d\d| ?[ap]\.?m))")
+
+
+@case("parser", "lists-till", timeout=120)
+def lists_till(box: Box):
+    "Where a word stands between two times, \"till\" and \"untill\" read as \"until\" does, in capitals too."
+    asked = [(title, text) for title, text, _ in samples("lists") if RANGE.search(text)]
+    expect(len(asked) > 500, f"only {len(asked)} timetables have a range of times")
+    until, *others = ([sorted(answer.split("\n")) for answer in readings(box, [RANGE.sub(rf"\1 {word} ", text) for _, text in asked])]
+                      for word in ("until", "till", "TILL", "untill"))
+    wrong = [f"{title}: {got}, not {want}" for other in others for (title, _), got, want in zip(asked, other, until) if got != want]
+    expect(not wrong, f"{len(wrong)} timetables are read in another way.\n" + "\n".join(wrong[:8]))
+
+
 @case("parser", "lists-on-a-page", timeout=180)
 def lists_on_a_page(box: Box):
     "What stands around a pasted timetable changes nothing in it: a heading, a total, a margin, the foot and the head of a page in the middle."

@@ -162,6 +162,8 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `record-menu`, `record-menu Calculus` | The menu beside Record in the toolbar, and that it has this line. |
 | `rows 4`, `row text` | How many rows the list has, or that one of them says this. Headings such as Yesterday are not rows. |
 | `class Calculus`, `class Unsorted`, `class ` | The lectures of one class, those of none, or all of them. |
+| `synced colour:Calculus = "Teal"`, `synced icon:Calculus = "atom"` | The account brings this setting from another Mac. The value is JSON. |
+| `dot Calculus = Teal` | Checks the colour of a class's dot in the sidebar. |
 | `class-choose Calculus = Icon > Atom`, `class-chosen …` | Picks from the menu a right click on a class opens, or checks which line has the tick. |
 | `search text`, `find text` | Searches on Lectures, or in the toolbar from whatever page is up. |
 | `start-search text`, `finish-search` | Searches on Lectures without waiting for the lectures to be read, and waits for that. What is between them sees the list of that moment. |

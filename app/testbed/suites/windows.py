@@ -1409,13 +1409,16 @@ def factory_reset(box: Box):
     for name in ("meetings/Inbox/new.m4a", "meetings/Processed/old.m4a", "meetings/Failed/bad.m4a", "meetings/Canvas/Calculus/week 1.txt",
                  "work/2026-12-01 10.00.caf", "fluid-models/v2/model.bin", "hf-hub/models--x/blob"):
         box.write(name, name)
-    kept = ("meetings", "fluid-models", "hf-hub")
+    for name in ("meeting-transcriber-speakers/0123abcd.json", "meeting-transcriber-tries.json"):
+        box.json(f"caches/{name}", [])
+    kept = ("meetings", "fluid-models", "hf-hub", "caches/meeting-transcriber-tries.json")
     before = {n: (box.root / n).read_bytes() for n in box.files() if n.startswith(kept)}
     dumps = drive(box, "page General", "answer Reset", "click Reset…", "dialog Factory reset Lectern?",
                   "dialog Recordings, transcripts, word lists, downloaded models, and the recordings folder stay.", "wait 300",
                   *CHOICES, "page Models", "page Today")
     same({n: (box.root / n).read_bytes() for n in box.files() if n.startswith(kept)}, before, "recordings, transcripts, word lists and downloads")
     same(box.files(box.work), ["2026-12-01 10.00.caf", "models.json", "setup.json"], "Lectern's own files")
+    expect(not (box.caches / "meeting-transcriber-speakers").exists(), "who spoke when in the drafts is still there")
     # As on a new Mac, the Google sign-in of another program (see drive) is not read until someone asks for the calendar.
     same([choices(dumps), page(dumps["General"], "App icon")[0], saved_settings(box)],
          [{**SHIPPED, **FROM_SETUP, "Class times": "Not yet"}, "Amber", {"scheduleCleared": True, "scheduleIsNew": True}], "Settings")

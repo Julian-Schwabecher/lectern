@@ -18,6 +18,16 @@ guide is about the Mac app and has no page about this one yet. [CONTRIBUTING.md]
 | `engine/` | what the engine needs only on Windows. The engine itself is the `*.py` in the root of the repository |
 | `setup/` | the installer, the accurate pass's tools, and the tests of both |
 
+## The files of a recording
+
+A recording is a `.wav` in `%LOCALAPPDATA%\Lectern\Recording`, with its ticket beside it. While the PC is plugged in, ffmpeg makes the
+`.m4a` there at the same time (`<name>.early.m4a`, in `EarlyM4a.cs`), at the lowest priority and behind what is on the disk. So Stop & save
+has only a few seconds of sound left to do. On battery it rests, and goes on when the PC is plugged in again.
+
+The `.wav` is the recording until the `.m4a` is whole. If ffmpeg fails or hangs, the sound quality changes, or the disk has little
+room, the early file is thrown away and Stop makes the `.m4a` from the `.wav`. After a crash the next start does that too. Both ways
+give the same bytes: one list of ffmpeg's arguments serves both, and `EarlyM4aTests` compares them.
+
 ## Build the installer
 
 On Windows, with the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Python 3.11 or later:

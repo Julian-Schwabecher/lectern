@@ -40,6 +40,7 @@ public sealed partial class Recorder : IRecorder, IDisposable
         public bool Reopening;
         public double? Volume;
         public IKeyTimes? Keys;
+        public EarlyM4a? Early;
         public RecordingClock Place = new();
         /// <summary>The copy with softer typing that is made of this one, and where in it keys were pressed.</summary>
         public string? Softened;
@@ -51,6 +52,7 @@ public sealed partial class Recorder : IRecorder, IDisposable
     readonly ISoundDevices _devices;
     readonly IPower _power;
     readonly RecordingFiles _files;
+    readonly ISoundEncoder _encoder;
     readonly ITimetable _timetable;
     readonly Func<string?> _chosenMicrophone;
     readonly TimeProvider _clock;
@@ -77,6 +79,7 @@ public sealed partial class Recorder : IRecorder, IDisposable
         Func<string?>? chosenMicrophone = null, TimeProvider? clock = null, Func<LecternPaths>? where = null)
     {
         (_where, _devices, _power, _timetable) = (where ?? (() => paths), devices, power, timetable);
+        _encoder = encoder;
         _files = new RecordingFiles(_where, encoder);
         _chosenMicrophone = chosenMicrophone ?? (() => null);
         _clock = clock ?? TimeProvider.System;
@@ -137,6 +140,7 @@ public sealed partial class Recorder : IRecorder, IDisposable
                 RecordingFiles.WriteCapture(wav, Capture(run));
                 try { if (ticket.Event is { } name) _timetable.EnsureEvent(name); }
                 catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: no word list for the one-off: {e.Message}"); }
+                run.Early = MakeEarly(wav, writer);
                 lock (_gate) { _now = run; _starting = false; _ticker.Change(Often, Often); }
                 _timetable.RecordingIs(ticket.StartedAt.LocalDateTime, ticket.Name, ticket.Slot);
                 Log.Write($"record: started “{ticket.Name}” from {run.Capture.Name}");
@@ -442,7 +446,7 @@ public sealed partial class Recorder : IRecorder, IDisposable
             }
             catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: could not write the class of the recording: {e.Message}"); }
             var taken = false;
-            var dest = _files.Save(wav, ticket, convert, _quit.Token, run?.Softened is { } copy ? sound => taken = Softened!.Take(sound, copy) : null);
+            var dest = _files.Save(wav, ticket, convert, _quit.Token, run?.Softened is { } copy ? sound => taken = Softened!.Take(sound, copy) : null, run?.Early);
             if (taken) Softened!.Make(run!.Softened!, run.Typed);
             Log.Write($"record: saved {Path.GetFileName(dest)}");
             var left = File.Exists(SlideDecks.ListOf(wav)) ? $"There was no room for its slides: they are still in {_paths.Work()}." : null;
@@ -456,6 +460,7 @@ public sealed partial class Recorder : IRecorder, IDisposable
         catch (Exception e)
         {
             Log.Write($"record: could not save {Path.GetFileName(wav)}: {e}");
+            run?.Early?.Dispose();   // it reads the sound, and what is being read does not count as left over
             lock (_gate)
             {
                 _saving[wav] = e.Message;
@@ -465,6 +470,7 @@ public sealed partial class Recorder : IRecorder, IDisposable
             ShowIdle();
             return null;
         }
+        finally { run?.Early?.Dispose(); }
     }
 
     // MARK: recordings that are not in the Inbox yet
@@ -472,6 +478,7 @@ public sealed partial class Recorder : IRecorder, IDisposable
     /// <summary>At the start: what a crash, a power cut or a full disk left behind goes into the Inbox.</summary>
     public Task SaveLeftoversAsync() => Task.Run(() =>
     {
+        EarlyM4a.Tidy(_paths.Work());
         ReadUnsaved();
         foreach (var left in Unsaved) SaveLeftover(left.Id);
     });
@@ -529,8 +536,13 @@ public sealed partial class Recorder : IRecorder, IDisposable
         {
             // No time to make an m4a. On the same disk the move takes a moment; else the next start saves it.
             if (!Close(run)) return;
-            if (SameDisk()) Save(run.Wav, run.Ticket, convert: false, null);
-            else lock (_gate) _saving[run.Wav] = "Windows was shutting down.";
+            run.Early?.Drop();
+            if (SameDisk()) Save(run.Wav, run.Ticket, convert: false, null, run);
+            else
+            {
+                lock (_gate) _saving[run.Wav] = "Windows was shutting down.";
+                run.Early?.Dispose();
+            }
             return;
         }
         // Close it now; making the m4a can go on when the PC wakes up.
