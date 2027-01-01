@@ -15,6 +15,7 @@ import bisect
 import codecs
 import csv
 import errno
+import functools
 import html
 import io
 import json
@@ -987,10 +988,16 @@ def split_title(stem: str) -> tuple[str, str]:
 def pair_keys(path: Path) -> list[tuple[str, str]]:
     """What the files of one lecture have in common: a title and the number of a copy, or the moment that Zoom's have
     in their names. A transcript can have two: "jane.de.txt" is that of "jane.de.m4a", or the German one of "jane.m4a"."""
+    return list(_pair_keys(path.name))
+
+
+@functools.lru_cache(maxsize=None)   # an import looks at each name in the Inbox again for every lecture
+def _pair_keys(name: str) -> tuple[tuple[str, str], ...]:
+    path = Path(name)
     if zoom := _ZOOM_GMT.search(path.stem):
         name = _DOC_END.sub("", path.stem) if is_companion(path) else path.stem
         copy, moment = split_title(name)[1], path.stem[:zoom.end()].lower()
-        return [(moment, dup) for dup in dict.fromkeys(["", copy] if is_companion(path) else [copy])]
+        return tuple((moment, dup) for dup in dict.fromkeys(["", copy] if is_companion(path) else [copy]))
     keys, stem, dup = [], path.stem, ""
     while True:
         title, inner = split_title(stem)
@@ -998,7 +1005,7 @@ def pair_keys(path: Path) -> list[tuple[str, str]]:
         m = re.match(r"^(.*?)\s*(\(\d{1,3}\)(?: \(\d{1,3}\))*)$", stem)  # a copy can have been copied again: "(1) (2)"
         cut = _DOC_END.sub("", m[1] if m else stem) if is_companion(path) else ""
         if not cut or cut == (m[1] if m else stem):
-            return list(dict.fromkeys(keys))
+            return tuple(dict.fromkeys(keys))
         stem, dup = cut, f"{m[2] if m else ''} {dup}".strip()
 
 
@@ -1759,6 +1766,13 @@ def apply_pairings(plan: dict, pairings: dict | None, find=lambda path: path) ->
     return plan
 
 
+@functools.lru_cache(maxsize=None)
+def _in_the_way(name: str) -> tuple[bool, frozenset]:
+    """Whether a file in the Inbox is a recording, and by what it is paired. Nothing for one that is never paired."""
+    sound = is_audio(Path(name))
+    return sound, frozenset(_pair_keys(name) if sound or is_companion(Path(name)) else ())
+
+
 def unique_dest(folder: Path, name: str) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     dest = folder / name
@@ -1810,14 +1824,14 @@ def land(lec: dict, inbox: Path, source: str = "auto") -> dict:
     inbox.mkdir(parents=True, exist_ok=True)
     names = _landing_names(lec)
     audio = Path(lec["audio"]) if lec.get("audio") else None
-    here = [p for p in inbox.iterdir() if is_audio(p) or is_companion(p)]
+    here = [_in_the_way(name) for name in os.listdir(inbox)]
     n = 1
     while True:
         dests = {p: inbox / (name if n == 1 else f"{Path(name).stem} ({n}){Path(name).suffix}") for p, name in names.items()}
         keys = {pair_key(d) for d in dests.values()}
         job = None if audio else inbox / f"{dests[Path(lec['transcript'])].stem}{IMPORT_JOB_SUFFIX}"
         if not any(d.exists() for d in filter(None, (*dests.values(), job))) and not (
-                audio and any(keys & {*pair_keys(p)} and (is_audio(p) or len(dests) > 1) for p in here)):
+                audio and any(keys & theirs and (sound or len(dests) > 1) for sound, theirs in here)):
             break
         n += 1
     at = {key: str(dests[Path(lec[key])]) if lec.get(key) else None for key in ("audio", "transcript", "summary")}
