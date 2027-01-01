@@ -488,7 +488,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// There are no class times because nobody has given any yet.
     var scheduleIsNew: () -> Bool = { false }
     /// macOS was told not to let Lectern read the calendar, and class times come from there.
+    /// Asked for every second: nothing in it may wait.
     var calendarRefused: () -> Bool = { false }
+    var onRefresh: () -> Void = {}
     static let calendarClosed = (title: "Lectern can't read your calendar",
                                  about: "macOS doesn't allow it. Change that in System Settings → Privacy & Security → Calendars, or add a timetable.")
     var onClear: () -> Void = {}
@@ -3381,6 +3383,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     func refresh() {
+        onRefresh()
         refreshCount += 1
         let count = refreshCount
         DispatchQueue.global(qos: .userInitiated).async {

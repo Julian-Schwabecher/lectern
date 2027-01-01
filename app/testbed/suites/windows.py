@@ -495,6 +495,23 @@ def calendar_refused(box: Box):
     same([today[today.index("Schedule") + 1:][:2], schedule[:2]], [closed, closed], "what Today and Schedule say")
 
 
+@case("windows", "schedule-calendar-refused-later")
+def calendar_refused_later(box: Box):
+    "Access to the calendar that is taken away or given in System Settings shows on Today and Schedule. macOS is not asked on the main thread."
+    access = box.write("access", "allowed")
+    again = ["close-main", "open-window", "wait 1500", "page Today"]
+    dumps = drive(box, f"shell rm -r '{box.home}/.config/google-calendar-mcp'", "open-window", "page Today", "wait 1500", "dump today-before",
+                  f"shell echo refused > '{access}'", *again, "dump today-refused", "page Schedule", "dump schedule-refused",
+                  f"shell echo allowed > '{access}'", *again, "dump today-after", "page Schedule", "dump schedule-after",
+                  env={"LECTERN_TEST_CALENDAR_ACCESS": access})
+    says = {name: [line for line in page(dump) if "calendar" in line.lower() and ("macOS" in line or "can't" in line)] for name, dump in dumps.items()}
+    same({name: len(lines) for name, lines in says.items()},
+         {"today-before": 0, "today-refused": 2, "schedule-refused": 2, "today-after": 0, "schedule-after": 0}, "how many lines say that it is refused")
+    same(says["today-refused"], ["Lectern can't read your calendar", "macOS doesn't allow it. Change that in System Settings → Privacy & Security → "
+                                 "Calendars, or add a timetable."], "what Today says")
+    same((box.root / "access.asked").read_text(), "behind", "where macOS was asked")
+
+
 @case("windows", "schedule-in-a-break")
 def in_a_break(box: Box):
     "With a calendar that has no class in the next two weeks, Today says so. It does not ask for a timetable."
