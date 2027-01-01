@@ -36,7 +36,7 @@ public sealed partial class Library : ILibrary, IDisposable
     sealed record State(IReadOnlyList<Entry> Entries, IReadOnlyList<Lecture> Lectures, IReadOnlyList<string> Classes, ClassLists Lists, string Signature);
 
     static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(500), Slow = TimeSpan.FromMinutes(1);
-    static readonly string[] Sidecars = [".fast.json", ".marks.json", ".slot.json", ".capture.json", ".draft.json", ".slides.json", ".lectern-import.json"];
+    static readonly string[] Sidecars = [".fast.json", .. RecorderFiles.Endings, ".draft.json", ".slides.json", ".lectern-import.json"];
 
     readonly LecternPaths _paths;
     string Heads => Path.Combine(_paths.Caches(), "lectern-heads.json");

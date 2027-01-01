@@ -1,0 +1,507 @@
+{
+  "about": "A timetable, a Meetings folder, and which classes were recorded. README.md says how it is written.",
+  "cases": [
+    {
+      "id": "names",
+      "about": "By the time and the name of a file: the class, its code, another name, in any case, with more words. Another class is not it.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "slots": [
+        {"start": "2026-10-19T14:00", "end": "2026-10-19T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-20T14:00", "end": "2026-10-20T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-21T14:00", "end": "2026-10-21T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T14:00", "end": "2026-10-22T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": "",
+        "Inbox/2026-10-19 14.05 Calculus.m4a": "",
+        "Inbox/2026-10-20 14.05 calc week 3.mp4": "",
+        "Processed/MATH101/2026-10-21 14.05 Limits.WAV": "",
+        "Inbox/2026-10-22 14.05 Physics.m4a": ""
+      },
+      "want": {
+        "recorded": ["MATH101 lecture 2026-10-19 14:00", "MATH101 lecture 2026-10-20 14:00", "MATH101 lecture 2026-10-21 14:00"],
+        "missed": ["MATH101 lecture 2026-10-22 14:00"]
+      }
+    },
+    {
+      "id": "how-early-and-how-late",
+      "about": "From 25 minutes before the class until it ends.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "slots": [
+        {"start": "2026-10-19T14:00", "end": "2026-10-19T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-20T14:00", "end": "2026-10-20T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-21T14:00", "end": "2026-10-21T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T14:00", "end": "2026-10-22T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": "",
+        "Inbox/2026-10-19 13.35 Calculus.m4a": "",
+        "Inbox/2026-10-20 13.34 Calculus.m4a": "",
+        "Inbox/2026-10-21 14.59 Calculus.m4a": "",
+        "Inbox/2026-10-22 15.00 Calculus.m4a": ""
+      },
+      "want": {
+        "recorded": ["MATH101 lecture 2026-10-19 14:00", "MATH101 lecture 2026-10-21 14:00"],
+        "missed": ["MATH101 lecture 2026-10-20 14:00", "MATH101 lecture 2026-10-22 14:00"]
+      }
+    },
+    {
+      "id": "no-end",
+      "about": "A class without an end counts as two hours long.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "slots": [
+        {"start": "2026-10-19T14:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-20T14:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T15:00", "course": "PHYS110", "kind": "lecture", "className": "Physics"},
+        {"start": "2026-10-22T17:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": "",
+        "Inbox/2026-10-19 15.59 Calculus.m4a": "",
+        "Inbox/2026-10-20 16.00 Calculus.m4a": ""
+      },
+      "want": {
+        "recorded": ["MATH101 lecture 2026-10-19 14:00"],
+        "missed": ["MATH101 lecture 2026-10-20 14:00", "PHYS110 lecture 2026-10-22 15:00"]
+      }
+    },
+    {
+      "id": "slot-json",
+      "about": "The class that the recorder wrote beside it counts, whatever the file is called, with any offset. The course alone is enough.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "slots": [
+        {"start": "2026-10-19T14:00", "end": "2026-10-19T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-20T14:00", "end": "2026-10-20T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-21T14:00", "end": "2026-10-21T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T14:00", "end": "2026-10-22T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": "",
+        "Inbox/talk.m4a": "",
+        "Inbox/talk.slot.json": "{\"class\": \"Calculus\", \"course\": \"MATH101\", \"kind\": \"lecture\", \"scheduled_start\": \"2026-10-19T14:00:00-04:00\"}",
+        "Inbox/b.m4a": "",
+        "Inbox/b.slot.json": "{\"class\": \"calculus\", \"course\": \"MATH101\", \"kind\": \"lecture\", \"scheduled_start\": \"2026-10-20T18:00:00Z\"}",
+        "Inbox/c.m4a": "",
+        "Inbox/c.slot.json": "{\"course\": \"MATH101\", \"scheduled_start\": \"2026-10-21T14:00:00.000-04:00\"}",
+        "Inbox/d.m4a": "",
+        "Inbox/d.slot.json": "{\"class\": \"Physics\", \"course\": \"PHYS110\", \"kind\": \"lecture\", \"scheduled_start\": \"2026-10-22T14:00:00-04:00\"}"
+      },
+      "want": {
+        "recorded": ["MATH101 lecture 2026-10-19 14:00", "MATH101 lecture 2026-10-20 14:00", "MATH101 lecture 2026-10-21 14:00"],
+        "missed": ["MATH101 lecture 2026-10-22 14:00"]
+      }
+    },
+    {
+      "id": "slot-json-that-does-not-fit",
+      "about": "A time that was corrected since falls back to the name; another kind, a broken file and the kind none do not make a class of it.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "slots": [
+        {"start": "2026-10-19T14:10", "end": "2026-10-19T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-20T14:00", "end": "2026-10-20T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-21T14:00", "end": "2026-10-21T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T14:00", "end": "2026-10-22T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": "",
+        "Inbox/2026-10-19 14.05 Calculus.m4a": "",
+        "Inbox/2026-10-19 14.05 Calculus.slot.json": "{\"class\": \"Calculus\", \"course\": \"MATH101\", \"kind\": \"lecture\", \"scheduled_start\": \"2026-10-19T14:00:00-04:00\"}",
+        "Inbox/2026-10-20 14.05 Calculus.m4a": "",
+        "Inbox/2026-10-20 14.05 Calculus.slot.json": "{\"class\": \"Calculus\", \"course\": \"MATH101\", \"kind\": \"tutorial\", \"scheduled_start\": \"2026-10-20T10:00:00-04:00\"}",
+        "Inbox/2026-10-21 14.05 Calculus.m4a": "",
+        "Inbox/2026-10-21 14.05 Calculus.slot.json": "{\"class\": ",
+        "Inbox/2026-10-22 14.05 Meeting.m4a": "",
+        "Inbox/2026-10-22 14.05 Meeting.slot.json": "{\"kind\": \"none\"}"
+      },
+      "want": {
+        "recorded": ["MATH101 lecture 2026-10-19 14:10", "MATH101 lecture 2026-10-21 14:00"],
+        "missed": ["MATH101 lecture 2026-10-20 14:00", "MATH101 lecture 2026-10-22 14:00"]
+      }
+    },
+    {
+      "id": "meeting",
+      "about": "A recording that names no class is of the class that was on.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "slots": [
+        {"start": "2026-10-19T14:00", "end": "2026-10-19T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-20T14:00", "end": "2026-10-20T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-21T14:00", "end": "2026-10-21T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T14:00", "end": "2026-10-22T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": "",
+        "Inbox/2026-10-19 14.05 Meeting.m4a": "",
+        "Failed/2026-10-20 14.05 meeting (2).m4a": "",
+        "Processed/Unsorted/2026-10-21 14.05 Meeting.m4a": "",
+        "Inbox/2026-10-22 14.05 Meeting with Sam.m4a": ""
+      },
+      "want": {
+        "recorded": ["MATH101 lecture 2026-10-19 14:00", "MATH101 lecture 2026-10-20 14:00", "MATH101 lecture 2026-10-21 14:00"],
+        "missed": ["MATH101 lecture 2026-10-22 14:00"]
+      }
+    },
+    {
+      "id": "one-after-the-other",
+      "about": "One recording is of one class: the one its slot.json names, else the nearest.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "slots": [
+        {"start": "2026-10-19T13:00", "end": "2026-10-19T14:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-19T14:00", "end": "2026-10-19T15:00", "course": "MATH101", "kind": "tutorial", "className": "Calculus"},
+        {"start": "2026-10-20T13:00", "end": "2026-10-20T14:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-20T14:00", "end": "2026-10-20T15:00", "course": "MATH101", "kind": "tutorial", "className": "Calculus"},
+        {"start": "2026-10-21T13:00", "end": "2026-10-21T14:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-21T14:00", "end": "2026-10-21T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": "",
+        "Inbox/2026-10-19 13.45 Calculus.m4a": "",
+        "Inbox/2026-10-19 13.45 Calculus.slot.json": "{\"class\": \"Calculus\", \"course\": \"MATH101\", \"kind\": \"tutorial\", \"scheduled_start\": \"2026-10-19T14:00:00-04:00\"}",
+        "Inbox/2026-10-20 13.20 Calculus.m4a": "",
+        "Inbox/2026-10-21 13.50 Calculus.m4a": ""
+      },
+      "want": {
+        "recorded": ["MATH101 tutorial 2026-10-19 14:00", "MATH101 lecture 2026-10-20 13:00", "MATH101 lecture 2026-10-21 14:00"],
+        "missed": ["MATH101 lecture 2026-10-19 13:00", "MATH101 tutorial 2026-10-20 14:00", "MATH101 lecture 2026-10-21 13:00"]
+      }
+    },
+    {
+      "id": "short-names",
+      "about": "CS is not in Physics, and MATH 1 is MATH1 but not MATH101.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "CS": "@match: CS, CS110\n",
+        "MATH 1": "@match: MATH 1\n"
+      },
+      "slots": [
+        {"start": "2026-10-19T14:00", "end": "2026-10-19T15:00", "course": "CS110", "kind": "lecture", "className": "CS"},
+        {"start": "2026-10-20T14:00", "end": "2026-10-20T15:00", "course": "CS110", "kind": "lecture", "className": "CS"},
+        {"start": "2026-10-21T14:00", "end": "2026-10-21T15:00", "course": "MATH 1", "kind": "lecture", "className": "MATH 1"},
+        {"start": "2026-10-22T14:00", "end": "2026-10-22T15:00", "course": "MATH 1", "kind": "lecture", "className": "MATH 1"},
+        {"start": "2026-10-22T16:00", "end": "2026-10-22T17:00", "course": "MATH 1", "kind": "lecture", "className": "MATH 1"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": "",
+        "Inbox/2026-10-19 14.05 Physics.m4a": "",
+        "Inbox/2026-10-20 14.05 Intro to cs.m4a": "",
+        "Inbox/2026-10-21 14.05 Math1 notes.m4a": "",
+        "Inbox/2026-10-22 14.05 MATH101.m4a": "",
+        "Inbox/2026-10-22 16.05 MATH 1A.m4a": ""
+      },
+      "want": {
+        "recorded": ["CS110 lecture 2026-10-20 14:00", "MATH 1 lecture 2026-10-21 14:00"],
+        "missed": ["CS110 lecture 2026-10-19 14:00", "MATH 1 lecture 2026-10-22 14:00", "MATH 1 lecture 2026-10-22 16:00"]
+      }
+    },
+    {
+      "id": "codes-like-a-time",
+      "about": "18.06 and 15-112 are classes, and not the time in the name of a file.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "18.06": "@match: 18.06\n",
+        "15-112": "@match: 15-112\n"
+      },
+      "slots": [
+        {"start": "2026-10-19T14:00", "end": "2026-10-19T15:00", "course": "18.06", "kind": "lecture", "className": "18.06"},
+        {"start": "2026-10-20T18:00", "end": "2026-10-20T19:00", "course": "18.06", "kind": "lecture", "className": "18.06"},
+        {"start": "2026-10-21T15:00", "end": "2026-10-21T16:00", "course": "15-112", "kind": "lecture", "className": "15-112"},
+        {"start": "2026-10-22T14:00", "end": "2026-10-22T15:00", "course": "18.06", "kind": "lecture", "className": "18.06"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": "",
+        "Processed/18.06/2026-10-19 18.06 04.m4a": "",
+        "Inbox/2026-10-20 18.06 Choir.m4a": "",
+        "Inbox/2026-10-21 15-112 04.m4a": "",
+        "Inbox/2026-10-22 14.05 18.06 04.m4a": ""
+      },
+      "want": {
+        "recorded": ["18.06 lecture 2026-10-22 14:00"],
+        "missed": ["18.06 lecture 2026-10-19 14:00", "18.06 lecture 2026-10-20 18:00", "15-112 lecture 2026-10-21 15:00"]
+      }
+    },
+    {
+      "id": "transcripts",
+      "about": "A transcript alone counts, by its class, its time or its folder. A draft, the index and hidden files do not.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "slots": [
+        {"start": "2026-10-19T14:00", "end": "2026-10-19T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-20T14:00", "end": "2026-10-20T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-21T14:00", "end": "2026-10-21T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T14:00", "end": "2026-10-22T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T16:00", "end": "2026-10-22T17:00", "course": "PHYS110", "kind": "lecture", "className": "Physics"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": "",
+        "Transcripts/Calculus/2026-10-19 Limits.json": "{\"class\": \"Calculus\", \"started_at\": \"2026-10-19T14:02:00\", \"turns\": []}",
+        "Transcripts/Calculus/2026-10-20 Squeeze.json": "{\"class\": \"Calculus\", \"course\": \"MATH101\", \"meeting\": \"lecture\", \"scheduled_start\": \"2026-10-20T14:00:00-04:00\", \"started_at\": \"2026-10-20T00:00:00\", \"turns\": []}",
+        "Transcripts/Calculus/2026-10-21 14.05 Chain rule.fast.json": "{\"turns\": []}",
+        "Transcripts/index.json": "{\"started_at\": \"2026-10-21T14:02:00\", \"class\": \"Calculus\"}",
+        "Inbox/.2026-10-21 14.05 Calculus.m4a": "",
+        "Transcripts/Calculus/2026-10-22 14.05 Product rule.json": "{\"turns\": []}",
+        "Transcripts/2026-10-22 16.05 Meeting.json": "{\"turns\": []}"
+      },
+      "want": {
+        "recorded": ["MATH101 lecture 2026-10-19 14:00", "MATH101 lecture 2026-10-20 14:00", "MATH101 lecture 2026-10-22 14:00", "PHYS110 lecture 2026-10-22 16:00"],
+        "missed": ["MATH101 lecture 2026-10-21 14:00"]
+      }
+    },
+    {
+      "id": "sorted-into-another-class",
+      "about": "A recording without a name that was sorted into another class is of that one.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "slots": [
+        {"start": "2026-10-21T16:00", "end": "2026-10-21T17:00", "course": "PHYS110", "kind": "lecture", "className": "Physics"},
+        {"start": "2026-10-22T16:00", "end": "2026-10-22T17:00", "course": "PHYS110", "kind": "lecture", "className": "Physics"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": "",
+        "Processed/Calculus/2026-10-21 16.01 Meeting.m4a": "",
+        "Inbox/2026-10-22 16.01 Meeting.m4a": "",
+        "Transcripts/Calculus/2026-10-22 16.01 Calculus \u2013 Chain rule.json": "{\"class\": \"Calculus\", \"audio\": \"Inbox/2026-10-22 16.01 Meeting.m4a\", \"started_at\": \"2026-10-22T16:01:00\", \"turns\": []}"
+      },
+      "want": {
+        "recorded": [],
+        "missed": ["PHYS110 lecture 2026-10-21 16:00", "PHYS110 lecture 2026-10-22 16:00"]
+      }
+    },
+    {
+      "id": "accents",
+      "about": "An accent as one letter or as two is the same class, and a synced folder can have either.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "Café": "@match: Café, CAFE101\n"
+      },
+      "slots": [
+        {"start": "2026-10-19T14:00", "end": "2026-10-19T15:00", "course": "CAFE101", "kind": "lecture", "className": "Café"},
+        {"start": "2026-10-20T14:00", "end": "2026-10-20T15:00", "course": "CAFE101", "kind": "lecture", "className": "Café"},
+        {"start": "2026-10-21T14:00", "end": "2026-10-21T15:00", "course": "CAFE101", "kind": "lecture", "className": "Café"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": "",
+        "Inbox/2026-10-19 14.05 Cafe\u0301.m4a": "",
+        "Inbox/2026-10-20 14.05 the CAFÉ again.m4a": "",
+        "Inbox/2026-10-21 14.05 Cafe.m4a": ""
+      },
+      "want": {
+        "recorded": ["CAFE101 lecture 2026-10-19 14:00", "CAFE101 lecture 2026-10-20 14:00"],
+        "missed": ["CAFE101 lecture 2026-10-21 14:00"]
+      }
+    },
+    {
+      "id": "events",
+      "about": "A one-off event, by its name or another one. A lecture at its time is not it.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "Career Fair": "@noclass\n@match: Fall Fair\n",
+        "Calculus": "@match: Calc, MATH101\n"
+      },
+      "slots": [
+        {"start": "2026-10-20T10:00", "end": "2026-10-20T12:00", "course": "Career Fair", "kind": "event", "className": "Career Fair"},
+        {"start": "2026-10-21T10:00", "end": "2026-10-21T12:00", "course": "Career Fair", "kind": "event", "className": "Career Fair"},
+        {"start": "2026-10-22T10:00", "end": "2026-10-22T12:00", "course": "Career Fair", "kind": "event", "className": "Career Fair"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": "",
+        "Inbox/2026-10-20 10.05 Career Fair.m4a": "",
+        "Inbox/2026-10-21 10.05 Fall Fair stands.m4a": "",
+        "Inbox/2026-10-22 10.05 Calculus.m4a": ""
+      },
+      "want": {
+        "recorded": ["Career Fair event 2026-10-20 10:00", "Career Fair event 2026-10-21 10:00"],
+        "missed": ["Career Fair event 2026-10-22 10:00"]
+      }
+    },
+    {
+      "id": "how-far-back",
+      "about": "Last month and this one. What is still going and what comes is not missed.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "slots": [
+        {"start": "2026-08-31T14:00", "end": "2026-08-31T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-09-01T14:00", "end": "2026-09-01T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T17:30", "end": "2026-10-22T19:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-23T14:00", "end": "2026-10-23T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"}
+      ],
+      "files": {
+        "Processed/2026-08-15 08.00 Choir.m4a": ""
+      },
+      "want": {
+        "recorded": [],
+        "missed": ["MATH101 lecture 2026-09-01 14:00"]
+      }
+    },
+    {
+      "id": "before-the-first-recording",
+      "about": "Classes from before the day of the first recording are not missed.",
+      "now": "2026-10-22T18:00",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "slots": [
+        {"start": "2026-10-19T14:00", "end": "2026-10-19T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-20T14:00", "end": "2026-10-20T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-21T14:00", "end": "2026-10-21T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T14:00", "end": "2026-10-22T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"}
+      ],
+      "files": {
+        "Processed/2026-10-20 16.00 Choir.m4a": ""
+      },
+      "want": {
+        "recorded": [],
+        "missed": ["MATH101 lecture 2026-10-20 14:00", "MATH101 lecture 2026-10-21 14:00", "MATH101 lecture 2026-10-22 14:00"]
+      }
+    },
+    {
+      "id": "record-for-the-one-on-now",
+      "about": "Record for a class means the one on now.",
+      "now": "2026-10-22T15:40",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n",
+        "CHEM100": "@match: CHEM100\n"
+      },
+      "slots": [
+        {"start": "2026-10-22T09:00", "end": "2026-10-22T10:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T15:00", "end": "2026-10-22T16:00", "course": "PHYS110", "kind": "lecture", "className": "Physics"},
+        {"start": "2026-10-22T15:30", "end": "2026-10-22T16:30", "course": "MATH101", "kind": "tutorial", "className": "Calculus"},
+        {"start": "2026-10-23T09:00", "end": "2026-10-23T10:00", "course": "CHEM100", "kind": "lecture", "className": "CHEM100"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": ""
+      },
+      "want": {
+        "recorded": [],
+        "missed": ["MATH101 lecture 2026-10-22 09:00"],
+        "record_for": {"Calculus": "MATH101 tutorial 2026-10-22 15:30", "Physics": "PHYS110 lecture 2026-10-22 15:00", "CHEM100": ""}
+      }
+    },
+    {
+      "id": "record-for-the-next-one",
+      "about": "Else the one that starts within 25 minutes or began within two hours, else the nearest that day, else none.",
+      "now": "2026-10-22T15:05",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n",
+        "CHEM100": "@match: CHEM100\n"
+      },
+      "slots": [
+        {"start": "2026-10-22T09:00", "end": "2026-10-22T10:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T15:00", "end": "2026-10-22T16:00", "course": "PHYS110", "kind": "lecture", "className": "Physics"},
+        {"start": "2026-10-22T15:30", "end": "2026-10-22T16:30", "course": "MATH101", "kind": "tutorial", "className": "Calculus"},
+        {"start": "2026-10-23T09:00", "end": "2026-10-23T10:00", "course": "CHEM100", "kind": "lecture", "className": "CHEM100"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": ""
+      },
+      "want": {
+        "recorded": [],
+        "missed": ["MATH101 lecture 2026-10-22 09:00"],
+        "record_for": {"Calculus": "MATH101 tutorial 2026-10-22 15:30", "Physics": "PHYS110 lecture 2026-10-22 15:00", "MATH101": "MATH101 tutorial 2026-10-22 15:30", "CHEM100": "", "History": ""}
+      }
+    },
+    {
+      "id": "record-for-the-nearest-that-day",
+      "about": "Nothing is near: the nearest of that day.",
+      "now": "2026-10-22T12:10",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n",
+        "CHEM100": "@match: CHEM100\n"
+      },
+      "slots": [
+        {"start": "2026-10-22T09:00", "end": "2026-10-22T10:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T15:00", "end": "2026-10-22T16:00", "course": "PHYS110", "kind": "lecture", "className": "Physics"},
+        {"start": "2026-10-22T15:30", "end": "2026-10-22T16:30", "course": "MATH101", "kind": "tutorial", "className": "Calculus"},
+        {"start": "2026-10-23T09:00", "end": "2026-10-23T10:00", "course": "CHEM100", "kind": "lecture", "className": "CHEM100"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": ""
+      },
+      "want": {
+        "recorded": [],
+        "missed": ["MATH101 lecture 2026-10-22 09:00"],
+        "record_for": {"Calculus": "MATH101 lecture 2026-10-22 09:00", "Physics": "PHYS110 lecture 2026-10-22 15:00"}
+      }
+    },
+    {
+      "id": "while-it-records",
+      "about": "A recording that goes on after the class is over: the class is not missed.",
+      "now": "2026-10-22T15:10",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "slots": [
+        {"start": "2026-10-21T14:00", "end": "2026-10-21T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T14:00", "end": "2026-10-22T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": ""
+      },
+      "want": {
+        "recorded": [],
+        "missed": ["MATH101 lecture 2026-10-21 14:00"]
+      },
+      "recording": {"name": "Meeting", "start": "2026-10-22T14:10"}
+    },
+    {
+      "id": "while-it-records-another",
+      "about": "A recording of another class goes on.",
+      "now": "2026-10-22T15:10",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "slots": [
+        {"start": "2026-10-21T14:00", "end": "2026-10-21T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"},
+        {"start": "2026-10-22T14:00", "end": "2026-10-22T15:00", "course": "MATH101", "kind": "lecture", "className": "Calculus"}
+      ],
+      "files": {
+        "Processed/2026-10-01 08.00 Choir.m4a": ""
+      },
+      "want": {
+        "recorded": [],
+        "missed": ["MATH101 lecture 2026-10-21 14:00", "MATH101 lecture 2026-10-22 14:00"]
+      },
+      "recording": {"name": "Physics", "start": "2026-10-22T14:10"}
+    }
+  ]
+}
