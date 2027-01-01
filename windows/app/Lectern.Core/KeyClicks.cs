@@ -302,7 +302,7 @@ public sealed class ClickSoftener
 /// </summary>
 public sealed class SoftenedCopies(Func<LecternPaths> where, ISoundEncoder encoder)
 {
-    const string Field = "softened";
+    const string Field = CaptureFile.Key.Softened;
     readonly Lock _gate = new();
     readonly Queue<Action> _jobs = new();
     bool _running;
@@ -409,7 +409,7 @@ public sealed class SoftenedCopies(Func<LecternPaths> where, ISoundEncoder encod
         try
         {
             var folder = Folder;
-            if (!Directory.Exists(folder) || IdIn(Files.ReadObject(RecordingFiles.Beside(audio, ".capture.json"))) is not { } id) return null;
+            if (!Directory.Exists(folder) || IdIn(Files.ReadObject(RecordingFiles.Beside(audio, CaptureFile.Ending))) is not { } id) return null;
             var copy = Path.Combine(folder, id + ".m4a");
             return File.Exists(copy) ? copy : null;
         }
@@ -459,7 +459,7 @@ public sealed class SoftenedCopies(Func<LecternPaths> where, ISoundEncoder encod
             var all = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = 0 };
             foreach (var capture in Directory.EnumerateFiles(meetings, "*", all))
             {
-                const string suffix = ".capture.json";
+                const string suffix = CaptureFile.Ending;
                 if (!capture.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) continue;
                 seen++;
                 System.Text.Json.Nodes.JsonObject? json = null;

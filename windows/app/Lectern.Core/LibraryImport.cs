@@ -133,7 +133,7 @@ public sealed partial class Library
             var target = Path.Combine(folder, free + ext);
             if (beside is not null)
             {
-                slot = Path.ChangeExtension(target, ".slot.json");
+                slot = Path.ChangeExtension(target, SlotFile.Ending);
                 beside(target);
             }
             ready = target + ".ready";   // it is whole: the engine need not wait for it to settle

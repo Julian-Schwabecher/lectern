@@ -6,20 +6,14 @@ using System.Text.Json;
 using Lectern.Core;
 using Xunit;
 
-// The cases of app/testbed/suites/account_client.py about the key.
+// The cases of app/testbed/suites/account_client.py about the key. What was sealed once and has to open for good is in
+// app/testdata/shared/account.json: SharedCasesTests.cs.
 
 public sealed class AccountKeyTests
 {
     static readonly byte[] KeyBytes = [.. Enumerable.Range(0, 32).Select(i => (byte)i)];
     static readonly AccountKey Key = new(KeyBytes);
     static readonly AccountKey Other = new(new byte[32]);
-
-    // Made once with Node's crypto from the description at the top of account_crypto.swift, not with either app: words "Calculus", rev 3.
-    // When one of these has to change, everything people have on the server can no longer be read.
-    const string Short = "ASIiIiIiIiIiIiIiIpnA8vttRehfNbLgdVOaj7vs+mgolFi9+htv9wdY6+Vwxx7zmDfqChP3TfqFr/v6ETMzMzMzMzMzMzMzM4SDUkajknUs78PJC85Oj0x16jVPqK3s2JQvK7+B0qhr"
-        + "+Wc7spSCzTUZnY8gyDrNoiTalyPXMRt7D656wySRpz59ERbCzyayfpon611yd1boK33k9mYHAqYMjMOmzvwrjysf2PdkmYRz1kYrgrxhm8Tu9TsVWB9hPuicnEqf2w==";
-    const string Packed = "ASIiIiIiIiIiIiIiIpnA8vttRehfNbLgdVOaj7vs+mgolFi9+htv9wdY6+Vwxx7zmDfqChP3TfqFr/v6ETMzMzMzMzMzMzMzM4WDUkTTf/4duDjbfaN4GKSry61RsCye9vw5y+T3tqUA"
-        + "XlowD5cnLNlNNGWjbY77Wx+B9xOQ0oAc2Rg70AjxWQEB3D6iqIcDpHiiBGRYnxl1YQCyK1uQHF6ptqsVuCx7FxNixdx4Rw3Eqs5KcrUOBVtauLj7FZFbh03wpQ==";
 
     static readonly AccountItem Calculus = Item(AccountRef.Words, "Calculus", "epsilon\n", new() { ["title"] = "\"A/B\"" });
 
@@ -57,23 +51,6 @@ public sealed class AccountKeyTests
         Assert.Equal(Convert.ToHexStringLower(HMACSHA256.HashData(Derived("ids"), "words\0Calculus"u8.ToArray())), Key.RecordId(Calculus.Ref));
         Assert.Equal(HMACSHA256.HashData(Derived("key check"), "Lectern"u8.ToArray()), Key.KeyCheck());
         Assert.Equal(RecoveryText(KeyBytes), Key.RecoveryText);
-    }
-
-    [Fact]
-    public void RecordsSealedBeforeStillOpen()
-    {
-        var id = Key.RecordId(Calculus.Ref);
-        Same(Calculus, Key.Open(Convert.FromBase64String(Short), id, 3));
-        var longer = Item(AccountRef.Words, "Calculus", string.Concat(Enumerable.Repeat("derivative\n", 40)), new() { ["title"] = "\"A/B\"" }, rank: 2);
-        Same(longer, Key.Open(Convert.FromBase64String(Packed), id, 3));
-    }
-
-    [Fact]
-    public void TheSameRecordSealedNowIsByteForByteTheSame()
-    {
-        byte[] Filled(byte with, int n) => [.. Enumerable.Repeat(with, n)];
-        var made = Key.SealContents(AccountKey.Pack(Calculus), Calculus.Ref, 3, Filled(0x11, 32), Filled(0x22, 12), Filled(0x33, 12));
-        Assert.Equal(Short, Convert.ToBase64String(made));
     }
 
     [Fact]

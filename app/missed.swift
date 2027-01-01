@@ -231,7 +231,7 @@ func recordingStart(fromName name: String) -> Date? {
 }
 
 func slotSidecar(beside audio: URL) -> URL {
-    audio.deletingPathExtension().appendingPathExtension("slot.json")
+    fileBeside(audio, SlotFile.ending)
 }
 
 func loadSlotSidecar(_ audio: URL) -> [String: String] {
@@ -239,7 +239,7 @@ func loadSlotSidecar(_ audio: URL) -> [String: String] {
     guard let data = try? Data(contentsOf: url),
           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
     var out: [String: String] = [:]
-    for key in ["class", "course", "kind", "room", "scheduled_start"] {
+    for key in [SlotFile.Key.class, SlotFile.Key.course, SlotFile.Key.kind, SlotFile.Key.room, SlotFile.Key.scheduledStart] {
         if let v = obj[key] as? String, !v.trimmingCharacters(in: .whitespaces).isEmpty {
             out[key] = v.trimmingCharacters(in: .whitespaces)
         }
@@ -403,7 +403,7 @@ func libraryRecordings(root: URL = meetingsDir) -> [LibraryRecording] {
     }
     let transcripts = root.appendingPathComponent("Transcripts"), real = root.resolvingSymlinksInPath()
     for url in walkFiles(transcripts) where url.pathExtension == "json" && !url.lastPathComponent.hasSuffix(".fast.json")
-        && url.lastPathComponent != "index.json" && !url.lastPathComponent.hasSuffix(".slot.json") {
+        && url.lastPathComponent != "index.json" && !url.lastPathComponent.hasSuffix(SlotFile.ending) {
         let folder = url.deletingLastPathComponent().lastPathComponent
         guard let read = autoreleasepool(invoking: { readTranscript(url, folder: folder == "Transcripts" ? "" : folder) }) else { continue }
         var sidecar = read.sidecar
