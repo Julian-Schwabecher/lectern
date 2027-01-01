@@ -458,14 +458,15 @@ public sealed class AccountClientTokenTests
     [Fact]
     public async Task ATokenThatIsAboutToRunOutIsRenewedBeforeTheCall()
     {
-        using var server = AccountServerBox.Start(accessSeconds: 2);
+        // Renewed from half its time on. The other half is for a busy test machine: too late, the server refuses it first.
+        using var server = AccountServerBox.Start(accessSeconds: 10);
         if (server is null) return;
         var pc = new AccountPc(server);
         await pc.SignInAsync();
         await server.ForgetCallsAsync();
         for (var i = 0; i < 2; i++)
         {
-            await Task.Delay(1300);
+            await Task.Delay(5500);
             Assert.Equal(1, (await pc.Client.HelloAsync()).Protocol);
         }
         Assert.Equal([("token", 200), ("hello", 200), ("token", 200), ("hello", 200)], await server.CallsAsync());
