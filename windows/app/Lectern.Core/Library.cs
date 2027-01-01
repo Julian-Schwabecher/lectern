@@ -353,7 +353,7 @@ public sealed partial class Library : ILibrary, IDisposable
         {
             try
             {
-                var read = TranscriptReader.Body(TranscriptReader.Bytes(path), entry?.Lecture ?? lecture);
+                var read = TranscriptReader.Reading(path, bytes => TranscriptReader.Body(bytes, entry?.Lecture ?? lecture));
                 string? notes = null;
                 try { if (File.Exists(Notes(path))) notes = Files.ReadText(Notes(path)); }
                 catch (Exception e) when (Files.IsBusy(e)) { }
@@ -399,7 +399,7 @@ public sealed partial class Library : ILibrary, IDisposable
     static void Load(Content content)
     {
         if (content.Search != null) return;
-        try { content.Search = TranscriptSearch.Read(TranscriptReader.Bytes(content.Path)); }
+        try { content.Search = TranscriptReader.Reading(content.Path, TranscriptSearch.Read); }
         catch (Exception e) when (e is JsonException or InvalidOperationException || Files.IsBusy(e)) { }   // read at the next search
     }
 

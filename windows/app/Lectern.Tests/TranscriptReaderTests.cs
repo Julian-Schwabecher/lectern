@@ -50,4 +50,40 @@ public sealed class TranscriptReaderTests : IDisposable
         Assert.Empty(read.Turns[0].Words);
         Assert.Equal(TimeSpan.Zero, read.Lecture.Duration);
     }
+
+    [Fact]
+    public async Task Takes_fields_in_any_order_and_passes_over_what_it_does_not_know()
+    {
+        box.Put("Transcripts/t.json", """
+            {"slides": [{"turn": 4, "marker": "Slides: 1"}], "language": "de", "more": {"turns": [{"text": "not this"}]}, "turns": [
+              7, {"text": "  "},
+              {"words": [{"end": 2, "text": " so ", "start": 1, "odd": [1, {"text": "no"}]}, {"text": "then", "start": "2"}, {"text": "[unclear]", "start": 3}, {"text": ""}, 5],
+               "kept_draft": true, "was": {"by": "me", "text": "sow then"}, "start": 1, "label": "Instructor", "speaker": "Alex", "text": " so then "},
+              {"text": 4}, {"text": "last", "start": 9, "end": null, "words": {"text": "last", "start": 9}, "label": ""}
+             ], "id": "a", "schema_version": 1,
+             "unplaced_edits": [{"do": "name", "name": "Kim"}, {"do": "text", "text": "new", "seen": {"start": 5, "text": "old"}}]}
+            """);
+        var library = await box.Open();
+
+        var read = library.Open(library.Lectures.Single());
+
+        var (one, last) = (read.Turns[0], read.Turns[1]);
+        Assert.Equal(("Alex", "Instructor", 1.0, 1.0, 2), (one.Speaker, one.Label, one.Start, one.End, one.Index));
+        Assert.Equal(("[unclear] so then", " so then ", "sow then"), (one.Text, one.Stored, one.Was));
+        Assert.Equal([new Word("so", 1, 2, true)], one.Words);
+        Assert.Equal(("Speaker", "last", 9.0, 4), (last.Speaker, last.Text, last.End, last.Index));
+        Assert.Null(last.Label);
+        Assert.Empty(last.Words);
+        Assert.Equal(new TimedNote(9, "Slides: 1"), read.Slides.Single());
+        Assert.Equal(("a", "de"), (read.Id, read.Language));
+        Assert.Equal(["Kim"], read.UnplacedNames);
+        Assert.Equal(new UnplacedText(5, "old", "new"), read.UnplacedTexts.Single());
+    }
+
+    [Theory]
+    [InlineData("""{"schema_version": 1, "turns": [{"text": "half"}""")]
+    [InlineData("""{"schema_version": 1, "turns": [{"text": "half"}]} and more""")]
+    public void A_file_that_is_not_whole_is_no_transcript(string json) =>
+        Assert.ThrowsAny<System.Text.Json.JsonException>(() => TranscriptReader.Body(System.Text.Encoding.UTF8.GetBytes(json),
+            new Lecture("a", "a", null, null, TimeSpan.Zero, LectureState.Final, "a.json", null)));
 }
