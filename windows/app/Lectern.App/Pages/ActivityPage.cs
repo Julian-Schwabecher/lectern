@@ -19,6 +19,8 @@ public sealed class ActivityPage : ContentControl, ITicks
     private readonly StackPanel column = new() { MaxWidth = 860, Margin = new(24, 4, 24, 24) };
     /// <summary>What changes while the same things are on the page: progress and what is being done.</summary>
     private readonly List<Action> updates = [];
+    private readonly List<UIElement> page = [];
+    private readonly Dictionary<string, (string Says, UIElement Card, List<Action> Updates)> cards = [];
     private string shown = "";
 
     public ActivityPage(IShell shell)
@@ -30,7 +32,15 @@ public sealed class ActivityPage : ContentControl, ITicks
         this.Live(a => { s.Engine.Changed += a; if (s.Health is { } h) h.Changed += a; if (s.Cloud is { } c) c.Changed += a; },
             a => { s.Engine.Changed -= a; if (s.Health is { } h) h.Changed -= a; if (s.Cloud is { } c) c.Changed -= a; }, Fill);
         void Soon() => Dispatcher.BeginInvoke(() => { if (IsLoaded) Fill(); });
-        void Recorded(RecorderStatus _) => Soon();
+        // Ten times a second it tells a new level, which is not on this page. The time is, in seconds.
+        (RecorderState, double)? heard = null;
+        void Recorded(RecorderStatus now)
+        {
+            var said = (now.State, Math.Floor(now.Elapsed.TotalSeconds));
+            if (said == heard) return;
+            heard = said;
+            Soon();
+        }
         void Chosen(Settings _) => Soon();
         Loaded += (_, _) => { s.Recorder.Changed += Recorded; s.Settings.Changed += Chosen; };
         Unloaded += (_, _) => { s.Recorder.Changed -= Recorded; s.Settings.Changed -= Chosen; };
@@ -66,15 +76,15 @@ public sealed class ActivityPage : ContentControl, ITicks
         var jobs = s.Engine.Jobs.Select((Job, At) => (Job, At)).ToList();
         var recording = s.Recorder.Status.State == RecorderState.Recording;
         var download = s.Engine.Download;
-        column.Children.Clear();
+        page.Clear();
         updates.Clear();
 
-        if (TodayPage.Attention(s.Health, Ui.Button("Open log", OpenLog)) is { } attention) column.Children.Add(attention);
+        if (TodayPage.Attention(s.Health, Ui.Button("Open log", OpenLog)) is { } attention) page.Add(attention);
 
         if (download.Running || download.Error is not null)
         {
             Head("Download");
-            column.Children.Add(Ui.Card(download.Error is null ? Downloading() : Broken()));
+            page.Add(Ui.Card(download.Error is null ? Downloading() : Broken()));
         }
 
         List<UIElement> running = [];
@@ -85,34 +95,34 @@ public sealed class ActivityPage : ContentControl, ITicks
         if (running.Count > 0)
         {
             Head("Now");
-            column.Children.Add(Ui.Card([.. running]));
+            page.Add(Ui.Card([.. running]));
         }
 
         var waiting = jobs.Where(j => j.Job.Stage == JobStage.Waiting).ToList();
         if (waiting.Count > 0)
         {
             Head("Waiting");
-            column.Children.Add(Ui.Card([.. waiting.Select(j =>
+            page.Add(Rows("Waiting", waiting, j =>
             {
                 var row = new Row(Icons.Deadline, j.Job.Name);
                 updates.Add(() => row.About = Current(j.At) is { } job ? Format.Join(job.Since is { } at ? "Arrived " + Ago(at) : null, job.Detail) : "");
                 return row;
-            })]));
+            }));
         }
 
         var failed = jobs.Where(j => j.Job.Stage == JobStage.Failed).ToList();
         if (failed.Count > 0)
         {
             Head("Failed");
-            column.Children.Add(Ui.Card([.. failed.Select(j => Failed(j.At, j.Job))]));
+            page.Add(Rows("Failed", failed, j => Failed(j.At, j.Job)));
         }
 
         Head("Accurate pass");
         var ran = Ui.Text("", "Quiet");
         updates.Add(() => ran.Text = shell.S.Engine.AccurateRan is { } last ? Ago(last) : "Never");
         var lastRun = new Row(Icons.Deadline, "Last run", null, ran);
-        column.Children.Add(Ui.Card(Pass(), lastRun));
-        column.Children.Add(Ui.Text("A second look at each draft. It also writes the final names and the notes.", "Quiet").With(new(0, 8, 0, 0)));
+        page.Add(Ui.Card(Pass(), lastRun));
+        page.Add(Ui.Text("A second look at each draft. It also writes the final names and the notes.", "Quiet").With(new(0, 8, 0, 0)));
 
         var links = new WrapPanel { Margin = new(0, 24, 0, 0) };
         foreach (var button in new[]
@@ -122,14 +132,33 @@ public sealed class ActivityPage : ContentControl, ITicks
             Ui.Button("Log", OpenLog, icon: Icons.Document),
             Ui.Button("Report a problem…", () => Open.Link(Issues), icon: Icons.Open),
         }) links.Children.Add(button.With(new(0, 0, 8, 8)));
-        column.Children.Add(links);
+        page.Add(links);
+
+        // What is still right stays where it is.
+        foreach (var gone in column.Children.Cast<UIElement>().Except(page).ToList()) column.Children.Remove(gone);
+        for (var i = 0; i < page.Count; i++)
+            if (i == column.Children.Count || column.Children[i] != page[i]) column.Children.Insert(i, page[i]);
+    }
+
+    /// <summary>A card with a row for each of these. Hundreds can wait, and a step of the lecture at work changes none of them:
+    /// then it is the same card as before.</summary>
+    private UIElement Rows(string head, List<(Job Job, int At)> jobs, Func<(Job Job, int At), UIElement> row)
+    {
+        var says = string.Join("\n", jobs.Select(j => $"{j.At} {j.Job.Name}"));
+        if (!cards.TryGetValue(head, out var card) || card.Says != says)
+        {
+            var before = updates.Count;
+            cards[head] = card = (says, Ui.Card([.. jobs.Select(row)]), updates[before..]);
+        }
+        else updates.AddRange(card.Updates);
+        return card.Card;
     }
 
     private void Head(string title)
     {
         var text = Ui.Text(title, "SectionTitle");
-        if (column.Children.Count == 0) text.Margin = new(0, 8, 0, 8);
-        column.Children.Add(text);
+        if (page.Count == 0) text.Margin = new(0, 8, 0, 8);
+        page.Add(text);
     }
 
     private Job? Current(int at) => shell.S.Engine.Jobs.ElementAtOrDefault(at);
