@@ -239,9 +239,13 @@ internal static partial class TimetableText
     /// <summary>What to keep of a timetable (the Mac's timetableText): the lines of a weekly grid, so it still parses after the picture itself is gone, or the
     /// text as it was. null when there is no class in it. A large picture takes seconds, so call this off the window's thread.</summary>
     internal static string? TextToKeep(string text, IReadOnlyList<OcrBox> boxes, Picture? image, DateTime start, IReadOnlyList<Nickname> nicknames, IReadOnlyDictionary<string, string> classes,
+        IReadOnlyList<EventName>? events = null) =>
+        TextToKeep(text, GridText(boxes, image, classes), start, nicknames, classes, events);
+
+    /// <summary>The same where the grid is known already, or known to be none.</summary>
+    internal static string? TextToKeep(string text, string? grid, DateTime start, IReadOnlyList<Nickname> nicknames, IReadOnlyDictionary<string, string> classes,
         IReadOnlyList<EventName>? events = null)
     {
-        var grid = GridText(boxes, image, classes);
         text = MonthFirst(NormalizeSchedule(text), start);
         if (FirstSlots(new UploadedText(text), grid, start, nicknames, classes, events: events).Count == 0) return null;
         var lent = grid is null ? null : StandIns(new UploadedText(grid, null), null, start, nicknames, classes, events);
