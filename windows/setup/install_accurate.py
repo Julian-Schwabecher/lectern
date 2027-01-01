@@ -47,7 +47,8 @@ class Which(InstallCommand):
     def run(self, options, args):
         session = self.get_default_session(options)
         finder = self._build_package_finder(options, session)
-        needs = [n for n in self.get_requirements(args, options, finder, session) if n.match_markers()]
+        # A constraint from the user's own pip settings is in here too, and is no package of ours.
+        needs = [n for n in self.get_requirements(args, options, finder, session) if n.match_markers() and not n.constraint]
         with ThreadPoolExecutor(8) as pool:  # the finder keeps the answers
             list(pool.map(finder.find_all_candidates, [n.name for n in needs]))
         files = []
@@ -190,7 +191,9 @@ def install(base: Path) -> None:
         name, url, sha = item["name"], item["url"], item["sha256"]
         if not sha:
             raise Problem(f"the server names no SHA-256 for {name}")
-        if item["listed"] and sha not in item["listed"]:
+        if not item["listed"]:  # pip's own install refuses this too, once one package has a hash
+            raise Problem(f"the list names no SHA-256 for {name}")
+        if sha not in item["listed"]:
             raise Problem(f"the server has another {name} than the one in the list")
         files.append((name, url, sha))
     with ThreadPoolExecutor(8) as pool:
