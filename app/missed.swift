@@ -248,7 +248,8 @@ func recordingStart(fromName name: String) -> Date? {
     guard stem.count >= 16, stem.dropFirst(16).first?.isNumber != true else { return nil }
     let text = String(stem.prefix(16))
     // Lectern's own names are in the last format parseFlexibleDate would try.
-    return keptDate(text) { localDateFormatters.last?.date(from: text) } ?? parseFlexibleDate(text)
+    // Kept apart from what parseFlexibleDate keeps, whose texts never begin with a line break.
+    return keptDate("\n" + text) { localDateFormatters.last?.date(from: text) ?? parseFlexibleDate(text) }
 }
 
 func slotSidecar(beside audio: URL) -> URL {
@@ -635,6 +636,8 @@ func selftestMissed(_ folder: URL, out: URL) {
         let moved = TimeZone.current.secondsFromGMT(for: after) - home.secondsFromGMT(for: before)
         payload["moved"] = moved != 0 && before.timeIntervalSince(after) == Double(moved)
     }
+    // Another app writes the start in another way. It is read the first time and when it was read before.
+    payload["otherNames"] = ["2026-10-22T14:10 Calc.m4a", "2026-10-22T14:10 Calc.m4a", "2026-10-22 14.10 Calc.m4a"].map { recordingStart(fromName: $0).map { stamp($0, "HH:mm") } ?? "none" }.joined(separator: " ")
     if let d = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) {
         try? d.write(to: out)
     }
