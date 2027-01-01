@@ -5878,7 +5878,11 @@ def rename_lecture(j: Path, new: str) -> Path:
     for f in REMOTE_JOBS.glob("*.json") if REMOTE_JOBS.is_dir() else []:
         fix_json(f, lambda job: job.get("draft") == str(j) and not job.update(draft=str(nj)))
     for o in folder.glob("*.json"):
-        if o != j and (read_lecture(o) or {}).get("alternate_of") == old:
+        try:   # a class has megabytes of these, and hardly any has the field. To look for its name takes no time
+            may_be = o != j and b'"alternate_of"' in o.read_bytes()
+        except OSError:
+            continue
+        if may_be and (read_lecture(o) or {}).get("alternate_of") == old:
             fix_json(o, lambda od: not od.update(alternate_of=new))
             page = o.with_suffix(".md")
             if page.exists():
