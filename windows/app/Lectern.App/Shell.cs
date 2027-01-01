@@ -14,6 +14,8 @@ public sealed class Shell : IDisposable
     public Shell(Services services)
     {
         var app = Application.Current;
+        // Today asks for it a moment from now. The first answer takes a look at every recording, so it is under way by then.
+        Task.Run(() => services.Schedule.Missed);
         Theme.Follow(app);
         AppIcon.Shortcuts = true;   // the real app: its shortcuts take the chosen colour
         _window = new MainWindow(services);

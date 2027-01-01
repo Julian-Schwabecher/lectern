@@ -1,6 +1,5 @@
 // Hand over lectures: a class's transcripts in one text file, for the study tools students already use (Gemini Notebook,
 // ChatGPT, Claude). The port of hand_over.swift: the same words in the same bytes. The transcripts are only read.
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -202,19 +201,13 @@ public static partial class HandOver
 
     static int Natural(string a, string b) => CultureInfo.InvariantCulture.CompareInfo.Compare(a, b, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
 
-    static readonly ConcurrentDictionary<string, ((DateTime, long) Stamp, TranscriptHead? Head)> Heads = new();
-
+    /// <summary>The library has read it already, mostly.</summary>
     static TranscriptHead? Head(string json)
     {
         try
         {
             var info = new FileInfo(json);
-            if (!info.Exists) return null;
-            var stamp = (info.LastWriteTimeUtc, info.Length);
-            if (Heads.TryGetValue(json, out var had) && had.Stamp == stamp) return had.Head;
-            var head = TranscriptReader.Head(TranscriptReader.Bytes(json));
-            Heads[json] = (stamp, head);
-            return head;
+            return info.Exists && TranscriptReader.Head(info) is { IsTranscript: true } head ? head : null;
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException || Files.IsBusy(e)) { return null; }
     }

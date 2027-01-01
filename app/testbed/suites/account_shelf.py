@@ -197,6 +197,41 @@ def twice(box: Box) -> tuple[Mac, str, dict]:
     return a, key, item
 
 
+@case("account_shelf", "the-short-ways")
+def the_short_ways(box: Box):
+    "What the helper leaves out to be fast changes nothing: the JSON it writes, the rank and the mark it gives, and which file it takes for a lecture."
+    mac = Mac(box, "a")
+    first, second = full(mac), full(mac, stem="2026-11-05 10.10 Physics", cls="Physics", status="draft")
+    got = mac.box.python(r"""
+import account_shelf as a
+odd = [{}, [], [[]], [{}], {"a": {}}, None, True, False, [True, None, 1, -0.0, 1e400, -1e400, float("nan"), 1e-9, 1e22, 2.5, 10**40],
+       "\ud83d\ude00 \udc80 \n\"\\ \u2028 ü", {"": [{"x": []}, "", 0]}]
+wrong = [repr(v) for v in odd if a.indented(v) != json.dumps(v, indent=2)]
+shelf = a.Shelf()
+shelf.list()
+for key, j in shelf.where.items():
+    d = json.loads(j.read_text())
+    if a.indented(d) != json.dumps(d, indent=2):
+        wrong.append(f"the JSON of {j.stem}")
+    item = shelf.read_at(j, key)[0]
+    if a.answer(shelf, {"do": "read", "ref": {"kind": "lecture", "id": key}}) != {"item": a.packed(item)}:
+        wrong.append(f"what is sent of {j.stem}")
+    if shelf.known["chosen"][key]["text"] != a.Shelf.text_mark(item):
+        wrong.append(f"the mark of {j.stem}")
+# Another lecture in the place of the first one, after it was looked at.
+(one, here), (two, there) = shelf.where.items()
+text = there.read_text()
+there.unlink()
+here.write_text(text)
+if shelf.find(one) is not None:
+    wrong.append("a file that is another lecture now was taken for the first one")
+if shelf.find(two) != here:
+    wrong.append("the lecture was not found in its new place")
+out({"wrong": wrong, "ids": sorted([one, two])})
+""", env=mac.env)
+    same(got, {"wrong": [], "ids": sorted([first, second])}, "what came out otherwise")
+
+
 @case("account_shelf", "two-files-with-one-id")
 def two_with_one_id(box: Box):
     "Of two files with one id the lecture stays the one it was, also under a longer name. When it is gone, the old copy doesn't take its place."

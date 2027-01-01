@@ -11,7 +11,8 @@ namespace Lectern.App.Main;
 /// <summary>The last seconds of sound as bars. Without animation effects it is one bar that only changes its length.</summary>
 public sealed class LevelMeter : FrameworkElement
 {
-    private readonly double[] levels = new double[48];
+    public const int Bars = 48;
+    private readonly double[] levels = new double[Bars];
     private int next;
 
     public LevelMeter()
@@ -21,6 +22,9 @@ public sealed class LevelMeter : FrameworkElement
         AutomationProperties.SetName(this, "Sound level");
         SnapsToDevicePixels = true;
     }
+
+    /// <summary>The oldest first.</summary>
+    internal IReadOnlyList<double> Levels => [.. levels.Select((_, i) => levels[(next + i) % Bars])];
 
     public void Add(double level)
     {
@@ -160,8 +164,30 @@ public sealed class RecordingCard : ContentControl
         };
         var s = shell.S;
         this.Live(a => { s.Library.Changed += a; s.Schedule.Changed += a; s.Engine.Changed += a; }, a => { s.Library.Changed -= a; s.Schedule.Changed -= a; s.Engine.Changed -= a; }, Fill);
-        Loaded += (_, _) => { s.Recorder.Changed += OnStatus; Show(s.Recorder.Status); };
-        Unloaded += (_, _) => s.Recorder.Changed -= OnStatus;
+        Window? window = null;
+        void Look(object? sender, EventArgs e)
+        {
+            var now = IsVisible && window is not { WindowState: System.Windows.WindowState.Minimized };
+            if (now == seen) return;
+            seen = now;
+            if (now && IsLoaded) Show(s.Recorder.Status);   // right at once, before it is drawn
+        }
+        IsVisibleChanged += (_, _) => Look(null, EventArgs.Empty);
+        Loaded += (_, _) =>
+        {
+            window = Window.GetWindow(this);
+            if (window is not null) window.StateChanged += Look;
+            Look(null, EventArgs.Empty);
+            s.Recorder.Changed += OnStatus;
+            var status = s.Recorder.Status;
+            Hear(status);
+            Show(status);
+        };
+        Unloaded += (_, _) =>
+        {
+            s.Recorder.Changed -= OnStatus;
+            if (window is not null) window.StateChanged -= Look;
+        };
     }
 
     /// <summary>null: the class on now, or named after what is said.</summary>
@@ -213,7 +239,31 @@ public sealed class RecordingCard : ContentControl
         detail.Visibility = about == "" ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void OnStatus(RecorderStatus status) => Dispatcher.BeginInvoke(() => { if (IsLoaded) Show(status); });
+    private static bool On(RecorderStatus status) => status.State is RecorderState.Recording or RecorderState.Starting or RecorderState.Saving;
+
+    // A window that is closed, minimized or behind another page stays loaded. Ten times a second nobody would see what changes.
+    private volatile bool seen;
+    private readonly Queue<double> heard = new();   // levels the meter does not have yet; also the lock for `last`
+    private RecorderStatus? last;
+
+    /// <summary>Whether it says something new, beside the time and the level.</summary>
+    private bool Hear(RecorderStatus status)
+    {
+        lock (heard)
+        {
+            if (On(status)) heard.Enqueue(status.Level);
+            if (heard.Count > LevelMeter.Bars) heard.Dequeue();
+            var before = last;
+            last = status;
+            return before is null || before.State != status.State || before.Title != status.Title || before.Warning != status.Warning;
+        }
+    }
+
+    /// <summary>On the recorder's threads. A warning is announced at once, also when the window is not seen.</summary>
+    private void OnStatus(RecorderStatus status)
+    {
+        if (Hear(status) || seen) Dispatcher.BeginInvoke(() => { if (IsLoaded) Show(status); });
+    }
 
     private async Task AddSlides()
     {
@@ -227,19 +277,24 @@ public sealed class RecordingCard : ContentControl
     }
 
     private int shownMarks = -1;
+    private RecorderState? shown;
     private void Show(RecorderStatus status)
     {
-        var on = status.State is RecorderState.Recording or RecorderState.Starting or RecorderState.Saving;
+        var on = On(status);
         idle.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         running.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (!on) { shownMarks = -1; return; }
-        from.Text = status.State switch { RecorderState.Starting => "Starting…", RecorderState.Saving => "Saving…", _ => "● Recording" };
-        from.SetResourceReference(TextBlock.ForegroundProperty, status.State == RecorderState.Recording ? "RecordTextBrush" : "TextFillColorSecondaryBrush");
+        if (status.State != shown)
+        {
+            shown = status.State;
+            from.Text = status.State switch { RecorderState.Starting => "Starting…", RecorderState.Saving => "Saving…", _ => "● Recording" };
+            from.SetResourceReference(TextBlock.ForegroundProperty, status.State == RecorderState.Recording ? "RecordTextBrush" : "TextFillColorSecondaryBrush");
+            stop.IsEnabled = marks.IsEnabled = status.State == RecorderState.Recording;
+        }
         name.Text = string.IsNullOrEmpty(status.Title) ? Automatic : status.Title;
         name.ToolTip = name.Text;
         clock.Text = Format.Time(status.Elapsed.TotalSeconds);
-        level.Add(status.Level);
-        stop.IsEnabled = marks.IsEnabled = status.State == RecorderState.Recording;
+        lock (heard) while (heard.TryDequeue(out var one)) level.Add(one);
         if ((status.Warning ?? "") != warning.Text)
         {
             warning.Text = status.Warning ?? "";

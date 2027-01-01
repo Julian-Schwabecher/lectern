@@ -43,8 +43,19 @@ public sealed class NavigationPane : ContentControl
         grid.Children.Add(top.At(0, 1));
         grid.Children.Add(bottom.With(new(0, 4, 0, 8)).At(0, 2));
         Content = grid;
-        this.Live(a => { shell.S.Library.Changed += a; shell.S.Engine.Changed += a; }, a => { shell.S.Library.Changed -= a; shell.S.Engine.Changed -= a; }, Fill);
+        this.Live(a => { shell.S.Library.Changed += a; shell.S.Engine.Changed += a; }, a => { shell.S.Library.Changed -= a; shell.S.Engine.Changed -= a; }, () => { if (Says() != shown) Fill(); });
         Fill();
+    }
+
+    private string shown = "";
+    /// <summary>What the library and the engine have to say here. The engine speaks several times a second while it downloads, and
+    /// hardly ever about this.</summary>
+    private string Says()
+    {
+        var (library, jobs) = (shell.S.Library, shell.S.Engine.Jobs);
+        var counts = library.Lectures.CountBy(l => l.Class ?? "").ToDictionary();
+        return string.Join("\n", [$"{jobs.Count(j => j.Stage == JobStage.Failed)} {jobs.Count(j => j.Stage is JobStage.Draft or JobStage.Accurate)} {library.Lectures.Count} {counts.GetValueOrDefault("")}",
+            .. library.Classes.Select(c => $"{c} {counts.GetValueOrDefault(c)}")]);
     }
 
     public void Toggle()
@@ -72,6 +83,7 @@ public sealed class NavigationPane : ContentControl
 
     public void Fill()
     {
+        shown = Says();
         var focus = top.IsKeyboardFocusWithin;
         picking = true;
         Width = Closed ? 52 : 232;
@@ -90,7 +102,7 @@ public sealed class NavigationPane : ContentControl
         foreach (var cls in library.Classes)
         {
             var item = Item(top, PageKey.Lectures, cls, Ui.Dot(cls), cls, $"{library.Lectures.Count(l => l.Class == cls)}");
-            item.ContextMenu = ClassMenu.Of(shell, cls);
+            ClassMenu.On(item, shell, cls);
         }
         var unsorted = library.Lectures.Count(l => string.IsNullOrEmpty(l.Class));
         if (unsorted > 0) Item(top, PageKey.Lectures, "", Ui.Dot(null), "Unsorted", $"{unsorted}");

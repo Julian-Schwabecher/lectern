@@ -332,6 +332,20 @@ def missed_transcript(box: Box):
     same(["Draft" in dumps[n]["rows"][0] for n in ("draft", "final")], [True, False], "whether its row says Draft")
 
 
+@case("jobs", "schedule-kept-between-refreshes")
+def schedule_kept(box: Box):
+    "Schedule is left alone by a refresh that found nothing new, and is right again after one that did, and after a click on another week."
+    held, upload = weekly(box, 1, 2, 3)
+    talk = box.meetings / f"Transcripts/Calculus/{held[0]:%Y-%m-%d %H.%M} Calculus.json"
+    late = box.write("late.json", transcript("the lecture", **{"class": "Calculus"}))
+    dumps = drive(box, *upload, "page Schedule", "hold-page", "refresh", "page Today", "page Schedule", "same-page", "dump missed",
+                  f"shell mkdir -p '{talk.parent}' && mv '{late}' '{talk}'", "refresh", "new-page", "dump recorded",
+                  "hold-page", "click Next week", "new-page", "dump next", "hold-page", "refresh", "same-page", "click This week", "new-page", "dump this")
+    same([missed_days(dumps[n]) for n in ("missed", "recorded")], [[held[0].day], []], "the marked days")
+    expect("This week" in behind(dumps["next"]), "the week after this one has no way back")
+    same(behind(dumps["this"]), behind(dumps["recorded"]), "Schedule after going to the next week and back")
+
+
 @case("jobs", "missed-outside-the-term")
 def missed_term(box: Box):
     "A class before the first day of classes or after the last one was not missed."

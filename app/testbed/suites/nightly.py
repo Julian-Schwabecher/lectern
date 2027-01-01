@@ -2071,6 +2071,41 @@ for repo, asks, again in ((COHERE, [COHERE_ASKS], None),   # it has no repetitio
         same(got, [[["Hello.", None]], [[again, None]], [256 << 20, repo, *asks]], "the answers, and what the model was given")
 
 
+@case("nightly", "speakers-asked-once")
+def speakers_once(box: Box):
+    "The accurate pass takes who spoke when from the draft, which asked the speaker model about the same sound. It asks again when the recording is another one, when the speaker model is, and when the answer is damaged or gone."
+    asked = lambda: sum(c["argv"][0] in ("process", "nemotron3-diarize") for c in box.calls("fluidaudiocli"))
+    kept = lambda: list((box.caches / "meeting-transcriber-speakers").glob("*.json"))
+    answers = ("import json, sys, tempfile\nfrom pathlib import Path\nimport transcribe_meetings as t\n"
+               "out([[s.speaker, s.start, s.end] for s in t.diarize(Path(sys.argv[1]), Path(tempfile.mkdtemp()), json.loads(sys.argv[2]))])")
+    box.json("work/models.json", {"fast": "v2", "accurate": "cohere2"})
+    course(box)
+    box.plan("fluidaudiocli", {"text": "Today we define the derivative.", "segments": [["1", 0, 2], ["2", 2, 6]]})
+    box.pipeline(tone(box.inbox / f"{STEM}.m4a", 6), env=NIGHT)
+    same((asked(), len(kept())), (1, 1), "after the draft")
+    night(box)
+    same((sorted(load_json(j)["status"] for j in (box.transcripts / "Calculus").glob("*.json")), asked()), (["accurate", "draft"], 1), "after the accurate pass")
+    one, two, want = tone(box.root / "one.wav", 2), tone(box.root / "two.wav", 3), [["1", 0, 2], ["2", 2, 6]]
+    for name, sound, people, more, env in (("another recording", one, None, 1, None), ("the same one", one, None, 0, None), ("a headcount", one, 2, 1, None),
+                                           ("a third recording", two, None, 1, None), ("another program", two, None, 1, {"FLUIDAUDIO_BIN": "other"}), ("another model", two, None, 1, None),
+                                           ("the same model", two, None, 0, None), ("the other kind of model", two, None, 1, {"DIARIZER": "nemotron"})):
+        if name == "another model":
+            box.write("fluid-models/speaker-diarization/Embedding.mlmodelc/weights/weight.bin", "other weights")
+        if env and "DIARIZER" in env:
+            box.put_fluid_model("nemotron-3-diarization", ("monolithic/v2/Nemotron3Diarizer_offline",), ("learnable_sil_emb.bin",))
+        if env and "FLUIDAUDIO_BIN" in env:
+            other = box.write("other-fluid", "#!/bin/zsh -f\nexec fluidaudiocli \"$@\"\n")
+            other.chmod(0o755)
+            env = {"FLUIDAUDIO_BIN": str(other)}
+        before = asked()
+        same(box.python(answers, str(sound), json.dumps(people), env=env), want, f"who speaks when: {name}")
+        same(asked() - before, more, f"times the speaker model ran: {name}")
+    for f in kept():
+        f.write_text('[["1", 0')
+    before = asked()
+    same((box.python(answers, str(one), "null"), asked() - before), (want, 1), "where the answer is damaged")
+
+
 @case("nightly", "worker-clips-together")
 def worker_together(box: Box):
     "Cohere writes down up to eight clips at once, in the lecture's language: each gets its own text wherever it ends, and a batch that fails, a clip on its own and one that is too long are read one by one."

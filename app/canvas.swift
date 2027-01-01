@@ -201,12 +201,35 @@ func unzipText(_ archive: URL, _ member: String) -> String? {
     return String(data: data, encoding: .utf8)
 }
 
+/// The slides of a PowerPoint file, in one go: starting unzip for each slide took far longer than reading them. nil when
+/// unzip could not do that, because the file is damaged or has no slides.
+private func slidesAtOnce(_ archive: URL) -> [String]? {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lectern-slides-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+    p.arguments = ["-qq", "-o", archive.path, "ppt/slides/slide*.xml", "-d", folder.path]
+    p.standardInput = FileHandle.nullDevice
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    let ended = DispatchSemaphore(value: 0)   // waitUntilExit would let the window's timers run in between
+    p.terminationHandler = { _ in ended.signal() }
+    do { try p.run() } catch { return nil }
+    ended.wait()
+    guard p.terminationStatus == 0 else { return nil }
+    var slides: [String] = []
+    while slides.count < 40, let data = try? Data(contentsOf: folder.appendingPathComponent("ppt/slides/slide\(slides.count + 1).xml")),
+          let xml = String(data: data, encoding: .utf8) { slides.append(xml) }
+    return slides
+}
+
 func canvasOfficeText(_ url: URL) -> String {
     let ext = url.pathExtension.lowercased()
     if ext == "docx" {
         return canvasStripHTML(unzipText(url, "word/document.xml") ?? "")
     }
     if ext == "pptx" {
+        if let slides = slidesAtOnce(url) { return slides.map(canvasStripHTML).joined(separator: "\n") }
         var chunks: [String] = []
         for i in 1...40 {
             guard let xml = unzipText(url, "ppt/slides/slide\(i).xml") else { break }
@@ -483,7 +506,7 @@ func canvasCourseDocuments(origin: URL, token: String, course: CanvasCourse) -> 
                 : canvasPlace(resources, stored, used: &usedResources)
             do { try canvasDownload(url, token: token, dest: dest) } catch { continue }
             n += 1
-            let text = canvasFileText(dest)
+            let text = documentText(dest)
             if text.isEmpty { continue }
             let syllabusName = name.lowercased().contains("syllabus")
             chunks.append(DocumentChunk(source: syllabusName ? .syllabus : .canvas, name: dest.lastPathComponent, text: text))

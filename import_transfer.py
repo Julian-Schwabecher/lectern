@@ -15,6 +15,7 @@ import bisect
 import codecs
 import csv
 import errno
+import functools
 import html
 import io
 import json
@@ -180,9 +181,12 @@ def _cue_seconds(clock: str, loose: bool) -> float:
 
 def _plain(text: str) -> str:
     """A line without tags, entities and marks that are not seen. "x < 3" is not a tag."""
-    text = _TAG.sub("", _WORD_TIME.sub("", re.sub(r"\[br\]|<br\s*/?>", " ", text, flags=re.I)))
-    text = re.sub(r"&(?:#\d+|#x[0-9a-f]+|[a-z]\w+);", lambda m: html.unescape(m.group()), text, flags=re.I)
-    text = re.sub(r"\[(?:BLANK_AUDIO|SPEAKER_TURN)\]", "", text)
+    if "<" in text or "[" in text or "{" in text:   # nearly all lines have none, and there are many
+        text = _TAG.sub("", _WORD_TIME.sub("", re.sub(r"\[br\]|<br\s*/?>", " ", text, flags=re.I)))
+    if "&" in text:
+        text = re.sub(r"&(?:#\d+|#x[0-9a-f]+|[a-z]\w+);", lambda m: html.unescape(m.group()), text, flags=re.I)
+    if "[" in text:
+        text = re.sub(r"\[(?:BLANK_AUDIO|SPEAKER_TURN)\]", "", text)
     return " ".join(re.sub("[\u200b\u200e\u200f\u2060\ufeff]", "", text).split())
 
 
@@ -602,12 +606,16 @@ def _bare_line(line: str) -> str:
         line = re.sub(r"~~(.*?)~~", r"\1", line)
     if "WATCH: http" in line:
         line = _NOT_SAID_PART.sub("", line)
-    line = re.sub(rf"^#{{1,6}}\s+(?=[\[(]?{_T}[\])]?$)", "", re.sub(r"\s*\\$", "", line))
-    line = re.sub(rf"^({_T}\s*[-–—]\s*{_T})\t([^\t]+)\t", r"\1 \2: ", line)  # NVivo's columns
-    spoken = re.match(r"^(\S.{0,80}?) (?:(\d+) hours? )?(\d+) minutes? (\d+) seconds?$", line)  # Teams, copied from its window
+    if line.endswith("\\"):
+        line = re.sub(r"\s*\\$", "", line)
+    if line.startswith("#"):
+        line = re.sub(rf"^#{{1,6}}\s+(?=[\[(]?{_T}[\])]?$)", "", line)
+    if "\t" in line:
+        line = re.sub(rf"^({_T}\s*[-–—]\s*{_T})\t([^\t]+)\t", r"\1 \2: ", line)  # NVivo's columns
+    spoken = line.endswith(("second", "seconds")) and re.match(r"^(\S.{0,80}?) (?:(\d+) hours? )?(\d+) minutes? (\d+) seconds?$", line)  # Teams, copied from its window
     if spoken and _name_like(spoken[1]):
         line = f"{spoken[1]}  {spoken[2] or 0}:{int(spoken[3]):02}:{int(spoken[4]):02}"
-    return "" if re.fullmatch(r"page \d+ of \d+", line, re.I) else line
+    return "" if line[:1] in ("p", "P") and re.fullmatch(r"page \d+ of \d+", line, re.I) else line
 
 
 def _without_header(lines: list[str], timed: dict[int, Said]) -> None:
@@ -987,10 +995,16 @@ def split_title(stem: str) -> tuple[str, str]:
 def pair_keys(path: Path) -> list[tuple[str, str]]:
     """What the files of one lecture have in common: a title and the number of a copy, or the moment that Zoom's have
     in their names. A transcript can have two: "jane.de.txt" is that of "jane.de.m4a", or the German one of "jane.m4a"."""
+    return list(_pair_keys(path.name))
+
+
+@functools.lru_cache(maxsize=None)   # an import looks at each name in the Inbox again for every lecture
+def _pair_keys(name: str) -> tuple[tuple[str, str], ...]:
+    path = Path(name)
     if zoom := _ZOOM_GMT.search(path.stem):
         name = _DOC_END.sub("", path.stem) if is_companion(path) else path.stem
         copy, moment = split_title(name)[1], path.stem[:zoom.end()].lower()
-        return [(moment, dup) for dup in dict.fromkeys(["", copy] if is_companion(path) else [copy])]
+        return tuple((moment, dup) for dup in dict.fromkeys(["", copy] if is_companion(path) else [copy]))
     keys, stem, dup = [], path.stem, ""
     while True:
         title, inner = split_title(stem)
@@ -998,7 +1012,7 @@ def pair_keys(path: Path) -> list[tuple[str, str]]:
         m = re.match(r"^(.*?)\s*(\(\d{1,3}\)(?: \(\d{1,3}\))*)$", stem)  # a copy can have been copied again: "(1) (2)"
         cut = _DOC_END.sub("", m[1] if m else stem) if is_companion(path) else ""
         if not cut or cut == (m[1] if m else stem):
-            return list(dict.fromkeys(keys))
+            return tuple(dict.fromkeys(keys))
         stem, dup = cut, f"{m[2] if m else ''} {dup}".strip()
 
 
@@ -1147,6 +1161,18 @@ def _read_words(path: Path) -> Words:
     elif not any(s.start is not None or s.speaker for s in said) and _A_SUMMARY.search(raw):
         kind = "summary"
     return Words(raw, said, kind, clock or None)
+
+
+def _read_ahead(paths: list[Path]) -> None:
+    """Reads the Word files among these, several at once: almost all of the time is spent waiting for textutil, which is
+    started for each. What goes wrong is left for whoever reads that file next. Windows starts nothing for them."""
+    documents = [p for p in paths if p.suffix.lower() in (".docx", ".doc", ".rtf") and is_companion(p)]
+    if osdep.WINDOWS or len(documents) < 2:
+        return
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(min(8, os.cpu_count() or 4)) as pool:
+        for reading in [pool.submit(read_words, p) for p in documents]:
+            reading.exception()
 
 
 def doc_text(path: Path) -> str:
@@ -1592,9 +1618,9 @@ def _groups(folder: Path, members: list[Path], beside: set[Path] = frozenset()) 
     # Teams puts the start into the recording's name and not into the transcript's, and Google Meet's two
     # can be some minutes apart.
     for g in [g for g in groups if talk(g)]:
-        same = [a for a in groups if silent(a) and a.title.lower() == g.title.lower() and (a.start or a.dup == g.dup) and _same_day(a, g)
+        same = [a for a in groups if a.title.lower() == g.title.lower() and (a.start or a.dup == g.dup) and silent(a) and _same_day(a, g)
                 and not ((a.nameless or g.nameless) and beside & {*a.audio, *g.docs})]
-        if len(same) == 1 and sum(talk(b) and b.title.lower() == g.title.lower() and _same_day(same[0], b) for b in groups) == 1:
+        if len(same) == 1 and sum(b.title.lower() == g.title.lower() and talk(b) and _same_day(same[0], b) for b in groups) == 1:
             join(same[0], g)
     # A folder with one recording and one transcript, whatever they are called, unless something speaks against it.
     alone, texts = [g for g in groups if g.audio], [g for g in groups if talk(g)]
@@ -1647,6 +1673,7 @@ def _lecture(g: _Group, source: str) -> LectureDraft:
 def make_plan(export: Export, source: str = "auto") -> dict:
     """The lectures in an export, and what fits nowhere."""
     forced = source if source in SOURCES else "auto"
+    _read_ahead(export.files)
     detected = detect_source(export.files, forced)
     folders: dict[Path, list[Path]] = {}
     for p in export.files:
@@ -1746,6 +1773,13 @@ def apply_pairings(plan: dict, pairings: dict | None, find=lambda path: path) ->
     return plan
 
 
+@functools.lru_cache(maxsize=None)
+def _in_the_way(name: str) -> tuple[bool, frozenset]:
+    """Whether a file in the Inbox is a recording, and by what it is paired. Nothing for one that is never paired."""
+    sound = is_audio(Path(name))
+    return sound, frozenset(_pair_keys(name) if sound or is_companion(Path(name)) else ())
+
+
 def unique_dest(folder: Path, name: str) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     dest = folder / name
@@ -1797,14 +1831,14 @@ def land(lec: dict, inbox: Path, source: str = "auto") -> dict:
     inbox.mkdir(parents=True, exist_ok=True)
     names = _landing_names(lec)
     audio = Path(lec["audio"]) if lec.get("audio") else None
-    here = [p for p in inbox.iterdir() if is_audio(p) or is_companion(p)]
+    here = [_in_the_way(name) for name in os.listdir(inbox)]
     n = 1
     while True:
         dests = {p: inbox / (name if n == 1 else f"{Path(name).stem} ({n}){Path(name).suffix}") for p, name in names.items()}
         keys = {pair_key(d) for d in dests.values()}
         job = None if audio else inbox / f"{dests[Path(lec['transcript'])].stem}{IMPORT_JOB_SUFFIX}"
         if not any(d.exists() for d in filter(None, (*dests.values(), job))) and not (
-                audio and any(keys & {*pair_keys(p)} and (is_audio(p) or len(dests) > 1) for p in here)):
+                audio and any(keys & theirs and (sound or len(dests) > 1) for sound, theirs in here)):
             break
         n += 1
     at = {key: str(dests[Path(lec[key])]) if lec.get(key) else None for key in ("audio", "transcript", "summary")}

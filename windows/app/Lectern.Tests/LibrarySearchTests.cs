@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Lectern.Core;
 using Xunit;
@@ -76,6 +78,41 @@ public sealed class LibrarySearchTests(ITestOutputHelper output) : IDisposable
 
         Assert.Empty(library.Search("first"));
         Assert.Equal(3, library.Search("second").Single().Time);
+    }
+
+    /// <summary>The first word said and when, for a file with these turns.</summary>
+    static IEnumerable<(double, string)> Found(string json, string term) =>
+        TranscriptSearch.Read(Encoding.UTF8.GetBytes(json)).Hits([term], [Encoding.UTF8.GetBytes(term)]);
+
+    [Theory]
+    // Fields in any order, unknown ones with the same names inside, and names with escapes.
+    [InlineData("""{"more": {"turns": [{"text": "wave"}]}, "turns": [{"words": [{"end": 2, "start": 1, "text": "the"}, {"text": "wave", "start": 2}], "was": {"text": "x", "start": 9}, "t\u0065xt": "the wave", "start": 1}]}""", 2, "the wave")]
+    // Not a time for each word: the turn's own counts.
+    [InlineData("""{"turns": [{"start": 7, "text": "the wave", "words": [{"text": "wave", "start": 8}]}]}""", 7, "the wave")]
+    [InlineData("""{"turns": [{"start": 7, "text": "the wave", "words": {"start": 1}}]}""", 7, "the wave")]
+    [InlineData("""{"turns": [{"start": 7, "text": "the wave", "words": [{"text": "the", "start": 7}, {"text": "wave", "start": "8"}]}]}""", 7, "the wave")]
+    // The draft's words, said to be unclear.
+    [InlineData("""{"turns": [{"start": 7, "text": "the wave", "kept_draft": true, "words": [{"text": "[unclear]", "start": 7}, {"text": "the", "start": 8}, {"text": "wave", "start": 9}]}]}""", 9, "[unclear] the wave")]
+    // What is no turn, turns without text, spaces, a second list of turns.
+    [InlineData("""\uFEFF{"turns": [3, null, ["wave"], {"text": 4}, {"text": " "}, {"start": null, "text": " the \n  wave "}], "id": "a"}""", 0, "the wave")]
+    [InlineData("""{"turns": [{"start": 1, "text": "an old wave"}], "turns": [{"start": 2, "text": "wave"}]}""", 2, "wave")]
+    public void Reads_any_file_that_is_whole(string json, double at, string text) =>
+        Assert.Equal([(at, text)], Found(json.Replace("\\uFEFF", "\uFEFF"), "wave"));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("""{"turns": [{"start": 1, "text": "wave"}""")]
+    [InlineData("""{"turns": [{"start": 1, "text": "wave"}]""")]
+    [InlineData("""{"turns": [{"start": 1, "text": "wave"}]} {""")]
+    [InlineData("""{"turns": [{"start": 1, "text": "wave" "words": []}]}""")]
+    public void A_file_that_is_not_whole_is_left_for_the_next_search(string json) =>
+        Assert.ThrowsAny<JsonException>(() => TranscriptSearch.Read(Encoding.UTF8.GetBytes(json)));
+
+    [Fact]
+    public void JSON_that_is_no_transcript_says_nothing()
+    {
+        Assert.Empty(Found("[1, {}]", "wave"));
+        Assert.Empty(Found("""{"turns": "wave"}""", "wave"));
     }
 
     [Fact]

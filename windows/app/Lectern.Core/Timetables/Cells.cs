@@ -167,12 +167,13 @@ internal static partial class TimetableText
         {
             if (!(y >= 0 && y < h && right > left)) return false;
             int hit = 0, total = 0;
+            var row = image.Rgba.AsSpan(y * w * 4, w * 4);
             for (var x = left; x < right; x += 2)
-                if (image.Rgb(x, y) is { } p)
-                {
-                    total += 1;
-                    if (Colored(p) && Similar(p, seed, 42)) hit += 1;
-                }
+            {
+                var p = ((int)row[x * 4], (int)row[x * 4 + 1], (int)row[x * 4 + 2]);
+                total += 1;
+                if (Similar(p, seed, 42) && Colored(p)) hit += 1;
+            }
             return total > 0 && hit * 100 >= total * 22;
         }
         var cells = new List<CellRect>();

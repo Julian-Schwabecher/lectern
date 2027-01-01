@@ -29,7 +29,7 @@ public sealed partial class Schedule : ISchedule, ITimetable
     HashSet<string> _folders = [];
     HashSet<string>? _recorded, _matched;
     (DateTime? Start, string? Name, ClassSlot? Slot) _active;
-    bool _changed;
+    bool _changed, _again;
     string? _signature;
 
     public Schedule(LecternPaths paths, TimeProvider? clock = null, IPageReader? pages = null, IRecycleBin? bin = null)
@@ -67,7 +67,7 @@ public sealed partial class Schedule : ISchedule, ITimetable
 
     sealed record Reading(string Name, string Text, List<Listed> Rows);
 
-    sealed record Built(DateTime Day, string Lists, string Upload, int Calendar, List<ClassSlot> Slots, List<ClassTime> Times);
+    sealed record Built(DateTime Day, TimeZoneInfo Zone, string Lists, string Upload, int Calendar, List<ClassSlot> Slots, List<ClassTime> Times);
 
     // MARK: the window
 
@@ -94,7 +94,7 @@ public sealed partial class Schedule : ISchedule, ITimetable
         lock (_gate)
         {
             _uploadLooked = _scanned = default;
-            _built = null;
+            _again = true;
         }
         Lists.Forget();
     }
@@ -197,9 +197,12 @@ public sealed partial class Schedule : ISchedule, ITimetable
         if (recordings && (now - _scanned >= RecordingsFresh || now < _scanned))
         {
             _scanned = now;
-            _recordings = _scanner.Scan(_clock.LocalTimeZone);
-            _folders = [.. new[] { _paths.Transcripts, _paths.Inbox }.SelectMany(Folders)];
-            _recorded = null;
+            if (RecordingsChanged(now))
+            {
+                _recordings = _scanner.Scan(_clock.LocalTimeZone);
+                _folders = [.. new[] { _paths.Transcripts, _paths.Inbox }.SelectMany(Folders)];
+                _recorded = null;
+            }
         }
     }
 
@@ -224,8 +227,12 @@ public sealed partial class Schedule : ISchedule, ITimetable
     {
         var today = LocalNow.Date;
         var lists = Lists.Stamp;
-        if (_built is { } kept && kept.Day == today && kept.Lists == lists && kept.Upload == _uploadStamp && kept.Calendar == _calendarRead)
+        var again = _again;
+        _again = false;
+        if (_built is { } kept && kept.Day == today && kept.Zone.Equals(_clock.LocalTimeZone) && kept.Lists == lists && kept.Upload == _uploadStamp && kept.Calendar == _calendarRead)
         {
+            // What is over by now moves from one of the Mac's files to the other.
+            if (again && (_upload is not null || UsesCalendar)) WriteCaches(kept.Slots);
             if (_recorded is null) Match(kept);
             return kept;
         }
@@ -262,11 +269,12 @@ public sealed partial class Schedule : ISchedule, ITimetable
             slots = [.. events.Select(f => f.Slot)];
             times = [.. RowsOf(events).Select(r => r.Time)];
         }
+        TimetableText.Forget();
         slots = Merge(slots);
         var signature = string.Join("\n", slots.Select(s => $"{s.Key}|{s.ClassName}|{s.Room}|{s.End:s}"));
         if (_signature is not null && _signature != signature) _changed = true;
         _signature = signature;
-        _built = new(today, lists, _uploadStamp, _calendarRead, slots, times);
+        _built = new(today, _clock.LocalTimeZone, lists, _uploadStamp, _calendarRead, slots, times);
         _recorded = null;
         Match(_built);
         if (_upload is not null || UsesCalendar) WriteCaches(slots);
@@ -333,8 +341,22 @@ public sealed partial class Schedule : ISchedule, ITimetable
         return [.. seen.Values.OrderBy(s => s.Start).ThenBy(s => s.ClassName, StringComparer.Ordinal)];
     }
 
-    /// <summary>The classes and events of a calendar.</summary>
+    /// <summary>The calendar that was expanded last, and for what. Nobody changes the list.</summary>
+    sealed record Expanded(string Text, DateTime Day, TimeZoneInfo Zone, string Lists, List<FileSlot> Slots);
+
+    Expanded? _expanded;
+
+    /// <summary>The classes and events of a calendar. One that is read, saved and shown is the same three times.</summary>
     List<FileSlot> FromCalendar(string text)
+    {
+        var (day, zone, lists) = (LocalNow.Date, _clock.LocalTimeZone, Lists.Stamp);
+        if (_expanded is { } kept && kept.Day == day && kept.Lists == lists && kept.Zone.Equals(zone) && kept.Text == text) return kept.Slots;
+        var slots = Expand(text);
+        _expanded = new(text, day, zone, lists, slots);
+        return slots;
+    }
+
+    List<FileSlot> Expand(string text)
     {
         var today = LocalNow.Date;
         var nicknames = Lists.Nicknames();

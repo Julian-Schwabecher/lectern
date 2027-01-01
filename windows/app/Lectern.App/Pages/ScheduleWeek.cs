@@ -54,7 +54,12 @@ internal sealed class ScheduleWeek : Grid
     private Grid? now;
     private FrameworkElement? week, missedPart;
     private int first = 9, last = 17;
-    private string shown = "";
+    /// <summary>What is under each other in the body, and what each part was made from. A part is made again only when that changed.</summary>
+    private enum Part { NoClasses, Week, Missed, Classes, Origin }
+    private readonly StackPanel parts = new();
+    private readonly FrameworkElement?[] made = new FrameworkElement?[5];
+    private readonly string?[] madeFrom = new string?[5];
+    private string? message, nothing;
 
     public static DateTime Monday(DateTime day) => day.Date.AddDays(-(((int)day.DayOfWeek + 6) % 7));
 
@@ -137,39 +142,75 @@ internal sealed class ScheduleWeek : Grid
         var width = Math.Min(body.MaxWidth, scroll.ActualWidth - 48 - 14);
         var list = scroll.ActualWidth > 0 && width < Gutter + widths.Sum();
 
-        // Nothing new: leave the focus and the scroll position alone.
-        var next = string.Join("\n", [$"{monday} {Clock.Today} {empty} {list} {state.Reading} {state.Failed} {state.MissedMonth} {state.MissedDay} {s.Schedule.Source} {s.Google?.Status}",
-            .. slots.Select(x => $"{x}"), .. s.Schedule.Missed.Select(x => $"{x}"), .. s.Schedule.Classes.Select(x => $"{x}")]);
-        if (next == shown) { PlaceNow(); return; }
-        shown = next;
-
-        var focused = blocks.FirstOrDefault(b => b.Button.IsKeyboardFocused).Slot?.Session;
-        blocks.Clear();
-        heads.Children.Clear();
-        heads.ColumnDefinitions.Clear();
-        now = null;
-        Banner();
+        Banner(empty);
         // Google Calendar's own times are changed there.
         editing.Visibility = s.Schedule.FollowsCalendar ? Visibility.Collapsed : Visibility.Visible;
         bar.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         heads.Visibility = empty || list ? Visibility.Collapsed : Visibility.Visible;
-        if (empty) body.Content = Nothing();
-        else
+        if (empty)
         {
-            var end = monday.AddDays(6);
-            title.Text = $"{Format.Stamp(monday, "MMM d")} – {Format.Stamp(end, end.Month == monday.Month ? "%d" : "MMM d")}"
-                + (end.Year == Clock.Today.Year ? "" : $", {end.Year}");
-            var grid = list ? (FrameworkElement)List(days, slots) : Week(days, slots, widths);
-            var all = new StackPanel();
-            if (slots.Count == 0) all.Children.Add(Ui.Text("No classes this week.", "Quiet").With(new(0, 4, 0, 4)));
-            all.Children.Add(week = grid);
-            missedPart = MissedClasses.Month(shell, state, Fill);
-            if (missedPart is not null) all.Children.Add(missedPart);
-            if (MissedClasses.List(shell) is { } classes) all.Children.Add(classes);
-            all.Children.Add(MissedClasses.Origin(shell));
-            body.Content = all;
+            if (nothing is not null && nothing == $"{s.Google?.Status}") return;
+            nothing = $"{s.Google?.Status}";
+            NoWeek();
+            parts.Children.Clear();
+            Array.Clear(made);
+            Array.Clear(madeFrom);
+            missedPart = null;
+            body.Content = Nothing();
+            return;
         }
-        if (focused is { } f) blocks.FirstOrDefault(b => b.Slot.Session.Class == f.Class && b.Slot.Session.Start == f.Start).Button?.Focus();
+        if (nothing is not null || body.Content is null) (nothing, body.Content) = (null, parts);
+
+        // Nothing new in a part: leave its focus alone, and the scroll position.
+        Show(Part.NoClasses, $"{slots.Count == 0}", () => slots.Count > 0 ? null : Ui.Text("No classes this week.", "Quiet").With(new(0, 4, 0, 4)));
+        if (!Show(Part.Week, string.Join("\n", [$"{monday} {Clock.Today} {list}", .. slots.Select(x => $"{x}")]), () =>
+            {
+                var focused = blocks.FirstOrDefault(b => b.Button.IsKeyboardFocused).Slot?.Session;
+                NoWeek();
+                var end = monday.AddDays(6);
+                title.Text = $"{Format.Stamp(monday, "MMM d")} – {Format.Stamp(end, end.Month == monday.Month ? "%d" : "MMM d")}"
+                    + (end.Year == Clock.Today.Year ? "" : $", {end.Year}");
+                refocus = focused;
+                return week = list ? List(days, slots) : Week(days, slots, widths);
+            })) PlaceNow();
+        // The days of this month that are ahead can't be chosen, so a new day counts too.
+        if (Show(Part.Missed, string.Join("\n", [$"{Clock.Today} {state.MissedMonth} {state.MissedDay}", .. s.Schedule.Missed.Select(x => $"{x}")]), () => MissedClasses.Month(shell, state, Fill)))
+            missedPart = made[(int)Part.Missed];
+        Show(Part.Classes, string.Join("\n", s.Schedule.Classes.Select(x => $"{x}")), () => MissedClasses.List(shell));
+        Show(Part.Origin, $"{Clock.Today} {s.Schedule.FollowsCalendar} {s.Schedule.Source} {s.Google?.Status}", () => MissedClasses.Origin(shell));
+        if (refocus is { } f && blocks.FirstOrDefault(b => b.Slot.Session.Class == f.Class && b.Slot.Session.Start == f.Start).Button is { } again)
+        {
+            // Nobody pressed a key: the page stays where it is scrolled to.
+            static void Stay(object sender, RequestBringIntoViewEventArgs e) => e.Handled = true;
+            again.RequestBringIntoView += Stay;
+            again.Focus();
+            again.RequestBringIntoView -= Stay;
+        }
+        refocus = null;
+    }
+
+    /// <summary>The class that had the focus when the week was made again.</summary>
+    private Session? refocus;
+
+    /// <summary>Makes a part again when what it is made from changed. True: it did.</summary>
+    private bool Show(Part part, string now, Func<FrameworkElement?> make)
+    {
+        var i = (int)part;
+        if (madeFrom[i] == now) return false;
+        madeFrom[i] = now;
+        var had = made[i];
+        made[i] = make();
+        if (had is not null) parts.Children.Remove(had);
+        if (made[i] is { } it) parts.Children.Insert(made.Take(i).Count(p => p is not null), it);
+        return true;
+    }
+
+    private void NoWeek()
+    {
+        blocks.Clear();
+        heads.Children.Clear();
+        heads.ColumnDefinitions.Clear();
+        (now, week) = (null, null);
     }
 
     // MARK: what is in the week
@@ -477,8 +518,11 @@ internal sealed class ScheduleWeek : Grid
 
     // MARK: around the week
 
-    private void Banner()
+    private void Banner(bool empty)
     {
+        var next = $"{empty} {state.Reading} {state.Failed}";
+        if (next == message) return;
+        message = next;
         if (state.Reading is { } file)
             banner.Content = new Notice(Tone.Info, $"Reading {file}…", "This can take a few seconds. Nothing is saved until you have checked it.",
                 Ui.Button("Cancel", () => { state.Run++; state.Reading = null; Fill(); }).Named("Stop reading"));
@@ -488,7 +532,7 @@ internal sealed class ScheduleWeek : Grid
             close.FontSize = 12;
             // The empty page has this button right under the message.
             banner.Content = new Notice(Tone.Bad, failed.Title, failed.Text,
-                shell.S.Schedule.Times.Count == 0 ? close : Ui.Across(4, Ui.Button("Enter times by hand…", edit), close));
+                empty ? close : Ui.Across(4, Ui.Button("Enter times by hand…", edit), close));
         }
         else banner.Content = null;
         banner.Visibility = banner.Content is null ? Visibility.Collapsed : Visibility.Visible;

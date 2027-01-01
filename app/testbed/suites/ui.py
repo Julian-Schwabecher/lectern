@@ -227,7 +227,7 @@ def settings_survive(box: Box):
     passed(again)
 
 
-@alone("sound-level", "Every syllable shows in the sound level on Today, and nothing is drawn while the page is not on screen.")
+@alone("sound-level", "Every syllable shows in the sound level on Today, its picture is right, and nothing is drawn while the page is not on screen.")
 def sound_level(box: Box):
     # 5 ms of sound every 330 ms. At this rate the recorder gets a buffer every 21 ms, and Today looks ten times a second:
     # each click falls at another point between two looks.
@@ -235,11 +235,26 @@ def sound_level(box: Box):
     ffmpeg("-f", "lavfi", "-i", "aevalsrc='if(lt(mod(t,0.33),0.005),0.9*sin(2*PI*1000*t),0)':s=192000:d=40", "-ac", "1", sound)
     report = click_through(box, {"level": [
         "open-window", "page Today", "level still", "record", "wait 3000", "level moving", "page Lectures", "wait 400", "level still",
-        "page Today", "wait 1300", "level moving", "stop", "wait 200", "level still"]}, env={"LECTERN_FILE_MIC": sound})["level"]
+        "page Today", "wait 1300", "level moving", "stop", "wait 200", "level still", "level-picture"]}, env={"LECTERN_FILE_MIC": sound})["level"]
     passed(report)
     bars, loud = (int(n) for n in re.findall(r"\d+", note(report, "level moving")))
     expect(bars >= 15, f"{bars} bars in 3 seconds")
     expect(loud >= 6, f"{loud} of about 9 clicks show in {bars} bars")
+
+
+@alone("record-in-the-toolbar", "Record in the toolbar turns into Stop with the time going on, and back into Record after the recording.")
+def record_item(box: Box):
+    sound = box.root / "quiet.wav"
+    ffmpeg("-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=40", sound)
+    report = click_through(box, {"item": ["open-window", "page Lectures", "record-item", "record", "wait 2500", "record-item", "wait 1500", "record-item",
+                                          "stop", "wait 1500", "record-item"]}, env={"LECTERN_FILE_MIC": sound})["item"]
+    passed(report)
+    before, early, late, after = [s["note"].split(" | ") for s in report["steps"] if s["step"] == "record-item"]
+    same(before, ["Record", "Record", "Record the class that is on", "Record"], "before")
+    for now in (early, late):
+        same([now[0], *now[2:]], ["Stop", "Stop and save the recording", "Stop"], "during the recording")
+    expect(re.fullmatch(r"[\d:]+", early[1]) and early[1] < late[1], f"the time went from {early[1]} to {late[1]}")
+    same(after, before, "after it")
 
 
 @alone("model-choice", "Choosing a model on Models writes it where the pipeline reads it, and the page agrees after a restart.")

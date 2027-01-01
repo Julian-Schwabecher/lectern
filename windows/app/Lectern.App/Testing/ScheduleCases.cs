@@ -12,6 +12,7 @@ public static partial class UiTest
 {
     private static readonly UiCase[] ScheduleCases =
     [
+        .. SchedulePartsCases,
         new("schedule", async s =>
         {
             await Week(s);
