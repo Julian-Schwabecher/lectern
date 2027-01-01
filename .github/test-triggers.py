@@ -148,6 +148,7 @@ def move(old, new):
 CHANGES = {
     "the Mac app": (edit("app/main.swift"), "true", "false"),
     "a lecture of the Mac's tests": (edit("app/testdata/lecture.txt"), "true", "false"),
+    "names both apps share": (edit("docs/schema/recording-files-v1.schema.json"), "true", "true"),
     "a timetable both test": (edit("app/testdata/parser-db/catalog.json"), "true", "true"),
     "a calendar both test": (edit("app/testdata/schedule-week.ics"), "true", "true"),
     "a case for both apps": (edit("app/testdata/shared/calendar.json"), "true", "true"),

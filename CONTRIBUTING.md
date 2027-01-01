@@ -93,7 +93,7 @@ The Mac tests take about half an hour. Without a Mac or a PC with Windows, this 
 |---|---|
 | The `*.py` files in the root, and `models.json` | both. Only `account_shelf.py` and `quick_start.py` are the Mac's alone |
 | `docs/FORMAT.md` and `docs/schema` | both, and other people's tools |
-| `app/`, and the `*.sh` files in the root | the Mac. The timetables in `app/testdata/parser-db` are read by the tests of both |
+| `app/`, and the `*.sh` files in the root | the Mac. The timetables in `app/testdata/parser-db` and the cases in `app/testdata/shared` are read by the tests of both |
 | `windows/` | Windows |
 
 A change to something both use needs the Mac tests **and** the Windows tests green, even if you only have one of the two.
@@ -103,7 +103,8 @@ A change to something both use needs the Mac tests **and** the Windows tests gre
 - **A new module** has to import on Python 3.9, which macOS brings. For the Mac, add it to the list in `app/build.sh` and to `pipeline-python39` in `app/testbed/suites/pipeline.py`. The Windows installer takes along what the engine imports by itself.
 - **A new Python package** has to be there on each side: `install-runtime.sh` or `accurate-tools.txt` for the Mac, `PINS` in `windows/setup/build.py` or `windows/engine/accurate-cuda.txt` for Windows, pinned like the others there.
 - **A new model** goes into `models.json`. The lists at the top are for Apple Silicon. `windows` has its own, as `intel` has for drafts, so a model at the top doesn't show up on Windows. Every download names one commit, in `revisions` or in `models.py`, where `ONNX_FILES` and `HUB_FILES` also have the size and SHA-256 of each file that Windows fetches. `python3 models.py check` looks for that, for the system it runs on. A model for Windows also needs its credit in `MODEL_CREDITS` in `windows/setup/build.py`, one for the Mac in the README and the guide's Models page.
-- **Saved files are a contract too.** A Meetings folder can be synced between a Mac and a PC. [docs/FORMAT.md](docs/FORMAT.md) says which fields of a transcript can be relied on and when `schema_version` goes up. A new field goes into that page, the schema and the guide. The word lists and the files beside a recording, such as `.slot.json` and `.marks.json`, are also read by both apps, so change their format in both.
+- **Saved files are a contract too.** A Meetings folder can be synced between a Mac and a PC. [docs/FORMAT.md](docs/FORMAT.md) says which fields of a transcript can be relied on and when `schema_version` goes up. A new field goes into that page, the schema and the guide. The word lists and the files beside a recording, such as `.slot.json` and `.marks.json`, are also read by both apps, so change their format in both. The names in `.marks.json`, `.slot.json`, `.capture.json` and `.origin.json` come from `docs/schema/recording-files-v1.schema.json`: change them there and run `python3 tools/shared_names.py`. Don't edit the files it makes.
+- **A rule that is written in Swift and in C#** gets its test case in [app/testdata/shared](app/testdata/shared/README.md), which the tests of both apps run. If the apps differ, the case says so under `known`.
 
 ## New features: the Mac first, then Windows
 
