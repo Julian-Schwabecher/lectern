@@ -4481,8 +4481,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return "\(url.lastPathComponent) \(now?[.systemFileNumber] ?? "none") \(now?[.modificationDate] ?? "")"
             }
         }
-        /// Record in the menu bar, a second of sound from a file, and Stop.
-        func record() -> String {
+        /// Record in the menu bar, a second of sound from a file, and Stop. `waits`: until it is saved.
+        func record(waits: Bool = true) -> String {
             let tone = folder.appendingPathComponent("tone.m4a")
             try? LectureAudioFile.writeTone(to: tone)
             uitestFileMic = tone
@@ -4491,6 +4491,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let end = Date().addingTimeInterval(1.2)
             _ = wait { Date() > end }
             stop()
+            if waits { _ = wait { !isSaving } }
             return started
         }
         /// Stands in for a download.
@@ -4979,6 +4980,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             check("and both recordings go where the answer says",
                   told && wait { shows(modelPage) && recordings(local) == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
             check("and can be transcribed", makesJobs() && !statusWindow().folderWaits() && loadSetup()?.folderOpen == nil)
+            onboarding.press("Back")
+            onboarding.pick("iCloud Drive")
+            moves.async { Thread.sleep(forTimeInterval: 1) }   // the save takes that much longer
+            _ = record(waits: false)
+            onboarding.press("Continue")
+            check("a folder chosen while a recording is saved gets that one too",
+                  isSaving && wait { !isSaving && shows(modelPage) && recordings(cloud + "/Meetings").count == 3 } && recordings(local).isEmpty)
 
         case "older":
             let waiting = ["2026-12-01 10.00 Meeting.m4a", "2026-12-02 10.00 Meeting.m4a"]

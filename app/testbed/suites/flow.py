@@ -641,7 +641,7 @@ def failed_save_during_next(box: Box):
     go, away = held_ffmpeg(box, 1), box.root / "unplugged"
     clicked(box, "page Today", "open-window", "record", "mark deadline", "wait 1500", "stop", "wait 600", "hotkey", "mark this matters", "until 1 Stop & save",
             f"shell mv '{box.inbox}' '{away}' && touch '{box.inbox}' && touch '{go}'", "until 20 Could not save", "sees Try again", "sees Stop & save", "menu Unsaved recordings…",
-            f"shell rm '{box.inbox}' && mv '{away}' '{box.inbox}'", "click Try again", "gone 20 Saving", "refute Could not save", "sees Stop & save", "click Stop & save",
+            f"shell rm '{box.inbox}' && mv '{away}' '{box.inbox}'", "click Try again", "gone 20 Could not save", "gone 20 Saving", "refute Could not save", "sees Stop & save", "click Stop & save",
             "until 20 transcribing in the background", LECTERN_FILE_MIC=tone(box.root / "tone.wav", 40))
     same(sorted(labels(f) for f in sounds(box)), [["deadline"], ["this matters"]], "marks")
     same(work_left(box), [], "what is left in the work folder")
