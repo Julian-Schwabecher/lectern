@@ -225,10 +225,22 @@ func recordingStart(fromName name: String) -> Date? {
     let stem = (name as NSString).deletingPathExtension
     // "2026-10-19 15-112 04" is a lecture of the class 15-112, not one at 15:11.
     guard stem.count >= 16, stem.dropFirst(16).first?.isNumber != true else { return nil }
-    let text = String(stem.prefix(16))
+    let text = String(stem.prefix(16)), zone = TimeZone.current.identifier
+    namedStartsLock.lock()
+    if namedStarts.zone != zone { namedStarts = (zone, [:]) }   // the Mac has travelled: the same name is another moment now
+    let kept = namedStarts.dates[text]
+    namedStartsLock.unlock()
+    if let kept { return kept }
     // Lectern's own names are in the last format parseFlexibleDate would try.
-    return localDateFormatters.last?.date(from: text) ?? parseFlexibleDate(text)
+    let date = localDateFormatters.last?.date(from: text) ?? parseFlexibleDate(text)
+    namedStartsLock.lock()
+    if namedStarts.zone == zone { namedStarts.dates[text] = .some(date) }
+    namedStartsLock.unlock()
+    return date
 }
+/// What was read from each name: every refresh asks for every recording's several times, and reading a date is most of that work.
+private let namedStartsLock = NSLock()
+private var namedStarts: (zone: String, dates: [String: Date?]) = ("", [:])
 
 func slotSidecar(beside audio: URL) -> URL {
     audio.deletingPathExtension().appendingPathExtension("slot.json")

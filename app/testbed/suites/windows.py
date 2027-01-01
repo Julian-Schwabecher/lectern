@@ -495,6 +495,39 @@ def calendar_refused(box: Box):
     same([today[today.index("Schedule") + 1:][:2], schedule[:2]], [closed, closed], "what Today and Schedule say")
 
 
+@case("windows", "schedule-calendar-refused-later")
+def calendar_refused_later(box: Box):
+    "Access to the calendar that is taken away or given in System Settings shows on Today and Schedule. macOS is not asked on the main thread."
+    access = box.write("access", "allowed")
+    again = ["close-main", "open-window", "wait 1500", "page Today"]
+    dumps = drive(box, f"shell rm -r '{box.home}/.config/google-calendar-mcp'", "open-window", "page Today", "wait 1500", "dump today-before",
+                  f"shell echo refused > '{access}'", *again, "dump today-refused", "page Schedule", "dump schedule-refused",
+                  f"shell echo allowed > '{access}'", *again, "dump today-after", "page Schedule", "dump schedule-after",
+                  env={"LECTERN_TEST_CALENDAR_ACCESS": access})
+    says = {name: [line for line in page(dump) if "calendar" in line.lower() and ("macOS" in line or "can't" in line)] for name, dump in dumps.items()}
+    same({name: len(lines) for name, lines in says.items()},
+         {"today-before": 0, "today-refused": 2, "schedule-refused": 2, "today-after": 0, "schedule-after": 0}, "how many lines say that it is refused")
+    same(says["today-refused"], ["Lectern can't read your calendar", "macOS doesn't allow it. Change that in System Settings → Privacy & Security → "
+                                 "Calendars, or add a timetable."], "what Today says")
+    same(set((box.root / "access.asked").read_text().split()), {"behind"}, "where macOS was asked")
+
+
+@case("windows", "schedule-calendar-refused-with-classes")
+def calendar_refused_with_classes(box: Box):
+    "With classes that were read before, Schedule says beside them where they are from, and follows access that is taken away or given."
+    access = box.write("access", "allowed")
+    start = time.time() + 86400 - 978307200
+    box.json("work/classes.json", [{"start": start, "end": start + 3000, "course": "MATH101", "kind": "lecture", "room": "Hall 1", "className": "Calculus"}])
+    again = ["close-main", "open-window", "wait 1500"]
+    dumps = drive(box, f"shell rm -r '{box.home}/.config/google-calendar-mcp'", "timetable", "open-window", "page Schedule", "wait 1500", "dump before",
+                  f"shell echo refused > '{access}'", *again, "dump refused", "page Today", "page Schedule", "dump second-visit",
+                  f"shell echo allowed > '{access}'", *again, "dump after", env={"LECTERN_TEST_CALENDAR_ACCESS": access})
+    closed = "The Calendar app, but macOS doesn't let Lectern read it"
+    same({name: said(dump, "Class times from") for name, dump in dumps.items()},
+         {"before": "Calendar", "refused": closed, "second-visit": closed, "after": "Calendar"}, "where the class times are from")
+    same(set((box.root / "access.asked").read_text().split()), {"behind"}, "where macOS was asked")
+
+
 @case("windows", "schedule-in-a-break")
 def in_a_break(box: Box):
     "With a calendar that has no class in the next two weeks, Today says so. It does not ask for a timetable."
@@ -705,6 +738,16 @@ def dictionary_lists(box: Box):
              "Language", "What the lectures are in. The menu has the languages that both chosen models know.", "English"]
     same(lines, ["Calculus", "4 terms", *about, "Syllabus", "Epsilon delta", "Canvas documents", "Jacobian",
                  "Hand-edited word list", "derivative: dee ex", "Hessian", "Physics", "No terms yet", *about], "Dictionary")
+
+
+@case("windows", "dictionary-kept-between-refreshes")
+def dictionary_kept(box: Box):
+    "Dictionary is left alone while nothing in it changed, and shows a word list that was edited and a language that was picked."
+    calc = box.write("meetings/Vocab/Calculus.txt", "@match: Calc, MATH101\nJacobian\n")
+    dumps = drive(box, "page Dictionary", "hold-page", "page General", "page Dictionary", "same-page", f"shell echo Hessian >> '{calc}'",
+                  "page General", "page Dictionary", "new-page", "dump edited", "hold-page", "choose Language = French", "new-page", "dump french")
+    expect("Hessian" in page(dumps["edited"]), f"the new word is not there: {page(dumps['edited'])}")
+    expect("French" in page(dumps["french"]), f"the language is not there: {page(dumps['french'])}")
 
 
 @case("windows", "dictionary-empty")

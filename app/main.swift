@@ -377,6 +377,38 @@ func calendarSlots(_ items: [[String: Any]], nicknames: [(word: String, classNam
     return out.sorted { $0.start < $1.start }
 }
 
+/// Whether macOS refuses to let Lectern read the calendar, as it last said. Asking can wait for a service of macOS for more than half a
+/// second, so that is never done on the main thread. Until the first answer nothing is refused.
+final class CalendarAnswer {
+    private(set) var refused = false
+    private var asking = false
+
+    /// On the main thread. `changed` is called there too, when the answer is another one.
+    func renew(changed: @escaping () -> Void) {
+        guard !asking else { return }
+        asking = true
+        DispatchQueue.global(qos: .utility).async {
+            let now = Self.ask()
+            DispatchQueue.main.async {
+                self.asking = false
+                guard now != self.refused else { return }
+                self.refused = now
+                changed()
+            }
+        }
+    }
+
+    /// LECTERN_TEST_CALENDAR_ACCESS=<file>: a file that says refused stands in for macOS. Who asked is noted beside it.
+    private static func ask() -> Bool {
+        if let file = env["LECTERN_TEST_CALENDAR_ACCESS"] {
+            let before = (try? String(contentsOfFile: file + ".asked", encoding: .utf8)) ?? ""
+            try? (before + (Thread.isMainThread ? "main\n" : "behind\n")).write(toFile: file + ".asked", atomically: true, encoding: .utf8)
+            return (try? String(contentsOfFile: file, encoding: .utf8))?.hasPrefix("refused") == true
+        }
+        return ![.notDetermined, .fullAccess].contains(EKEventStore.authorizationStatus(for: .event))
+    }
+}
+
 /// The Google Calendar MCP's sign-in: its OAuth client (gcp-oauth.keys.json) and refresh token (tokens.json).
 /// Lectern reads them and writes nothing back.
 let googleCalendarDir = URL(fileURLWithPath: env["GOOGLE_CALENDAR_MCP_DIR"] ?? home.appendingPathComponent(".config/google-calendar-mcp").path)
@@ -2268,6 +2300,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var uploadedStart: Date?
     private var uploadedEnd: Date?
     private var calendarWasRefused = false          // at the last read: it is read again once macOS allows it
+    private let calendarAnswer = CalendarAnswer()
     private var googleLectures: GoogleLecturesWindow?
     private var statusWindowCache: StatusWindow?
     private var scheduleReview: ScheduleReviewWindow?
@@ -2334,7 +2367,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         w.scheduleSummary = { [unowned self] in
             if self.scheduleCleared && self.uploadedName == nil { return "None yet" }
-            guard let name = self.uploadedName else { return self.calendarRefused ? "The Calendar app, but macOS doesn't let Lectern read it" : "Calendar" }
+            guard let name = self.uploadedName else { return self.calendarRefusedAsLastSaid ? "The Calendar app, but macOS doesn't let Lectern read it" : "Calendar" }
             let today = localCalendar.startOfDay(for: Date())
             if let start = self.uploadedStart, today < start {
                 return "\(name) · starts \(stamp(start, "MMM d")) · \(self.slots.count) classes"
@@ -2354,7 +2387,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.hasUpload = { [unowned self] in self.uploadedName != nil }
         w.scheduleCleared = { [unowned self] in self.scheduleCleared && self.uploadedName == nil }
         w.scheduleIsNew = { UserDefaults.standard.bool(forKey: "scheduleIsNew") }
-        w.calendarRefused = { [unowned self] in self.calendarRefused }
+        w.calendarRefused = { [unowned self] in self.calendarRefusedAsLastSaid }
+        w.onRefresh = { [unowned self] in self.renewCalendarAnswer() }
         w.onClear = { [unowned self] in self.clearSchedule() }
         w.onUpload = { [unowned self] in self.chooseSchedule() }
         w.onPaste = { [unowned self] in self.pasteSchedule() }
@@ -2417,8 +2451,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onFilesChanged = { [unowned self] in self.phoneLink?.folderChanged() }
         w.onDraftToastOpen = { [unowned self] in self.openDraftReady() }
         w.onDraftToastClose = { [unowned self] in self.closeDraftPopup(dismiss: true) }
-        w.onWindowClosed = { [unowned self] in self.placeDraftPopup() }
+        w.onWindowClosed = { [unowned self] in
+            self.placeDraftPopup()
+            DispatchQueue.main.async { if self.draftWatch != nil { self.startDraftWatch() } }   // it is still visible while it closes
+        }
         w.onWindowShown = { [unowned self] in
+            if self.draftWatch != nil { self.startDraftWatch() }
             self.placeDraftPopup()
             self.findUnsaved()   // one can have been taken away in Finder
         }
@@ -3526,6 +3564,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Someone may come back from System Settings, where the calendar can be allowed.
     func applicationDidBecomeActive(_: Notification) {
         phoneLink?.check()
+        renewCalendarAnswer()
         // Back from System Settings, perhaps. The next run by itself could be 10 minutes away.
         if draftsBlocked()?.hasPrefix("macOS does not let") == true { kickDraftAgent() }
         guard calendarWasRefused, !calendarRefused else { return }
@@ -3562,6 +3601,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         readSavedSchedule()
         fetchSchedule()
+        renewCalendarAnswer()
         reminderTimers = [
             Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in self.fetchSchedule() },
             Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
@@ -3569,6 +3609,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.checkReminder()
             },
         ]
+        reminderTimers.forEach { $0.tolerance = 3 }
     }
 
     private func loadUpload() -> StoredUpload? {
@@ -3657,9 +3698,23 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Clear schedule: no class times at all (no reminders) until an upload, a paste or Use calendar.
     /// Class times come from the Calendar app, and macOS was told not to let Lectern read it.
     private var calendarRefused: Bool {
-        guard !scheduleCleared, uploadedName == nil, !googleCalendarConnected(workDir: workDir) else { return false }
+        guard asksTheCalendar else { return false }
         if let test = env["LECTERN_TEST_CALENDAR"] { return test == "refused" }
         return ![.notDetermined, .fullAccess].contains(EKEventStore.authorizationStatus(for: .event))
+    }
+
+    private var asksTheCalendar: Bool { !scheduleCleared && uploadedName == nil && !googleCalendarConnected(workDir: workDir) }
+
+    /// What the window shows. It asks every second, and macOS can take long to answer, so this is the last answer.
+    private var calendarRefusedAsLastSaid: Bool {
+        guard asksTheCalendar else { return false }
+        if let test = env["LECTERN_TEST_CALENDAR"] { return test == "refused" }
+        return calendarAnswer.refused
+    }
+    /// At launch, when Lectern comes to the front and with every refresh of the window. Another answer than before is shown at once.
+    private func renewCalendarAnswer() {
+        guard asksTheCalendar, env["LECTERN_TEST_CALENDAR"] == nil else { return }
+        calendarAnswer.renew { [weak self] in self?.statusWindowCache?.noteChange() }
     }
 
     private var scheduleCleared: Bool {
@@ -4187,13 +4242,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         beginSystemAudioRecording()
     }
 
-    /// Watch the fast pass so a draft popup can say when the transcript is ready.
+    /// Watch the fast pass so a draft popup can say when the transcript is ready. The popup is in the window, so while that is closed
+    /// every 5 seconds is enough. Each look wakes the Mac, for as long as Lectern is in the menu bar.
     private func startDraftWatch() {
         draftWatch?.invalidate()
         checkDraftJob()
-        draftWatch = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        let every: TimeInterval = statusWindowCache?.window.isVisible == true ? 1 : 5
+        draftWatch = Timer.scheduledTimer(withTimeInterval: every, repeats: true) { [weak self] _ in
             self?.checkDraftJob()
         }
+        draftWatch?.tolerance = every * 0.3   // together with other timers, where there are some
     }
 
     private static let draftIsReady = intelMac ? "Transcript ready" : "Draft transcript ready"

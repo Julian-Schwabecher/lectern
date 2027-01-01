@@ -188,6 +188,18 @@ def card_for_a_draft(box: Box):
         same((opened(dumps[name]), card(dumps[name])), (["The words of the new lecture."], []), f"the lecture on the page, and the card: {name}")
 
 
+@case("jobs", "card-after-the-window-was-closed")
+def card_after_closed(box: Box):
+    "A window that is opened during a draft has its card at once, and one that is opened after it says that the transcript is ready."
+    run = running(box, sleep=6, text="The words of the new lecture.")
+    box.until("the draft did not start", lambda: (box.caches / "meeting-transcriber.job").exists())
+    dumps = drive(box, "open-window", "page Today", "close-main", "wait 300", "open-window", "dump during", "close-main",
+                  f"shell for n in $(seq 200); do [ -e '{box.caches}/meeting-transcriber.ready' ] && break; sleep 0.1; done", "open-window", "dump ready")
+    same(run.wait(20), 0, "the fast pass")
+    same(card(dumps["during"])[1:], [REC, "Close"], "the card during the draft")
+    same(card(dumps["ready"]), [CARD, REC, "Open", "Close"], "the card after it")
+
+
 OTHER = "Physics/2026-11-20 09.00 Physics.json"
 
 
@@ -330,6 +342,20 @@ def missed_transcript(box: Box):
     dumps = drive(box, *upload, "page Schedule", "dump before", "page Lectures", "dump draft", "refresh", "dump final", "page Schedule", "dump after")
     same([missed_days(dumps[n]) for n in ("before", "after")], [[], [held[0].day]], "the marked days")
     same(["Draft" in dumps[n]["rows"][0] for n in ("draft", "final")], [True, False], "whether its row says Draft")
+
+
+@case("jobs", "schedule-kept-between-refreshes")
+def schedule_kept(box: Box):
+    "Schedule is left alone by a refresh that found nothing new, and is right again after one that did, and after a click on another week."
+    held, upload = weekly(box, 1, 2, 3)
+    talk = box.meetings / f"Transcripts/Calculus/{held[0]:%Y-%m-%d %H.%M} Calculus.json"
+    late = box.write("late.json", transcript("the lecture", **{"class": "Calculus"}))
+    dumps = drive(box, *upload, "page Schedule", "hold-page", "refresh", "page Today", "page Schedule", "same-page", "dump missed",
+                  f"shell mkdir -p '{talk.parent}' && mv '{late}' '{talk}'", "refresh", "new-page", "dump recorded",
+                  "hold-page", "click Next week", "new-page", "dump next", "hold-page", "refresh", "same-page", "click This week", "new-page", "dump this")
+    same([missed_days(dumps[n]) for n in ("missed", "recorded")], [[held[0].day], []], "the marked days")
+    expect("This week" in behind(dumps["next"]), "the week after this one has no way back")
+    same(behind(dumps["this"]), behind(dumps["recorded"]), "Schedule after going to the next week and back")
 
 
 @case("jobs", "missed-outside-the-term")
