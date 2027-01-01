@@ -4223,7 +4223,7 @@ private func stripHTML(_ s: String) -> String {
 /// A photo of a weekly grid: a row of weekday names, a column of times, and a course in each cell.
 /// Text is left-aligned in its day, so a cell belongs to the column it sits in, not the nearest header.
 /// Everything in one column nearest the same time row is one class ("Thursday 14:00 MATH101H1 LEC 0101 BA 1130").
-func gridLines(_ items: [OcrBox], image: CGImage? = nil) -> [String]? {
+func gridLines(_ items: [OcrBox], page: PagePixels? = nil) -> [String]? {
     guard items.count >= 4 else { return nil }
     let sorted = items.sorted { $0.box.midY > $1.box.midY }
     var rows: [[OcrBox]] = []
@@ -4299,7 +4299,7 @@ func gridLines(_ items: [OcrBox], image: CGImage? = nil) -> [String]? {
         let top = cluster.map(\.box.box.maxY).max() ?? 0
         let mid = cluster.map(\.box.box.midY).max() ?? top
         // A two-hour block has its title in the middle, so the hour it starts is the top of the colour, not the title.
-        let span = image.flatMap { blockSpan($0, around: cluster.map(\.box.box), column: day, headers: headers, gap: gap) }
+        let span = page.flatMap { blockSpan($0, around: cluster.map(\.box.box), column: day, headers: headers, gap: gap) }
         let hoursDown = times.sorted { $0.y > $1.y }
         // Without a coloured block, the title's centre sits on its hour. The top of the text can sit above that hour's label.
         var placed = own ?? rowTime(for: span == nil ? mid : top)
@@ -4329,16 +4329,39 @@ private extension Array where Element == CGFloat {
     func adjacent() -> [(CGFloat, CGFloat)] { zip(self, dropFirst()).map { ($0, $1) } }
 }
 
-/// The red, green and blue of a pixel, 0 to 255, or nil outside the picture. `colorAt` makes a colour object for each
-/// one, which was nearly all the time a picture took, so pixels in the plain layouts are read as they are.
-private func pixelReader(_ rep: NSBitmapImageRep) -> (_ x: Int, _ y: Int) -> (Int, Int, Int)? {
-    let w = rep.pixelsWide, h = rep.pixelsHigh, samples = rep.samplesPerPixel
-    let plain = rep.bitsPerSample == 8 && !rep.isPlanar && rep.colorSpace.colorSpaceModel == .rgb
-        && (samples == 3 || (samples == 4 && !rep.bitmapFormat.contains(.alphaFirst)))
-    var pixel = [Int](repeating: 255, count: 8)
-    return { x, y in
-        guard x >= 0, y >= 0, x < w, y < h else { return nil }
-        if plain {
+/// The pixels of a page, for finding the coloured blocks on it. One for all blocks of a page: getting at the pixels decodes the picture.
+final class PagePixels {
+    let width: Int, height: Int
+    private let rep: NSBitmapImageRep
+    private let plain: Bool
+    private let samples: Int
+    /// A copy of the samples, when they are red, green and blue in that order.
+    private let bytes: [UInt8]?
+    private let rowBytes: Int
+
+    init(_ image: CGImage) {
+        rep = NSBitmapImageRep(cgImage: image)
+        width = rep.pixelsWide
+        height = rep.pixelsHigh
+        samples = rep.samplesPerPixel
+        plain = rep.bitsPerSample == 8 && !rep.isPlanar && rep.colorSpace.colorSpaceModel == .rgb
+            && (samples == 3 || (samples == 4 && !rep.bitmapFormat.contains(.alphaFirst)))
+        rowBytes = rep.bytesPerRow
+        let inOrder = plain && rep.bitsPerPixel == samples * 8 && !rep.bitmapFormat.contains(.thirtyTwoBitLittleEndian)
+        let size = rowBytes * height
+        bytes = inOrder ? rep.bitmapData.map { [UInt8](UnsafeBufferPointer(start: $0, count: size)) } : nil
+    }
+
+    /// The red, green and blue of a pixel, 0 to 255, or nil outside the picture. `colorAt` makes a colour object for each
+    /// one and `getPixel` looks up the whole picture again, which was nearly all the time a picture took, so pixels in the
+    /// plain layouts are read as they are.
+    func rgb(_ x: Int, _ y: Int) -> (Int, Int, Int)? {
+        guard x >= 0, y >= 0, x < width, y < height else { return nil }
+        if let bytes {
+            let i = y * rowBytes + x * samples
+            if samples == 3 || bytes[i + 3] == 255 { return (Int(bytes[i]), Int(bytes[i + 1]), Int(bytes[i + 2])) }
+        } else if plain {
+            var pixel = [Int](repeating: 255, count: 8)
             rep.getPixel(&pixel, atX: x, y: y)
             if samples == 3 || pixel[3] == 255 { return (pixel[0], pixel[1], pixel[2]) }
         }
@@ -4352,103 +4375,60 @@ private func pixelReader(_ rep: NSBitmapImageRep) -> (_ x: Int, _ y: Int) -> (In
     }
 }
 
-/// Top edge of the coloured block around a class, in Vision coordinates. Nil when the page has no block there.
-private func blockTop(_ image: CGImage, around boxes: [CGRect], column day: Int, headers: [(day: Int, x: CGFloat)], gap: CGFloat) -> CGFloat? {
-    guard let header = headers.first(where: { $0.day == day }), let seedBox = boxes.first else { return nil }
-    let rep = NSBitmapImageRep(cgImage: image)
-    let w = rep.pixelsWide, h = rep.pixelsHigh
-    guard w > 8, h > 8 else { return nil }
-    let rgb = pixelReader(rep)
-    func pale(_ p: (Int, Int, Int)) -> Bool { p.0 > 242 && p.1 > 242 && p.2 > 242 }
-    func ink(_ p: (Int, Int, Int)) -> Bool { (p.0 + p.1 + p.2) / 3 < 150 }
-    func colored(_ p: (Int, Int, Int)) -> Bool { max(p.0, p.1, p.2) - min(p.0, p.1, p.2) > 28 && !pale(p) && !ink(p) }
-    let left = max(0, Int((header.x - gap / 2) * CGFloat(w)))
-    let right = min(w - 1, Int((header.x + gap / 2) * CGFloat(w)))
-    let sx = min(right - 2, max(left + 2, Int(seedBox.midX * CGFloat(w)) - 8))
-    let sy = min(h - 2, max(1, Int((1 - seedBox.midY) * CGFloat(h))))
-    var seed: (Int, Int, Int)?
-    var start = (sx, sy)
-    var best = -1
-    for dy in -16...16 {
-        for dx in -28...28 {
-            guard let p = rgb(sx + dx, sy + dy), colored(p) else { continue }
-            let light = p.0 + p.1 + p.2
-            if light > best { best = light; seed = p; start = (sx + dx, sy + dy) }
-        }
-    }
-    guard let seed else { return nil }
-    func same(_ p: (Int, Int, Int)) -> Bool {
-        colored(p) && abs(p.0 - seed.0) < 32 && abs(p.1 - seed.1) < 32 && abs(p.2 - seed.2) < 32
-    }
-    var seen = [Bool](repeating: false, count: w * h)
-    var stack = [start]
-    var minPixelY = start.1
-    var filled = 0
-    while let (x, y) = stack.popLast() {
-        let key = y * w + x
-        if seen[key] { continue }
-        seen[key] = true
-        guard let p = rgb(x, y), same(p) else { continue }
-        filled += 1
-        if filled > 80_000 { return nil }
-        minPixelY = min(minPixelY, y)
-        if x > left { stack.append((x - 1, y)) }
-        if x < right { stack.append((x + 1, y)) }
-        if y > 0 { stack.append((x, y - 1)) }
-        if y < h - 1 { stack.append((x, y + 1)) }
-    }
-    guard filled > 40 else { return nil }
-    return 1 - CGFloat(minPixelY) / CGFloat(h)
-}
-
 /// Top and bottom of the coloured block, Vision coordinates. Nil when the page has no block there.
-func blockSpan(_ image: CGImage, around boxes: [CGRect], column day: Int, headers: [(day: Int, x: CGFloat)], gap: CGFloat) -> (top: CGFloat, bottom: CGFloat)? {
-    guard blockTop(image, around: boxes, column: day, headers: headers, gap: gap) != nil else { return nil }
-    guard let header = headers.first(where: { $0.day == day }), let seedBox = boxes.first else { return nil }
-    let rep = NSBitmapImageRep(cgImage: image)
-    let w = rep.pixelsWide, h = rep.pixelsHigh
-    let rgb = pixelReader(rep)
+func blockSpan(_ page: PagePixels, around boxes: [CGRect], column day: Int, headers: [(day: Int, x: CGFloat)], gap: CGFloat) -> (top: CGFloat, bottom: CGFloat)? {
+    let w = page.width, h = page.height
+    guard w > 8, h > 8, let header = headers.first(where: { $0.day == day }), let seedBox = boxes.first else { return nil }
     func pale(_ p: (Int, Int, Int)) -> Bool { p.0 > 242 && p.1 > 242 && p.2 > 242 }
     func ink(_ p: (Int, Int, Int)) -> Bool { (p.0 + p.1 + p.2) / 3 < 150 }
     func colored(_ p: (Int, Int, Int)) -> Bool { max(p.0, p.1, p.2) - min(p.0, p.1, p.2) > 28 && !pale(p) && !ink(p) }
     let left = max(0, Int((header.x - gap / 2) * CGFloat(w)))
     let right = min(w - 1, Int((header.x + gap / 2) * CGFloat(w)))
-    let sx = min(right - 2, max(left + 2, Int(seedBox.midX * CGFloat(w))))
     let sy = min(h - 2, max(1, Int((1 - seedBox.midY) * CGFloat(h))))
-    var seed: (Int, Int, Int)?
-    var start = (sx, sy)
-    var best = -1
-    for dy in -16...16 {
-        for dx in -28...28 {
-            guard let p = rgb(sx + dx, sy + dy), colored(p) else { continue }
-            let light = p.0 + p.1 + p.2
-            if light > best { best = light; seed = p; start = (sx + dx, sy + dy) }
+    /// The lightest coloured pixel near the text, and where it is.
+    func seed(_ near: Int) -> (color: (Int, Int, Int), x: Int, y: Int)? {
+        let sx = min(right - 2, max(left + 2, near))
+        var found: (color: (Int, Int, Int), x: Int, y: Int)?
+        var best = -1
+        for dy in -16...16 {
+            for dx in -28...28 {
+                guard let p = page.rgb(sx + dx, sy + dy), colored(p) else { continue }
+                let light = p.0 + p.1 + p.2
+                if light > best { best = light; found = (p, sx + dx, sy + dy) }
+            }
         }
+        return found
     }
-    guard let seed else { return nil }
-    func same(_ p: (Int, Int, Int)) -> Bool {
-        colored(p) && abs(p.0 - seed.0) < 32 && abs(p.1 - seed.1) < 32 && abs(p.2 - seed.2) < 32
+    /// The rows of the block that has this pixel, or nil when it is too small or too large to be a class.
+    func rows(_ seed: (color: (Int, Int, Int), x: Int, y: Int)) -> (top: Int, bottom: Int)? {
+        func same(_ p: (Int, Int, Int)) -> Bool {
+            colored(p) && abs(p.0 - seed.color.0) < 32 && abs(p.1 - seed.color.1) < 32 && abs(p.2 - seed.color.2) < 32
+        }
+        var seen = [Bool](repeating: false, count: w * h)
+        var stack = [(seed.x, seed.y)]
+        var minPixelY = seed.y, maxPixelY = seed.y
+        var filled = 0
+        while let (x, y) = stack.popLast() {
+            let key = y * w + x
+            if seen[key] { continue }
+            seen[key] = true
+            guard let p = page.rgb(x, y), same(p) else { continue }
+            filled += 1
+            if filled > 80_000 { return nil }
+            minPixelY = min(minPixelY, y)
+            maxPixelY = max(maxPixelY, y)
+            if x > left { stack.append((x - 1, y)) }
+            if x < right { stack.append((x + 1, y)) }
+            if y > 0 { stack.append((x, y - 1)) }
+            if y < h - 1 { stack.append((x, y + 1)) }
+        }
+        return filled > 40 ? (minPixelY, maxPixelY) : nil
     }
-    var seen = [Bool](repeating: false, count: w * h)
-    var stack = [start]
-    var minPixelY = start.1, maxPixelY = start.1
-    var filled = 0
-    while let (x, y) = stack.popLast() {
-        let key = y * w + x
-        if seen[key] { continue }
-        seen[key] = true
-        guard let p = rgb(x, y), same(p) else { continue }
-        filled += 1
-        if filled > 80_000 { return nil }
-        minPixelY = min(minPixelY, y)
-        maxPixelY = max(maxPixelY, y)
-        if x > left { stack.append((x - 1, y)) }
-        if x < right { stack.append((x + 1, y)) }
-        if y > 0 { stack.append((x, y - 1)) }
-        if y < h - 1 { stack.append((x, y + 1)) }
-    }
-    guard filled > 40 else { return nil }
-    return (1 - CGFloat(minPixelY) / CGFloat(h), 1 - CGFloat(maxPixelY) / CGFloat(h))
+    // A block has to be found from a little to the left of the middle of the text too. That is nearly always the same pixel.
+    let middle = Int(seedBox.midX * CGFloat(w))
+    guard let first = seed(middle - 8), let second = seed(middle), let span = rows(second) else { return nil }
+    if first.x != second.x || first.y != second.y, rows(first) == nil { return nil }
+    return (1 - CGFloat(span.top) / CGFloat(h), 1 - CGFloat(span.bottom) / CGFloat(h))
 }
 
 /// A cell whose course title the photo missed ("LEC 0101", "4:00 - 5:00", "SF 1105") takes the
@@ -5697,8 +5677,10 @@ private func useOnlyCPU(_ request: VNRecognizeTextRequest) {
     }
 }
 
-func ocrBoxes(_ image: CGImage) -> [OcrBox] {
-    (recognizedText(image) ?? []).compactMap { obs in
+func ocrBoxes(_ image: CGImage) -> [OcrBox] { ocrBoxes(in: recognizedText(image) ?? []) }
+
+func ocrBoxes(in observed: [VNRecognizedTextObservation]) -> [OcrBox] {
+    observed.compactMap { obs in
         guard let s = obs.topCandidates(1).first?.string, !s.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return OcrBox(text: s, box: obs.boundingBox)
     }

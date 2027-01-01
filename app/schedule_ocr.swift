@@ -134,8 +134,45 @@ private let scheduleOcrCacheBuild = [
 /// Pictures kept on disk. The oldest go first.
 private let scheduleOcrCacheLimit = 40
 private let scheduleOcrCacheLock = NSLock()
-private var scheduleOcrBoxCache: [OcrCacheKey: [OcrBox]] = [:]
 private var scheduleOcrTableCache: [OcrCacheKey: CachedTableHit] = [:]
+/// The tables of the picture that is being read. They take as long as its words, and the two don't wait for each other.
+private var tableReading: TableReading?
+
+private final class TableReading: @unchecked Sendable {
+    let image: CGImage
+    private let done = DispatchGroup()
+    private var result: (lines: [String]?, failed: Bool) = (nil, true)
+
+    @available(macOS 26.0, *)
+    init(_ image: CGImage) {
+        self.image = image
+        DispatchQueue.global(qos: .userInitiated).async(group: done) { self.result = documentTableLines(image) }
+    }
+
+    func wait() -> (lines: [String]?, failed: Bool) {
+        done.wait()
+        return result
+    }
+}
+
+/// Read the tables of this page now, for `cachedDocumentTableLines` to find. nil: nobody will ask for them.
+private func readTables(of page: CGImage?) {
+    guard #available(macOS 26.0, *) else { return }
+    let reading = page.map { TableReading($0) }
+    scheduleOcrCacheLock.lock()
+    tableReading = reading
+    scheduleOcrCacheLock.unlock()
+}
+
+@available(macOS 26.0, *)
+private func tablesBeingRead(of page: CGImage) -> (lines: [String]?, failed: Bool)? {
+    scheduleOcrCacheLock.lock()
+    let reading = tableReading?.image === page ? tableReading : nil
+    if reading != nil { tableReading = nil }
+    scheduleOcrCacheLock.unlock()
+    // Vision can refuse one of two requests on a busy Mac. Alone it gets another try.
+    return reading.map { $0.wait() }.flatMap { $0.failed ? nil : $0 }
+}
 
 private func ocrImageBytes(_ image: CGImage) -> Data? {
     if let raster = raster(from: image) { return Data(raster.pixels) }
@@ -164,25 +201,6 @@ private func scheduleOcrCacheFile(_ key: OcrCacheKey) -> URL {
 
 private func scheduleOcrTableFile(_ key: OcrCacheKey) -> URL {
     scheduleOcrCacheDir().appendingPathComponent("\(key.digest)-\(key.width)x\(key.height)-table.json")
-}
-
-private func rememberOcrBoxes(_ key: OcrCacheKey, _ boxes: [OcrBox]) {
-    scheduleOcrCacheLock.lock()
-    scheduleOcrBoxCache[key] = boxes
-    scheduleOcrCacheLock.unlock()
-}
-
-private func cachedOcrBoxes(_ image: CGImage, key: OcrCacheKey? = nil) -> [OcrBox] {
-    guard let key = key ?? ocrCacheKey(image) else { return ocrBoxes(image) }
-    scheduleOcrCacheLock.lock()
-    if let hit = scheduleOcrBoxCache[key] {
-        scheduleOcrCacheLock.unlock()
-        return hit
-    }
-    scheduleOcrCacheLock.unlock()
-    let boxes = ocrBoxes(image)
-    if !boxes.isEmpty { rememberOcrBoxes(key, boxes) }
-    return boxes
 }
 
 private func pageFromDisk(_ key: OcrCacheKey, image: CGImage) -> ScheduleOcrPage? {
@@ -218,16 +236,9 @@ private func storePageOnDisk(_ key: OcrCacheKey, page: ScheduleOcrPage) {
     pruneScheduleOcrCache()
 }
 
-private func cachedSchedulePage(_ image: CGImage, key: OcrCacheKey) -> ScheduleOcrPage? {
-    guard let loaded = pageFromDisk(key, image: image) else { return nil }
-    if loaded.angle == nil { rememberOcrBoxes(key, loaded.boxes) }
-    return loaded
-}
-
 /// Forget every timetable picture: Clear schedule and Factory reset.
 func clearScheduleOcrCache() {
     scheduleOcrCacheLock.lock()
-    scheduleOcrBoxCache = [:]
     scheduleOcrTableCache = [:]
     scheduleOcrCacheLock.unlock()
     try? FileManager.default.removeItem(at: scheduleOcrCacheDir())
@@ -244,16 +255,19 @@ private func pruneScheduleOcrCache() {
 /// Read a schedule image, straightening it first when the text is tilted.
 func readScheduleImage(_ image: CGImage) -> (text: String, boxes: [OcrBox], image: CGImage) {
     let key = ocrCacheKey(image)
-    if let key, let cached = cachedSchedulePage(image, key: key) {
+    if let key, let cached = pageFromDisk(key, image: image) {
         return (cached.text, cached.boxes, cached.image)
     }
     var page = image
-    var boxes = cachedOcrBoxes(page, key: key)
+    readTables(of: page)
+    // One recognition gives both the words and how far they are tilted.
+    let observed = recognizedText(page) ?? []
+    var boxes = ocrBoxes(in: observed)
     var angle: Double?
-    let observed = boxes.isEmpty ? nil : recognizedText(page)
-    var complete = observed != nil
-    if let observed, let radians = deskewRotation(observed), let upright = rotated(page, radians: radians) {
-        let straight = cachedOcrBoxes(upright)
+    var complete = !boxes.isEmpty
+    if complete, let radians = deskewRotation(observed), let upright = rotated(page, radians: radians) {
+        readTables(of: upright)
+        let straight = ocrBoxes(upright)
         if !straight.isEmpty {
             page = upright
             angle = Double(radians)
@@ -262,6 +276,7 @@ func readScheduleImage(_ image: CGImage) -> (text: String, boxes: [OcrBox], imag
             complete = false
         }
     }
+    if boxes.isEmpty { readTables(of: nil) }
     let text = readingOrder(boxes)
     // An empty or half-finished reading is never kept: it would answer for this picture for good.
     if let key, complete {
@@ -572,12 +587,12 @@ private func boxesInside(_ cell: CellRect, items: [OcrBox]) -> [CGRect] {
     }.map(\.box)
 }
 
-private func cellLines(_ cells: [CellRect], items: [OcrBox], marks: [TimeMark], image: CGImage?, headers: [(day: Int, x: CGFloat)], gap: CGFloat) -> [String]? {
+private func cellLines(_ cells: [CellRect], items: [OcrBox], marks: [TimeMark], page: PagePixels, headers: [(day: Int, x: CGFloat)], gap: CGFloat) -> [String]? {
     var placed: [(day: Int, top: CGFloat, bottom: CGFloat, time: (h: Int, m: Int), blob: String, own: Bool)] = []
     for cell in cells {
         let blob = textInside(cell, items: items)
         guard !blob.isEmpty else { continue }
-        let span = image.flatMap { blockSpan($0, around: boxesInside(cell, items: items), column: cell.day, headers: headers, gap: gap) }
+        let span = blockSpan(page, around: boxesInside(cell, items: items), column: cell.day, headers: headers, gap: gap)
         let top = span?.top ?? cell.box.maxY
         let bottom = span?.bottom ?? cell.box.minY
         let own = timeRange(in: blob).map { t -> (h: Int, m: Int) in
@@ -610,7 +625,7 @@ private func cellLines(_ cells: [CellRect], items: [OcrBox], marks: [TimeMark], 
     return lines.isEmpty ? nil : lines
 }
 
-private func visualCellLines(_ items: [OcrBox], image: CGImage) -> [String]? {
+private func visualCellLines(_ items: [OcrBox], image: CGImage, page: PagePixels) -> [String]? {
     guard let headers = weekdayHeaders(items) else { return nil }
     let columns = columnBounds(headers)
     let gap = headers.dropFirst().enumerated().map { headers[$0.offset + 1].x - headers[$0.offset].x }.min() ?? 0.2
@@ -619,10 +634,10 @@ private func visualCellLines(_ items: [OcrBox], image: CGImage) -> [String]? {
     guard marks.count >= 2 else { return nil }
     let flat = headers.map { (day: $0.day, x: $0.x) }
     let colored = colorCells(image, items: items, headers: headers, columns: columns)
-    if let lines = cellLines(colored, items: items, marks: marks, image: image, headers: flat, gap: gap), lines.count >= 2 { return lines }
+    if let lines = cellLines(colored, items: items, marks: marks, page: page, headers: flat, gap: gap), lines.count >= 2 { return lines }
     let headerY = headers.map(\.y).max() ?? 0.95
     let ruled = ruledCells(image, columns: columns, gutter: gutter, headerY: headerY)
-    return cellLines(ruled, items: items, marks: marks, image: image, headers: flat, gap: gap)
+    return cellLines(ruled, items: items, marks: marks, page: page, headers: flat, gap: gap)
 }
 
 private func looksLikeCourse(_ text: String) -> Bool {
@@ -653,7 +668,7 @@ private func lineScore(_ lines: [String], isCourse: (String) -> Bool) -> Int {
 
 @available(macOS 26.0, *)
 private func cachedDocumentTableLines(_ image: CGImage) -> [String]? {
-    guard let key = ocrCacheKey(image) else { return documentTableLines(image).lines }
+    guard let key = ocrCacheKey(image) else { return (tablesBeingRead(of: image) ?? documentTableLines(image)).lines }
     scheduleOcrCacheLock.lock()
     if let hit = scheduleOcrTableCache[key] {
         scheduleOcrCacheLock.unlock()
@@ -670,7 +685,7 @@ private func cachedDocumentTableLines(_ image: CGImage) -> [String]? {
         scheduleOcrCacheLock.unlock()
         return record.lines
     }
-    let (lines, failed) = documentTableLines(image)
+    let (lines, failed) = tablesBeingRead(of: image) ?? documentTableLines(image)
     if failed { return nil }
     let record = CachedTableRecord(version: scheduleOcrCacheVersion, build: scheduleOcrCacheBuild, lines: lines, width: key.width, height: key.height)
     if let data = try? JSONEncoder().encode(record) {
@@ -762,13 +777,14 @@ private final class DocumentBox: @unchecked Sendable {
 /// otherwise a document table, then the older reading that clusters OCR boxes by column.
 func timetableLines(_ items: [OcrBox], image: CGImage?) -> [String]? {
     var candidates: [[String]] = []
-    if let image, let lines = visualCellLines(items, image: image) {
+    let page = image.map(PagePixels.init)
+    if let image, let page, let lines = visualCellLines(items, image: image, page: page) {
         candidates.append(lines)
     }
     if #available(macOS 26.0, *), let image, let lines = cachedDocumentTableLines(image) {
         candidates.append(lines)
     }
-    if let lines = gridLines(items, image: image) {
+    if let lines = gridLines(items, page: page) {
         candidates.append(lines)
     }
     // "18.06" and "MATH 1A" count as courses where no line has a usual code.
