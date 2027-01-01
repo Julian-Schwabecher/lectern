@@ -269,6 +269,7 @@ public sealed partial class Schedule : ISchedule, ITimetable
             slots = [.. events.Select(f => f.Slot)];
             times = [.. RowsOf(events).Select(r => r.Time)];
         }
+        TimetableText.Forget();
         slots = Merge(slots);
         var signature = string.Join("\n", slots.Select(s => $"{s.Key}|{s.ClassName}|{s.Room}|{s.End:s}"));
         if (_signature is not null && _signature != signature) _changed = true;

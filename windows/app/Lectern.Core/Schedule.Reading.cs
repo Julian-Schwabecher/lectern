@@ -88,6 +88,7 @@ public sealed partial class Schedule
             return Found(new(name, kept, [.. RowsOf(FromText(kept)).Select(r => r.Slots[0].Source == EachWeek ? r with { Time = r.Time with { From = null, Until = null } } : r)]));
         }
         catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { throw new NotSupportedException($"{name} is too long for a timetable."); }
+        finally { TimetableText.Forget(); }
     }
 
     /// <summary>How many classes a week has in it.</summary>
