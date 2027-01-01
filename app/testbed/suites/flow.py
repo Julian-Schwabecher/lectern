@@ -5,6 +5,8 @@ import os
 import re
 import signal
 import subprocess
+import threading
+import time
 
 from bed import Box, case, clip, expect, ffmpeg, lecture_cases, load_json, same, tone
 
@@ -472,7 +474,7 @@ def same_sound(box: Box, saved, caf):
 
 def sounds(box: Box) -> list:
     """The recordings in the Inbox, in the order they were saved."""
-    return sorted((box.inbox / f for f in box.files(box.inbox) if f.endswith((".m4a", ".caf"))), key=lambda p: p.stat().st_birthtime)
+    return sorted((box.inbox / f for f in box.files(box.inbox) if f.endswith((".m4a", ".caf")) and not f.rsplit("/", 1)[-1].startswith("._")), key=lambda p: p.stat().st_birthtime)   # exFAT keeps attributes in ._ files
 
 
 def labels(saved) -> list[str]:
@@ -662,11 +664,11 @@ def needs_the_room(box: Box):
 
 
 @contextlib.contextmanager
-def small_disk(box: Box, name: str, mb: int = 12):
+def small_disk(box: Box, name: str, mb: int = 12, fs: str = "HFS+"):
     """A disk of its own, so that it can be filled."""
     image, at = box.root / f"{name}.dmg", box.root / name
     at.mkdir(exist_ok=True)
-    made = subprocess.run(["/usr/bin/hdiutil", "create", "-quiet", "-size", f"{mb}m", "-fs", "HFS+", "-layout", "NONE", "-volname", f"bed-{name}", str(image)], capture_output=True, text=True)
+    made = subprocess.run(["/usr/bin/hdiutil", "create", "-quiet", "-size", f"{mb}m", "-fs", fs, "-layout", "NONE", "-volname", f"bed-{name}", str(image)], capture_output=True, text=True)
     expect(made.returncode == 0, f"no disk image: {made.stderr}")
     subprocess.run(["/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-owners", "on", "-mountpoint", str(at), str(image)], check=True)
     try:
@@ -714,6 +716,119 @@ def full_other_disk(box: Box):
         clicked(box, "page Today", "open-window", "until 20 transcribing in the background", MEETINGS_DIR=disk / "meetings")
         same([labels(f) for f in sounds(box)], [["deadline"]], "marks")
         same_sound(box, sounds(box)[0], caf)
+        same(work_left(box), [], "what is left in the work folder")
+
+
+@contextlib.contextmanager
+def pulled_out(box: Box, name: str = "disk"):
+    """Takes what is on the image of a disk at the moment a recording is gone from the work folder, as if it was pulled out then.
+    Gives the folder in which that can be looked at afterwards."""
+    image, copy, at, over = box.root / f"{name}.dmg", box.root / "pulled.dmg", box.root / "pulled", threading.Event()
+
+    def watch():
+        seen = set()
+        while not over.is_set():
+            now = {f for f in os.listdir(box.work) if re.fullmatch(r"meeting-[^.]+\.caf", f)}
+            if seen - now:
+                subprocess.run(["/bin/cp", "-c", str(image), str(copy)])
+                return
+            seen |= now
+            time.sleep(0.001)
+
+    watcher = threading.Thread(target=watch)
+    watcher.start()
+
+    def look():
+        over.set()
+        watcher.join()
+        expect(copy.exists(), "no recording was taken away")
+        at.mkdir()
+        subprocess.run(["/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-owners", "on", "-mountpoint", str(at), str(copy)], check=True)
+        return at
+
+    try:
+        yield look
+    finally:
+        over.set()
+        watcher.join()
+        if at.exists():
+            subprocess.run(["/usr/bin/hdiutil", "detach", "-quiet", "-force", str(at)])
+        for left in (image, copy):
+            left.unlink(missing_ok=True)
+
+
+def other_disk_pulled_out(box: Box, fs: str, end: str):
+    "With the recordings folder on another disk, a recording goes only when its file is on that disk: one pulled out at that moment holds all of it, with its marks."
+    if end == ".caf":
+        box.write("work/runtime/bin/ffmpeg", "#!/bin/sh\nexit 1\n").chmod(0o755)
+    with pulled_out(box) as look, small_disk(box, "disk", 24, fs) as disk:
+        (disk / "meetings/Inbox").mkdir(parents=True)
+        box.inbox = disk / "meetings/Inbox"
+        subprocess.run(["/bin/sync"])
+        clicked(box, "page Today", "open-window", "record", "mark deadline", "wait 3000", "stop", "until 20 transcribing in the background", LECTERN_FILE_MIC=tone(box.root / "tone.wav", 30), MEETINGS_DIR=disk / "meetings")
+        [saved] = sounds(box)
+        same((saved.suffix, labels(saved)), (end, ["deadline"]), "the Inbox")
+        there = look() / "meetings/Inbox" / saved.name
+        expect(there.exists(), f"the disk that was pulled out has only {[p.name for p in there.parent.glob('*')] if there.parent.exists() else 'nothing'}")
+        expect(there.read_bytes() == saved.read_bytes(), f"the disk that was pulled out has other sound: {there.stat().st_size} of {saved.stat().st_size} bytes")
+        if end == ".m4a":   # of sound that is saved as it was recorded they follow: until then they are in the work folder
+            same(labels(there), ["deadline"], "the marks on the disk that was pulled out")
+        same(work_left(box), [], "what is left in the work folder")
+
+
+for fs, end in (("HFS+", ".m4a"), ("APFS", ".m4a"), ("HFS+", ".caf"), ("ExFAT", ".m4a")):
+    case("flow", f"other-disk-pulled-out-{fs.lower().replace('+', '')}-{end[1:]}", args=(fs, end), timeout=90)(other_disk_pulled_out)
+
+
+@case("flow", "other-disk-does-not-take-it", timeout=90)
+def other_disk_refuses(box: Box):
+    "When the saved file cannot be brought onto the other disk, the recording stays, nothing is left there, and Lectern says so. Try again saves it."
+    with small_disk(box, "disk", 24) as disk:
+        (disk / "meetings/Inbox").mkdir(parents=True)
+        box.inbox = disk / "meetings/Inbox"
+        clicked(box, "page Today", "open-window", "record", "mark deadline", "wait 3000", "stop", "until 20 Could not save", "sees Try again", "menu Could not save recording",
+                LECTERN_FILE_MIC=tone(box.root / "tone.wav", 30), MEETINGS_DIR=disk / "meetings", LECTERN_TEST_FLUSH_FAILS=disk)
+        same([os.listdir(box.inbox), len([f for f in work_left(box) if f.endswith(".caf")])], [[], 1], "the Inbox, and recordings that are kept")
+        caf = box.root / "kept.caf"
+        caf.write_bytes(next(box.work.glob("meeting-*.caf")).read_bytes())
+        clicked(box, "page Today", "open-window", "until 20 transcribing in the background", MEETINGS_DIR=disk / "meetings")
+        same([labels(f) for f in sounds(box)], [["deadline"]], "marks")
+        same_sound(box, sounds(box)[0], caf)
+        same(work_left(box), [], "what is left in the work folder")
+
+
+@case("flow", "crash-while-it-saves-to-another-disk", timeout=90)
+def crash_other_disk(box: Box):
+    "Lectern that is gone once the sound is on the other disk: the next start ends that save, and not while that disk refuses. The recording is there once."
+    with small_disk(box, "disk", 24) as disk:
+        (disk / "meetings/Inbox").mkdir(parents=True)
+        box.inbox = disk / "meetings/Inbox"
+        where = {"MEETINGS_DIR": disk / "meetings"}
+        script = box.write("script.txt", "case go\npage Today\nrecord\nmark deadline\nwait 2500\nstop\nwait 20000\n")
+        box.app("--uitest-ui", box.out / "crash", "--script", script, ok=None, env={**where, "LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30), "LECTERN_TEST_CRASH_AT": "placed"})
+        same([[f.suffix for f in sounds(box)], len([f for f in work_left(box) if f.endswith(".caf")])], [[".m4a"], 1], "the Inbox after the crash, and recordings that are kept")
+        clicked(box, "page Today", "open-window", "until 20 Could not save", LECTERN_TEST_FLUSH_FAILS=disk, **where)
+        same(len([f for f in work_left(box) if f.endswith(".caf")]), 1, "recordings that are kept while the disk refuses")
+        clicked(box, "page Today", "open-window", "gone 20 Saving", "refute Not saved yet", "refute Could not", **where)
+        same([labels(f) for f in sounds(box)], [["deadline"]], "the marks of every recording in the Inbox")
+        same(work_left(box), [], "what is left in the work folder")
+
+
+@case("flow", "quit-saves-to-another-disk", timeout=90)
+def quit_other_disk(box: Box):
+    "Quit during a recording waits until the saved file is on the other disk."
+    with small_disk(box, "disk", 24) as disk:
+        (disk / "meetings/Inbox").mkdir(parents=True)
+        box.inbox = disk / "meetings/Inbox"
+        script = box.write("script.txt", "case go\npage Today\nrecord\nmark deadline\nwait 2500\nquit-event\nwait 20000\n")
+        app = box.start([box.binary, "--uitest-ui", box.out / "quit", "--script", script, *SET], env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30), "MEETINGS_DIR": disk / "meetings"})
+        try:
+            app.wait(25)
+        except subprocess.TimeoutExpired:
+            raise AssertionError("Lectern did not quit")
+        finally:
+            box.stop(app)
+        same([(f.suffix, labels(f)) for f in sounds(box)], [(".m4a", ["deadline"])], "the Inbox after it quit")
         same(work_left(box), [], "what is left in the work folder")
 
 

@@ -92,21 +92,71 @@ func onSameVolume(_ a: URL, _ b: URL) -> Bool {
     return disk(a) == disk(b)
 }
 
-/// Move a file and never over another one. On another disk it only gets its name there when all of it has arrived:
-/// the transcriber takes what it finds in the Inbox.
+/// Only in a test: what lies under this path cannot be brought onto its disk.
+var flushFailsInTest = env["LECTERN_TEST_FLUSH_FAILS"]
+
+/// A file, or a folder with all that is in it, is on its disk when this returns, and not only in a cache. What it was copied from is
+/// deleted after this, so a fault is thrown. Only a disk that doesn't know the strongest way is asked for the next one. This can take
+/// a while: never on the main thread.
+func flushToDisk(_ url: URL) throws {
+    var isFolder: ObjCBool = false
+    if FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue {
+        for inside in try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) { try flushToDisk(inside) }
+    }
+    try flushOne(url)
+}
+
+/// As above, but of a folder only the names in it.
+private func flushOne(_ url: URL) throws {
+    func fault(_ code: Int32) -> Error { POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO) }
+    if let path = flushFailsInTest, url.resolvingSymlinksInPath().path.hasPrefix(URL(fileURLWithPath: path).resolvingSymlinksInPath().path) { throw fault(EIO) }
+    let fd = open(url.path, O_RDONLY)
+    guard fd >= 0 else { throw fault(errno) }
+    defer { close(fd) }
+    let ways: [() -> Int32] = [{ fcntl(fd, F_FULLFSYNC) }, { fsync(fd) }, { fsync_volume_np(fd, SYNC_VOLUME_FULLSYNC | SYNC_VOLUME_WAIT) }]
+    for way in ways {
+        var result: Int32
+        repeat { result = way() } while result == -1 && errno == EINTR
+        if result == 0 { return }
+        let code = result > 0 ? result : errno
+        guard [ENOTSUP, EOPNOTSUPP, EINVAL, ENOTTY, ENOSYS].contains(code) else { throw fault(code) }
+    }
+    sync()
+}
+
+/// The names in a folder are on the disk, and its own name, which can be new as well.
+func flushNames(in dir: URL) throws {
+    try flushOne(dir)
+    try flushOne(dir.deletingLastPathComponent())
+}
+
+/// Copy a file or a folder to another disk, and never over another one. It gets its name there when all of it has arrived, and when
+/// this returns, both are on that disk. When it throws, nothing of it stays there. `part`: a hidden name in the same folder.
+func copyToOtherDisk(_ from: URL, to dest: URL, part: URL) throws {
+    let fm = FileManager.default
+    do {
+        try fm.copyItem(at: from, to: part)
+        try flushToDisk(part)
+        try fm.moveItem(at: part, to: dest)
+    } catch {
+        try? fm.removeItem(at: part)
+        throw error
+    }
+    do { try flushNames(in: dest.deletingLastPathComponent()) } catch {
+        try? fm.removeItem(at: dest)
+        throw error
+    }
+}
+
+/// Move a file and never over another one. On another disk it only gets its name there when all of it has arrived: the transcriber
+/// takes what it finds in the Inbox. And it is only taken away here when it is on that disk, which can be pulled out at any time.
 func moveWhole(_ from: URL, to dest: URL) throws {
     let fm = FileManager.default, dir = dest.deletingLastPathComponent()
     if onSameVolume(from, dir) { return try fm.moveItem(at: from, to: dest) }
     // One name for every try, so that the next one takes away what the last one left.
     let part = dir.appendingPathComponent(".\(from.lastPathComponent.prefix { $0 != "." }).part")
     try? fm.removeItem(at: part)
-    do {
-        try fm.copyItem(at: from, to: part)
-        try fm.moveItem(at: part, to: dest)
-    } catch {
-        try? fm.removeItem(at: part)
-        throw error
-    }
+    try copyToOtherDisk(from, to: dest, part: part)
     try? fm.removeItem(at: from)
 }
 
@@ -120,13 +170,6 @@ func crashInTest(_ step: String) {
     guard env["LECTERN_TEST_CRASH_AT"] == step else { return }
     kill(getpid(), SIGKILL)
     while true { pause() }   // not one line more
-}
-
-/// What is written has reached the disk, and not only its cache: after this the recording it was made from is deleted.
-private func flush(_ url: URL) {
-    guard let file = try? FileHandle(forUpdating: url) else { return }
-    _ = fcntl(file.fileDescriptor, F_FULLFSYNC)
-    try? file.close()
 }
 
 /// Names that a save has chosen and not reached yet. When Lectern is quit during a recording, two are saved at a time.
@@ -173,7 +216,7 @@ func fileRecording(_ recording: URL, as stem: String, in dir: URL, convert: Bool
         do {
             try cafToM4a(sound, m4a)
             guard soundSeconds(m4a) > soundSeconds(sound) - 2 else { throw CocoaError(.fileWriteUnknown) }
-            flush(m4a)
+            try flushToDisk(m4a)
             crashInTest("converted")
             let dest = try place(m4a)
             letGo(sound, dest)
@@ -186,17 +229,25 @@ func fileRecording(_ recording: URL, as stem: String, in dir: URL, convert: Bool
     return try place(sound)
 }
 
+/// The place a recording already has in the Inbox, when its save was cut off after its sound got there. When the two are not the
+/// same length, or one cannot be read, there is none, and it is saved again: twice is better than not at all.
+func placeOfCutSave(_ recording: URL, _ ticket: RecordingTicket) -> URL? {
+    guard let dest = ticket.goesTo.map({ URL(fileURLWithPath: $0) }) else { return nil }
+    let there = soundSeconds(dest), sound = readableRecording(recording)
+    return there > 0 && (!FileManager.default.fileExists(atPath: sound.path) || abs(there - soundSeconds(sound)) < 2) ? dest : nil
+}
+
 /// At launch: a save that was cut off after the sound had its place in the Inbox. What belongs beside it follows, and the
-/// recording is not saved a second time. Gives those recordings. When the two are not the same length, or one cannot be
-/// read, it is left alone and saved again: twice is better than not at all.
+/// recording is not saved a second time. Gives those recordings. On another disk that place has to be made sure of before the
+/// recording goes, which takes a while: that is left to the save which comes next.
 func finishCutSaves() -> [URL] {
     let fm = FileManager.default, dir = lecternSupportDir, ending = ".ticket.json"
     return ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).sorted().filter { $0.hasSuffix(ending) }.compactMap { name in
         let files = ["caf", "m4a"].map { dir.appendingPathComponent("\(name.dropLast(ending.count)).\($0)") }
         let recording = files.first { fm.fileExists(atPath: $0.path) } ?? files[fm.fileExists(atPath: liveCopy(of: files[1]).path) ? 1 : 0]
-        guard var ticket = readTicket(for: recording), !ticket.saved, let path = ticket.goesTo, !heldByAnotherLectern(ticket) else { return nil }
-        let dest = URL(fileURLWithPath: path), there = soundSeconds(dest), sound = readableRecording(recording)
-        guard there > 0, !fm.fileExists(atPath: sound.path) || abs(there - soundSeconds(sound)) < 2 else { return nil }
+        guard var ticket = readTicket(for: recording), !ticket.saved, !heldByAnotherLectern(ticket), let dest = placeOfCutSave(recording, ticket) else { return nil }
+        let sound = readableRecording(recording)
+        guard !fm.fileExists(atPath: sound.path) || onSameVolume(sound, dest) else { return nil }
         let whole = moveRecordingSidecars(from: recording, to: dest)
         try? fm.removeItem(at: sound)
         (ticket.saving, ticket.goesTo) = (nil, nil)
@@ -212,14 +263,15 @@ func fileBeside(_ audio: URL, _ ending: String) -> URL {
 }
 
 /// The marks, class, input and slides of a recording go where its sound went. False when some of it did not get there.
-func moveRecordingSidecars(from recording: URL, to dest: URL) -> Bool {
+/// `move`: moveWhole, when this is not on the main thread.
+func moveRecordingSidecars(from recording: URL, to dest: URL, by move: (URL, URL) throws -> Void = { try FileManager.default.moveItem(at: $0, to: $1) }) -> Bool {
     var all = true
     for end in recorderFileEndings {
         let from = fileBeside(recording, end)
         guard FileManager.default.fileExists(atPath: from.path) else { continue }
-        do { try FileManager.default.moveItem(at: from, to: fileBeside(dest, end)) } catch { all = false }
+        do { try move(from, fileBeside(dest, end)) } catch { all = false }
     }
-    return moveSlideDecks(from: recording, to: dest) && all
+    return moveSlideDecks(from: recording, to: dest, by: move) && all
 }
 
 /// What is left beside a recording that is in the Inbox. When the file itself is still there, because only its live copy

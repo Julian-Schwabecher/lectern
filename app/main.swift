@@ -1366,12 +1366,10 @@ func takeAlong(from old: URL, to new: URL, only: Set<String>? = nil) -> Int? {
         // Another disk. Under a hidden name first, or half a recording could be taken for a whole one.
         let part = dir.appendingPathComponent(".lectern-\(UUID().uuidString)")
         do {
-            try fm.copyItem(at: file, to: part)
-            try fm.moveItem(at: part, to: dest)
+            try copyToOtherDisk(file, to: dest, part: part)
             try fm.removeItem(at: file)
             return true
         } catch {
-            try? fm.removeItem(at: part)
             appendLog("inbox: \(file.lastPathComponent) could not be moved to \(dir.path): \(error.localizedDescription)")
             return false
         }
@@ -4748,6 +4746,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             put("Full/Inbox/Slides.slides/deck.pdf", long)
             let free = freeDiskBytes(at: disk)
             let stayed = takeAlong(from: home.appendingPathComponent("Full"), to: disk.appendingPathComponent("Meetings"))
+            // What is on that disk at this moment, as if it was pulled out.
+            let pulled = folder.appendingPathComponent("pulled.dmg"), pulledAt = home.appendingPathComponent("Pulled")
+            try? fm.createDirectory(at: pulledAt, withIntermediateDirectories: true)
+            try? fm.copyItem(at: image, to: pulled)
+            let looked = hdiutil("attach", "-nobrowse", "-mountpoint", pulledAt.path, pulled.path)
+            let onIt = ["m4a", "marks.json"].map { try? String(contentsOf: pulledAt.appendingPathComponent("Meetings/Inbox/Short.\($0)"), encoding: .utf8) }
+            if looked { _ = hdiutil("detach", "-force", pulledAt.path) }
+            check("what was taken along is on the other disk before it goes here: \(onIt)", looked && onIt == ["short", "{}"])
+            put("Refused/Inbox/Short.m4a", "short")
+            put("Refused/Inbox/Short.marks.json", "{}")
+            flushFailsInTest = disk.path
+            let refused = takeAlong(from: home.appendingPathComponent("Refused"), to: disk.appendingPathComponent("Refused"))
+            flushFailsInTest = nil
+            check("and stays here when that disk does not take it", refused == 1 && recordings("Refused").count == 1 && there("Refused/Inbox/Short.marks.json") && recordings("Small/Refused").isEmpty)
             func inboxOf(_ path: String) -> [String] { ((try? fm.contentsOfDirectory(atPath: home.appendingPathComponent(path + "/Inbox").path)) ?? []).sorted() }
             let (kept, went) = (inboxOf("Full"), inboxOf("Small/Meetings"))
             if mounted { _ = hdiutil("detach", "-force", disk.path) }
@@ -6732,7 +6744,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // An hour of sound takes seconds to convert, and more to copy to another disk. Within one disk it only gets
             // another name. What has to be copied waits for the next launch, which saves it by itself.
             if ending == .shutdown, !onSameVolume(tmp, s.dir) { throw ShuttingDown() }
-            let (dest, whole, _) = try Self.put(s, convert: ending != .shutdown, soften: false)
+            // Within one disk, and without ffmpeg, nothing has to be waited for.
+            let (dest, whole, _) = try ending == .shutdown ? Self.put(s, convert: false, soften: false)
+                                                           : Self.awaited { try Self.put(s, soften: false) }
             if !whole { appendLog("record: no room for the slides of \(dest.lastPathComponent)") }
             drop(draft)   // nobody would be left to hand over the draft that is still being written
             removeLiveSidecars(of: tmp)
@@ -6744,6 +6758,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             keepUnsaved(s, because: error)
         }
+    }
+
+    /// Done on another thread. Until then events come in, as while a program is waited for: a slow disk must not look like a hang.
+    private static func awaited<T>(_ work: @escaping () throws -> T) throws -> T {
+        var result: Result<T, Error>?
+        let done = DispatchGroup()
+        DispatchQueue.global(qos: .userInitiated).async(group: done) { result = Result { try work() } }
+        while done.wait(timeout: .now()) == .timedOut { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
+        return try result!.get()
     }
 
     private static func stopped(because why: String) -> String { "The recording was stopped because \(why)." }
@@ -6769,13 +6792,22 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let fm = FileManager.default
         var ticket = s.ticket, whole: Bool?, softened: String?
         func rest(_ dest: URL) -> Bool {
-            let moved = moveRecordingSidecars(from: s.recording, to: dest)
+            let moved = moveRecordingSidecars(from: s.recording, to: dest, by: { try moveWhole($0, to: $1) })
             for (end, file) in s.beside where (try? Data(contentsOf: fileBeside(dest, end))) != file {
                 try? file.write(to: fileBeside(dest, end), options: .atomic)
             }
             return moved
         }
-        let dest = try fileRecording(s.recording, as: fileName(ticket), in: s.dir, convert: convert, goes: {
+        func cutOff() throws -> URL? {
+            guard let dest = placeOfCutSave(s.recording, ticket) else { return nil }
+            try flushToDisk(dest)
+            try flushNames(in: dest.deletingLastPathComponent())
+            let sound = readableRecording(s.recording)
+            whole = rest(dest)
+            try? fm.removeItem(at: sound)
+            return dest
+        }
+        let dest = try cutOff() ?? fileRecording(s.recording, as: fileName(ticket), in: s.dir, convert: convert, goes: {
             ticket.goesTo = $0.path
             writeTicket(ticket, for: s.recording)
         }) { sound, dest in
@@ -6955,8 +6987,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var t = ticket(of: x)
         if let event = t.event { ensureEventVocab(event) }
         writeSlot(t.slot, notThisClass: t.notThisClass, beside: x.recording, elsewhere: isElsewhere(t))
-        // Somebody wants it saved, so the next launch tries too. And it is this Lectern that does.
-        (t.stopped, t.saving, t.goesTo, t.pid) = (true, true, nil, getpid())
+        // Somebody wants it saved, so the next launch tries too. And it is this Lectern that does. goesTo stays: its sound can be there.
+        (t.stopped, t.saving, t.pid) = (true, true, getpid())
         writeTicket(t, for: x.recording)
         save(Save(recording: x.recording, ticket: t, dir: saveDirOverride ?? t.event.map { inbox.appendingPathComponent($0) } ?? inbox,
                   folder: meetingsDir, slot: t.slot))
