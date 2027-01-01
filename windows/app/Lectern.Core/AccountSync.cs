@@ -748,6 +748,12 @@ public sealed class AccountEngine : IDisposable
             _status = _status with { Waiting = others + stays + left.Count - n };
             try
             {
+                if (Find(id) is null && OnlyCounts())
+                {
+                    if (!_memory.Agreed) _askFor.Add(what.Key);
+                    stays++;
+                    continue;
+                }
                 if (Read(what) is not { } item) continue;
                 var content = AccountMemory.Print.Of(item);
                 if (Find(id) is { } e)
@@ -775,6 +781,10 @@ public sealed class AccountEngine : IDisposable
         }
         _status = _status with { Waiting = others + stays };
     }
+
+    /// <summary>Whether a thing that the account doesn't know stays here in this pass whatever is in it, and an earlier one has already
+    /// settled what the pass ends with. Then it isn't read: that takes long, and each pass would read all that are left.</summary>
+    bool OnlyCounts() => !_memory.Agreed ? _askFor.Count > 0 : _sent >= _piece ? _soon : _trouble == Sentence(AccountProblem.Full) && IsFull();
 
     /// <summary>Asked again after half an hour, or when there is room.</summary>
     bool IsFull()
