@@ -979,8 +979,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let title = recording ? clockStamp(liveClass().seconds) : "Record"
         guard title != recordShown else { return }
         recordShown = title
-        item.label = recording ? "Stop" : "Record"
         item.title = title
+        let label = recording ? "Stop" : "Record"
+        guard item.label != label else { return }   // only the time went on, and a new picture every second lays out the whole toolbar
+        item.label = label
         item.toolTip = recording ? "Stop and save the recording" : "Record the class that is on"
         item.image = NSImage(systemSymbolName: recording ? "stop.fill" : "record.circle", accessibilityDescription: item.label)
     }

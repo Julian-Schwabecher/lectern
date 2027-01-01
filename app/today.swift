@@ -405,6 +405,9 @@ final class RecordConsole: NSObject {
     private func buildRecording() {
         forgetChoices()
         level.clear()
+        // Here and not every second: a colour that is set is a label that is drawn again.
+        lead.textColor = textShade(light: 0xC5221F, dark: 0xFF7B72)
+        message.textColor = textShade(light: 0xB45309, dark: 0xFFB45C)
         madeCount = -1
         let stop = glassButton("Stop & save", symbol: "stop.fill", role: .destructive, size: .large, target: self, action: #selector(stopClicked))
         if #available(macOS 26, *) { stop.controlSize = .extraLarge }
@@ -453,14 +456,12 @@ final class RecordConsole: NSObject {
     private func syncRecording() {
         let l = owner.live(), now = owner.liveClass()
         lead.stringValue = now.source.isEmpty ? "● Recording" : "● Recording from \(now.source)"
-        lead.textColor = textShade(light: 0xC5221F, dark: 0xFF7B72)
         name.stringValue = now.name.isEmpty || now.name == "Meeting" ? Self.automatic : now.name
         clock.stringValue = clockStamp(now.seconds)
         clock.setAccessibilityLabel("Recorded so far")
         message.stringValue = l.message
         message.isHidden = l.message.isEmpty
         micMode.isHidden = !l.message.hasSuffix(MicMode.warning)
-        message.textColor = textShade(light: 0xB45309, dark: 0xFFB45C)
         if now.marks.count != madeCount {
             madeCount = now.marks.count
             made.subviews.forEach { $0.removeFromSuperview() }
