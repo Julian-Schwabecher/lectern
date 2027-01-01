@@ -3,8 +3,10 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Shapes;
 using Lectern.App.Fakes;
 using Lectern.App.Main;
+using Lectern.App.Pages;
 using Lectern.Core;
 
 namespace Lectern.App;
@@ -58,6 +60,63 @@ public static partial class UiTest
                 open.RemoveValueChanged(menu, changed);
                 return string.Join(", ", did);
             }
+        }),
+        new("quick-words", async s =>
+        {
+            var random = new Random(3);
+            string[] sources = ["# from: hand-edited word list", "# from: syllabus", "# from: Canvas documents"];
+            var text = string.Concat(sources.Select((from, n) => from + "\n" + string.Concat(Enumerable.Range(0, 40).Select(i => i % 2 == 0 ? $"w{n}x{i}: h{i}, g{i}\n" : $"w{n}x{i}\n"))));
+            var list = new WordListText(text);
+            var view = new WordListView(list, () => { });
+            var page = new ScrollViewer { Content = view };
+            s.Window.ShowSheet("Words", page);
+            await Stage.Settle();
+            Same("all of a long list is there in the end");
+            for (var turn = 0; turn < 40; turn++)
+            {
+                var at = random.Next(list.Words.Count);
+                var word = list.Words[at].Word;
+                switch (turn % 4)
+                {
+                    case 0: Press("Remove " + word); break;
+                    case 1:
+                        Press("Edit " + word);
+                        Box($"Right word of {word}").Text = "changed" + turn;
+                        Press("Done");
+                        break;
+                    case 2:
+                        Press("Edit " + word);
+                        Press("Cancel");
+                        break;
+                    default:
+                        Box("Right word").Text = "new" + turn;
+                        Press("Add word");
+                        break;
+                }
+                Same($"step {turn}, {word}");
+            }
+            // To the last one, so that groups go and the headings with them.
+            while (list.Words.Count > 0)
+            {
+                Press("Remove " + list.Words[random.Next(list.Words.Count)].Word);
+                if (list.Words.Count % 7 == 0 || list.Words.Count < 4) Same($"{list.Words.Count} left");
+            }
+            await Stage.Settle();
+
+            void Press(string name) => WordListView.Buttons(view).First(b => Stage.NameOf(b) == name).RaiseEvent(new(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            TextBox Box(string name) => Logical(view).OfType<TextBox>().First(b => Stage.NameOf(b) == name);
+            void Same(string what)
+            {
+                var fresh = new WordListView(new(list.ToString()), () => { });
+                typeof(WordListView).GetMethod("Whole", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(fresh, null);
+                var (now, then) = (Shown(view), Shown(fresh));
+                s.Check(now == then, $"{what}: the rows are those of a new view\n{now}\n--\n{then}");
+            }
+            static string Shown(WordListView view) => string.Join("|", Logical(view).OfType<FrameworkElement>()
+                .Where(e => e is TextBlock { Text.Length: > 0 } or Rectangle or System.Windows.Controls.Button or TextBox)
+                .Select(e => $"{(e is TextBlock t ? t.Text : e.GetType().Name + Stage.NameOf(e))} {e.Visibility} {e.Margin}"));
+            static IEnumerable<DependencyObject> Logical(DependencyObject top) =>
+                LogicalTreeHelper.GetChildren(top).OfType<DependencyObject>().SelectMany(c => Logical(c).Prepend(c));
         }),
     ];
 }
