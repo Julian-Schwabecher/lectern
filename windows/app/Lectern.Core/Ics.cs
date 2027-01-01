@@ -63,18 +63,21 @@ public sealed class IcsCalendar
     /// <summary>A zone that only the file knows, from its VTIMEZONE.</summary>
     sealed class FileZone(List<(DateTime Start, TimeSpan From, TimeSpan To, Rule? Rule, List<DateTime> Extra)> parts) : Zone
     {
+        /// <summary>The onsets that count for the times of a year. A term asks for the same few hundreds of times.</summary>
+        readonly Dictionary<int, List<(DateTime At, TimeSpan To, bool Ruled)>> _years = [];
+
         public override DateTime Utc(DateTime wall)
         {
+            if (!_years.TryGetValue(wall.Year, out var onsets))
+                _years[wall.Year] = onsets = [.. parts.SelectMany(part => (part.Rule is null ? part.Extra.Prepend(part.Start)
+                    : part.Rule.Walls(part.Start, new DateTime(wall.Year, 1, 1).AddYears(-2), new DateTime(wall.Year, 12, 31, 23, 59, 59), null))
+                    .Select(at => (at, part.To, part.Rule is not null)))];
             DateTime? latest = null;
             var offset = parts.MinBy(p => p.Start).From;
-            foreach (var part in parts)
-            {
-                var onsets = part.Rule is null ? part.Extra.Prepend(part.Start)
-                    // Only the onsets of the last two years matter, however long ago the rule began.
-                    : part.Rule.Walls(part.Start, wall.AddYears(-2), wall, null);
-                foreach (var onset in onsets)
-                    if (onset <= wall && (latest is null || onset > latest)) (latest, offset) = (onset, part.To);
-            }
+            // Only the onsets of the last two years matter, however long ago the rule began.
+            var from = wall.AddYears(-2);
+            foreach (var (at, to, ruled) in onsets)
+                if (at <= wall && (!ruled || at >= from) && (latest is null || at > latest)) (latest, offset) = (at, to);
             return DateTime.SpecifyKind(wall - offset, DateTimeKind.Utc);
         }
     }
