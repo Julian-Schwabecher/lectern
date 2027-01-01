@@ -8,9 +8,23 @@ namespace Lectern.App.Main;
 
 public static partial class ClassMenu
 {
+    /// <summary>Made when somebody asks for it: for every class it is some forty entries, and the sidebar is made anew often.</summary>
+    public static void On(FrameworkElement item, IShell shell, string cls)
+    {
+        var menu = new ContextMenu();
+        item.ContextMenu = menu;
+        item.ContextMenuOpening += (_, _) => { if (menu.Items.Count == 0) Fill(menu, shell, cls); };
+    }
+
     public static ContextMenu Of(IShell shell, string cls)
     {
         var menu = new ContextMenu();
+        Fill(menu, shell, cls);
+        return menu;
+    }
+
+    private static void Fill(ContextMenu menu, IShell shell, string cls)
+    {
         var record = RecordControl.Item("Record class", Icons.Record, () => _ = shell.Record(cls));
         menu.Items.Add(record);
         menu.Items.Add(RecordControl.Item("Word list…", Icons.Words, () => shell.ShowClass(cls)));
@@ -23,7 +37,6 @@ public static partial class ClassMenu
         foreach (var item in IconsOf(cls)) icons.Items.Add(item);
         menu.Items.Add(icons);
         menu.Opened += (_, _) => record.IsEnabled = shell.S.Recorder.Status.State is RecorderState.Idle or RecorderState.Failed;
-        return menu;
     }
 
     /// <summary>What can be done with the lectures of the class, such as Hand over lectures…, in a file of its own.</summary>

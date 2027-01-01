@@ -1,5 +1,6 @@
 // What search keeps of a lecture: its words as two runs of bytes and where each turn starts in them. No object per
 // word or turn, so that a semester of lectures stays small and one query reads through all of it in milliseconds.
+using System.Buffers;
 using System.Text;
 using System.Text.Json;
 
@@ -67,48 +68,115 @@ internal sealed class TranscriptSearch
         return terms.Where(t => t.Length > 0).Distinct().ToList();
     }
 
-    public static TranscriptSearch Read(byte[] json)
+    /// <summary>Token by token and without a document in between: at each start this goes through all transcripts.
+    /// Of a name that is there twice the last one counts, as in the rest of Lectern.</summary>
+    public static TranscriptSearch Read(ReadOnlySpan<byte> json)
     {
-        var bytes = json is [0xEF, 0xBB, 0xBF, ..] ? json.AsMemory(3) : json;
-        using var doc = JsonDocument.Parse(bytes);
-        var search = new TranscriptSearch();
-        var folded = new MemoryStream();
-        var original = new MemoryStream();
-        List<int> foldedAt = [0], originalAt = [0], wordAt = [0];
-        List<double> turnStart = [];
-        List<float> wordStart = [], times = [];
-        if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("turns", out var turns) && turns.ValueKind == JsonValueKind.Array)
-            foreach (var raw in turns.EnumerateArray())
+        var reader = new Utf8JsonReader(json.StartsWith("\uFEFF"u8) ? json[3..] : json);
+        if (!reader.Read()) throw new JsonException("empty");
+        var made = new Maker();
+        if (reader.TokenType != JsonTokenType.StartObject) reader.Skip();
+        else
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
             {
-                var (text, unclear) = TranscriptReader.TurnText(raw);
-                text = Tidy(text);
-                if (text.Length == 0) continue;
-                var start = raw.TryGetProperty("start", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetDouble() : 0;
-                times.Clear();
-                if (unclear) times.Add((float)start);
-                if (raw.TryGetProperty("words", out var words) && words.ValueKind == JsonValueKind.Array)
-                    foreach (var w in words.EnumerateArray())
-                        if (w.ValueKind == JsonValueKind.Object && w.TryGetProperty("start", out var at) && at.ValueKind == JsonValueKind.Number
-                            && !(w.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String && t.ValueEquals("[unclear]")))
-                            times.Add((float)at.GetDouble());
-                if (times.Count == text.AsSpan().Count(' ') + 1) wordStart.AddRange(times);
-                wordAt.Add(wordStart.Count);
-                turnStart.Add(start);
-                original.Write(Encoding.UTF8.GetBytes(text));
-                original.WriteByte((byte)'\n');
-                folded.Write(Encoding.UTF8.GetBytes(Fold(text)));
-                folded.WriteByte((byte)'\n');   // no phrase runs from one turn into the next
-                originalAt.Add((int)original.Length);
-                foldedAt.Add((int)folded.Length);
+                var turns = reader.ValueTextEquals("turns"u8);
+                reader.Read();
+                if (turns) made = new();
+                if (!turns || reader.TokenType != JsonTokenType.StartArray) reader.Skip();
+                else while (reader.Read() && reader.TokenType != JsonTokenType.EndArray) made.Turn(ref reader);
             }
-        search._folded = folded.ToArray();
-        search._original = original.ToArray();
-        search._foldedAt = [.. foldedAt];
-        search._originalAt = [.. originalAt];
-        search._wordAt = [.. wordAt];
-        search._turnStart = [.. turnStart];
-        search._wordStart = [.. wordStart];
-        return search;
+        if (reader.Read()) throw new JsonException("not whole");
+        return made.Done();
+    }
+
+    sealed class Maker
+    {
+        readonly ArrayBufferWriter<byte> _folded = new(64 << 10), _original = new(64 << 10);
+        readonly List<int> _foldedAt = [0], _originalAt = [0], _wordAt = [0];
+        readonly List<double> _turnStart = [];
+        readonly List<float> _wordStart = [], _times = [];
+
+        public void Turn(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType != JsonTokenType.StartObject) { reader.Skip(); return; }
+            var (said, kept, start) = ("", false, 0.0);
+            _times.Clear();
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                if (reader.ValueTextEquals("words"u8))
+                {
+                    reader.Read();
+                    _times.Clear();
+                    if (reader.TokenType != JsonTokenType.StartArray) reader.Skip();
+                    else while (reader.Read() && reader.TokenType != JsonTokenType.EndArray) Word(ref reader);
+                }
+                else if (reader.ValueTextEquals("text"u8))
+                {
+                    reader.Read();
+                    said = reader.TokenType == JsonTokenType.String ? reader.GetString()! : "";
+                    reader.Skip();
+                }
+                else if (reader.ValueTextEquals("start"u8))
+                {
+                    reader.Read();
+                    start = reader.TokenType == JsonTokenType.Number ? reader.GetDouble() : 0;
+                    reader.Skip();
+                }
+                else if (reader.ValueTextEquals("kept_draft"u8))
+                {
+                    reader.Read();
+                    kept = reader.TokenType == JsonTokenType.True;
+                    reader.Skip();
+                }
+                else { reader.Read(); reader.Skip(); }
+            }
+            var (text, unclear) = TranscriptReader.TurnText(said, kept);
+            text = Tidy(text);
+            if (text.Length == 0) return;
+            if (unclear) _times.Insert(0, (float)start);
+            if (_times.Count == text.AsSpan().Count(' ') + 1) _wordStart.AddRange(_times);
+            _wordAt.Add(_wordStart.Count);
+            _turnStart.Add(start);
+            Write(_original, _originalAt, text);
+            Write(_folded, _foldedAt, Fold(text));
+        }
+
+        void Word(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType != JsonTokenType.StartObject) { reader.Skip(); return; }
+            double? at = null;
+            var unclear = false;
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                if (reader.ValueTextEquals("start"u8))
+                {
+                    reader.Read();
+                    at = reader.TokenType == JsonTokenType.Number ? reader.GetDouble() : null;
+                }
+                else if (reader.ValueTextEquals("text"u8))
+                {
+                    reader.Read();
+                    unclear = reader.TokenType == JsonTokenType.String && reader.ValueTextEquals("[unclear]"u8);
+                }
+                else reader.Read();
+                reader.Skip();
+            }
+            if (at is { } time && !unclear) _times.Add((float)time);
+        }
+
+        /// <summary>With a new line behind it, so that no phrase runs from one turn into the next.</summary>
+        static void Write(ArrayBufferWriter<byte> to, List<int> ends, string text)
+        {
+            to.Advance(Encoding.UTF8.GetBytes(text, to.GetSpan(Encoding.UTF8.GetMaxByteCount(text.Length))));
+            to.Write("\n"u8);
+            ends.Add(to.WrittenCount);
+        }
+
+        public TranscriptSearch Done() => new()
+        {
+            _folded = _folded.WrittenSpan.ToArray(), _original = _original.WrittenSpan.ToArray(), _foldedAt = [.. _foldedAt], _originalAt = [.. _originalAt],
+            _wordAt = [.. _wordAt], _turnStart = [.. _turnStart], _wordStart = [.. _wordStart],
+        };
     }
 
     public bool Has(byte[] term) => _folded.AsSpan().IndexOf(term) >= 0;
