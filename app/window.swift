@@ -424,6 +424,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let namerNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     private var namerBusy = false
     private let cloudAssignCard = CardView()
+    let lecternCloud = LecternCloudCard()
     private let cloudClientsCard = CardView()
     private let cloudNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     private let cloudDraftPopup = NSPopUpButton()
@@ -2281,10 +2282,12 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     // MARK: models
 
     private func buildModels() {
+        lecternCloud.onChange = { [weak self] in self?.syncSettings() }
         let page = pages[.models]!
         guard catalog != nil else {
             modelNote.stringValue = "Model list missing (\(modelCatalogURL().path))."
             page.add(modelNote)
+            if lecternCloud.shown { page.section("Lectern Cloud", lecternCloud.view, footnote: lecternCloud.note) }
             page.section("Cloud clients", cloudAssignCard)
             page.section(nil, cloudClientsCard, footnote: cloudNote)
             page.section("Naming scheme", schemeCard, footnote: schemeNote)
@@ -2300,6 +2303,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.section(intelMac ? "Models for this Mac" : "Draft marketplace", draftMarket)
         // An Intel Mac has no accurate pass of its own, so these are for the other machine that does it.
         if !intelMac || !accurateHost().isEmpty { page.section("Accurate pass marketplace", accurateMarket) }
+        if lecternCloud.shown { page.section("Lectern Cloud", lecternCloud.view, footnote: lecternCloud.note) }
         page.section("Cloud clients", cloudAssignCard)
         page.section(nil, cloudClientsCard, footnote: cloudNote)
         page.section("Naming scheme", schemeCard, footnote: schemeNote)
@@ -2564,11 +2568,13 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         syncSettings()
     }
 
-    private func fillCloudPopup(_ popup: NSPopUpButton, selected: String?) {
+    private func fillCloudPopup(_ popup: NSPopUpButton, selected: String?, drafts: Bool) {
         popup.removeAllItems()
         popup.addItem(withTitle: "On this Mac")
         popup.lastItem?.representedObject = ""
         for client in loadCloudStore().clients {
+            // Its model is the accurate one already. A second pass would send the lecture again, in small pieces, and cost its hours twice.
+            if !drafts, isLecternCloud(client), client.id != selected { continue }
             popup.addItem(withTitle: client.ready ? client.name : "\(client.name) (\(client.readyLabel))")
             popup.lastItem?.representedObject = client.id
         }
@@ -2581,9 +2587,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     private func refreshCloudClients() {
         let store = loadCloudStore()
+        lecternCloud.fill()
+        let others = store.clients.filter { !lecternCloud.shown || $0.id != store.lecternCloud?.id }
         cloudAssignCard.removeAllRows()
-        fillCloudPopup(cloudDraftPopup, selected: store.draft)
-        fillCloudPopup(cloudAccuratePopup, selected: store.accurate)
+        fillCloudPopup(cloudDraftPopup, selected: store.draft, drafts: true)
+        fillCloudPopup(cloudAccuratePopup, selected: store.accurate, drafts: false)
         cloudAssignCard.add(formRow(intelMac ? "Transcript" : "Draft", subtitle: intelMac ? "Made at night, also by a cloud client. On this Mac keeps the local model." : "The fast pass, minutes after a recording lands. On this Mac keeps the local model.",
                                     icon: IconTile("hare.fill", color: .systemTeal),
                                     accessory: cloudDraftPopup), separatorInset: 48)
@@ -2592,14 +2600,14 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                                     accessory: cloudAccuratePopup), separatorInset: 48)
 
         cloudClientsCard.removeAllRows()
-        if store.clients.isEmpty {
+        if others.isEmpty {
             cloudClientsCard.add(formRow("No cloud clients yet",
                                          subtitle: "Pick a provider, then paste its key. Lectern fills in the usual model.",
                                          icon: IconTile("cloud", color: .systemBlue),
                                          accessory: glassButton("Add a cloud client", target: self, action: #selector(addCloudClient))),
                                   separatorInset: 48)
         } else {
-            for client in store.clients {
+            for client in others {
                 var uses: [String] = []
                 if store.draft == client.id { uses.append("Draft") }
                 if store.accurate == client.id { uses.append("Accurate pass") }
@@ -3388,6 +3396,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         case .models:
             syncSettingsControls()
             syncModelsPage()
+            lecternCloud.look()
         case .recording:
             syncSettingsControls()
             syncSettingsPage()

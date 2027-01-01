@@ -2,7 +2,7 @@
 
 See what stays on the Mac, and which optional extras send data elsewhere.
 
-By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account. The [link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad), which can't be turned on in 0.0.22 yet, will also store data in your private iCloud database.
+By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files, unless you connect [Lectern Cloud](#lectern-cloud). It needs no subscription and no account. The [link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad), which can't be turned on in 0.0.22 yet, will also store data in your private iCloud database.
 
 <span id="default-everything-stays-on-this-mac"></span>
 
@@ -30,6 +30,7 @@ Each of these is off until you turn it on.
 | Choice in the app | What leaves the Mac |
 |---|---|
 | Settings → General → Accurate pass → Another machine | The recording goes over SSH to your own GPU machine for the accurate pass, with its draft transcript, the class's language, up to 120 terms of its word list, and the distinctive words of an attached deck |
+| Settings → Models → Lectern Cloud | The whole recording goes to Lectern Cloud for the draft, with the class's language, up to 40 terms of its word list, and your account number. [What is kept](#lectern-cloud) |
 | Settings → Models → Cloud clients | Audio for the assigned pass goes to that transcription API, with the class's language and up to 40 terms: the class's word list first and then, for the accurate pass, words from an attached deck. Speaker labels still run on this Mac |
 | Settings → General → Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class. With them go the recording's title, start time and length, which classes met in that weekly slot before, and each class's name, `@about:` line and first 25 terms |
 | Settings → General → Claude → Write study notes | The whole transcript goes to Claude to write study notes, with its speakers' names and times, the slide markers, the class's name, the name of the folder its course folder is in, and the lecture's date and time (or its name, without a date). The audio stays here |
@@ -50,6 +51,18 @@ Both boxes hold for everything Lectern does: recordings, imported transcripts, t
 In 0.0.18 two things could still reach Claude with the boxes unticked, on a Mac that has Claude Code installed: an imported transcript whose title named no class (about 1,000 words of it), and commands run in Terminal. Later versions send neither. If you still have 0.0.18, [Running a script by hand](settings.html#running-a-script-by-hand) has the line that keeps Terminal commands on the Mac.
 
 Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-token.json`, readable only by you, and only after Canvas accepts it. Disconnect forgets the token. Word lists already written stay.
+
+
+## Lectern Cloud
+
+[Lectern Cloud](models.html#lectern-cloud) is being tested and hidden for everyone but its testers. It is off until you enter an account number. An account is only that number: no name, email address or password.
+
+- **The recording** goes to Lectern's server, which passes it to a graphics card rented from Runpod. The server deletes it when the job ends, after an hour at the latest.
+- **The text** isn't kept on Lectern's server. Runpod keeps the result of a job for up to 30 minutes.
+- **The account number and the class's terms** reach Lectern's server with the recording. It doesn't use the terms, and passes neither on to Runpod.
+- **For each recording** the server notes the account, the length and a fingerprint of the sound, for about two hours. One fingerprint of account and sound together stays for 30 days, so that a recording is paid for once.
+
+Speaker labels run on this Mac. Lectern also asks the server how much time is left when you open **Settings → Models**.
 
 ## The link to your iPhone and iPad
 
