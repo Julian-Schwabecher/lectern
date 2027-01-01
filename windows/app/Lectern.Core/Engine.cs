@@ -116,8 +116,9 @@ public sealed partial class Engine : IEngine, IDisposable
         var caches = paths.Caches();
         foreach (var (file, gate) in new[] { ("meeting-transcriber.job", DraftLock), ("meeting-transcriber-nightly.job", NightLock) })
         {
-            // A run that was killed leaves its file, so it counts only while its pass runs.
-            if (!Held(Path.Combine(caches, gate)) || Files.ReadObject(Path.Combine(caches, file)) is not { } job) continue;
+            // A run that was killed leaves its file, so it counts only while its pass runs. The lock comes second: to ask for it is to
+            // have it for a moment, and a pass that starts in that moment would take it for another one at work.
+            if (!File.Exists(Path.Combine(caches, file)) || Files.ReadObject(Path.Combine(caches, file)) is not { } job || !Held(Path.Combine(caches, gate))) continue;
             if (Text(job, "name") is not { Length: > 0 } name) continue;
             name = DisplayName(name);
             busy.Add(name);

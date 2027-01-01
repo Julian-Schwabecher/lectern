@@ -57,4 +57,30 @@ public sealed class EnginePollTests : IDisposable
         _engine.Poll();
         Assert.Null(_engine.LiveDraft);
     }
+
+    string Cache(string name, string text) => Folders.Put(Path.Combine(_f.Paths.Caches(), name), text);
+
+    FileStream Lock()
+    {
+        Directory.CreateDirectory(_f.Paths.Caches());
+        var file = new FileStream(Path.Combine(_f.Paths.Caches(), "meeting-transcriber.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite,
+            OperatingSystem.IsWindows() ? FileShare.ReadWrite | FileShare.Delete : FileShare.None);
+        if (OperatingSystem.IsWindows()) file.Lock(0x4000_0000_0000_0000, 1);
+        return file;
+    }
+
+    [Fact]
+    public void AJobCountsOnlyWhileItsPassHasTheLock()
+    {
+        using (Lock())
+        {
+            _engine.Poll();
+            Assert.Empty(_engine.Jobs);
+            Cache("meeting-transcriber.job", """{"kind": "draft", "name": "Limits.m4a", "stage": "naming"}""");
+            _engine.Poll();
+            Assert.Equal(JobStage.Draft, _engine.Jobs.Single().Stage);
+        }
+        _engine.Poll();   // the pass was killed and left its file
+        Assert.Empty(_engine.Jobs);
+    }
 }
