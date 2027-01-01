@@ -105,6 +105,41 @@ public class AppPartsTests : IDisposable
         Assert.False(File.Exists(Path.Combine(p.Support, "factory-reset.json")));
     }
 
+    static void Command(string program, params string[] arguments)
+    {
+        using var run = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(program, arguments) { CreateNoWindow = true })!;
+        run.WaitForExit();
+        Assert.Equal(0, run.ExitCode);
+    }
+
+    /// <summary>A folder whose files can't be listed while `on`.</summary>
+    static void Shut(string folder, bool on)
+    {
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(folder, on ? UnixFileMode.None : UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        else if (on) Command("icacls", folder, "/deny", "*S-1-1-0:(RD)");   // everyone
+        else Command("icacls", folder, "/remove:d", "*S-1-1-0");
+    }
+
+    [Fact]
+    public void ASpeakersFolderThatCannotBeReadDoesNotStopTheReset()
+    {
+        var p = _place.Paths;
+        var folder = Directory.CreateDirectory(Path.Combine(p.Support, "Caches", "meeting-transcriber-speakers")).FullName;
+        File.WriteAllText(Path.Combine(folder, "0123abcd.json"), "[]");
+        File.WriteAllText(Path.Combine(p.Support, "naming.json"), "{}");
+        FactoryReset.Order(p.Support, new Settings { MeetingsFolder = "D:/Lectures", SetUp = true });
+        Shut(folder, true);
+        try
+        {
+            Assert.ThrowsAny<UnauthorizedAccessException>(() => Directory.GetFiles(folder));
+            Assert.True(FactoryReset.Run(p.Support));
+        }
+        finally { Shut(folder, false); }
+        Assert.False(File.Exists(Path.Combine(p.Support, "naming.json")));
+        Assert.Equal("D:/Lectures", Files.ReadJson<Settings>(p.SettingsFile())!.MeetingsFolder);
+        Assert.False(File.Exists(Path.Combine(p.Support, "factory-reset.json")));
+    }
+
     // MARK: forms
 
     [Fact]

@@ -28,8 +28,13 @@ public static class FactoryReset
     /// <summary>Who spoke when in each draft's sound, which the engine keeps for the accurate pass (SPEAKERS_KEPT in transcribe_meetings.py).</summary>
     static readonly string Speakers = Path.Combine("Caches", "meeting-transcriber-speakers");
 
-    static IEnumerable<string> SpeakersIn(string support) =>
-        Directory.Exists(Path.Combine(support, Speakers)) ? Directory.EnumerateFiles(Path.Combine(support, Speakers)).Select(f => Path.Combine(Speakers, Path.GetFileName(f))) : [];
+    /// <summary>Its files, or none where the folder can't be read: everything else is reset all the same.</summary>
+    static string[] SpeakersIn(string support)
+    {
+        var folder = Path.Combine(support, Speakers);
+        try { return Directory.Exists(folder) ? [.. Directory.GetFiles(folder).Select(f => Path.Combine(Speakers, Path.GetFileName(f)))] : []; }
+        catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"factory reset: {Speakers} stays: {e.Message}"); return []; }
+    }
 
     sealed record Work(Settings? After, string? Was = null, Dictionary<string, string>? Left = null);
 
