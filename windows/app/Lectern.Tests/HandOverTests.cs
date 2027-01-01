@@ -158,6 +158,7 @@ public sealed class HandOverTests : IDisposable
             ($"---\ntags: [x]\nsecret: yes\n---\n# T\n\n{Top}\n\n---\n\n{Line}\n", Line),
             ($"# T\n\n{Top}\n\n{Line}\n", Line),
             ($"# T\n\n{Top}\n\nAsk about this!\n\n--- \n\n{Line}\n\n---\n\nMore.\n", $"Ask about this!\n\n{Line}\n\n---\n\nMore."),
+            ($"# T\n\n{Top}\n- Language: French\n\n---\n\n{Line}\n", Line),
             ($"# T\n\n{Top}\n- Second recording of this lecture; the clearer one is `secret.md`\n\n---\n\n## One\n\n{Line}\n", $"## One\n\n{Line}"),
             ($"# T\n\n## Mine\n\nAsk.\n\n{Top}\n\n---\n\n{Line}\n", $"## Mine\n\nAsk.\n\n{Line}"),
             ("---\n\nInstructor: The kept words.\n\n---\n\nMore.\n", "Instructor: The kept words.\n\n---\n\nMore."),

@@ -154,8 +154,7 @@ func phoneClassLists(root: URL = meetingsDir, vocab: URL = vocabDir) throws -> [
         guard let text = String(data: try Data(contentsOf: url), encoding: .utf8) else { continue }   // as everywhere else: no word list
         let oneOff = vocabIsNoClass(text)
         // As vocabNicknames and vocabEvents read that line.
-        let line = listLines(text).first { oneOff ? $0.lowercased().hasPrefix("@match:") : $0.hasPrefix("@match:") }
-        let match = (line?.dropFirst(7).split(separator: ",") ?? []).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let match = (matchLine(text)?.dropFirst(7).split(separator: ",") ?? []).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         out.append(.init(name: String(file.dropLast(4)), match: match, tutorials: !oneOff && remindsTutorials(text), oneOff: oneOff))
     }
     return out

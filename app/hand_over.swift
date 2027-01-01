@@ -50,7 +50,7 @@ enum HandOver {
     }
 
     /// The lines lecture_files in transcribe_meetings.py writes over the transcript.
-    private static let facts = try! NSRegularExpression(pattern: #"^\s*- (Recorded file: `|Length: \d|Audio quality: (good|fair|poor)|Left out: \d|Speakers \(\d|Fast draft \(|Accurate pass \(|Imported text; |Second recording of this lecture; |\*\*.+\*\* \(.* talking\) — first said: )"#)
+    private static let facts = try! NSRegularExpression(pattern: #"^\s*- (Recorded file: `|Length: \d|Audio quality: (good|fair|poor)|Language: |Left out: \d|Speakers \(\d|Fast draft \(|Accurate pass \(|Imported text; |Second recording of this lecture; |\*\*.+\*\* \(.* talking\) — first said: )"#)
     private static func isFact(_ line: String) -> Bool { facts.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil }
 
     /// Only what Lectern put at the top goes, so a line of their own there stays, also when the --- under it is gone.
