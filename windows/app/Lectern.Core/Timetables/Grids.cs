@@ -164,8 +164,17 @@ internal static partial class TimetableText
                 if (light > best) { best = light; found = p; start = (sx + dx, sy + dy); }
             }
         if (found is not { } seed) return null;
-        bool Same((int R, int G, int B) p) => Colored(p) && Math.Abs(p.R - seed.R) < 32 && Math.Abs(p.G - seed.G) < 32 && Math.Abs(p.B - seed.B) < 32;
-        var seen = new bool[w * h];
+        var rgba = image.Rgba;
+        bool Same(int x, int y)
+        {
+            var i = (y * w + x) * 4;
+            var p = (R: (int)rgba[i], G: (int)rgba[i + 1], B: (int)rgba[i + 2]);
+            return Math.Abs(p.R - seed.R) < 32 && Math.Abs(p.G - seed.G) < 32 && Math.Abs(p.B - seed.B) < 32 && Colored(p);
+        }
+        // Only the column is looked through, and the picture can have twelve million pixels. A whole run of a row is taken at once;
+        // a pixel of the block is the same one whichever way it is reached.
+        int edge = Math.Min(left, start.X), across = Math.Max(right, start.X) - edge + 1;
+        var block = new bool[across * h];
         var stack = new Stack<(int X, int Y)>();
         stack.Push(start);
         int minPixelY = start.Y, maxPixelY = start.Y;
@@ -173,18 +182,31 @@ internal static partial class TimetableText
         while (stack.Count > 0)
         {
             var (x, y) = stack.Pop();
-            var key = y * w + x;
-            if (seen[key]) continue;
-            seen[key] = true;
-            if (image.Rgb(x, y) is not { } p || !Same(p)) continue;
-            filled += 1;
+            if (block[y * across + x - edge]) continue;
+            int from = x, to = x;
+            while (from > left && Same(from - 1, y)) from--;
+            while (to < right && Same(to + 1, y)) to++;
+            foreach (ref var inside in block.AsSpan(y * across + from - edge, to - from + 1))
+            {
+                if (!inside) filled += 1;
+                inside = true;
+            }
             if (filled > 80_000) return null;
             minPixelY = Math.Min(minPixelY, y);
             maxPixelY = Math.Max(maxPixelY, y);
-            if (x > left) stack.Push((x - 1, y));
-            if (x < right) stack.Push((x + 1, y));
-            if (y > 0) stack.Push((x, y - 1));
-            if (y < h - 1) stack.Push((x, y + 1));
+            for (var next = y - 1; next <= y + 1; next += 2)
+            {
+                if (next < 0 || next >= h) continue;
+                var open = false;
+                for (var px = from; px <= to; px++)
+                {
+                    var goesOn = !block[next * across + px - edge] && Same(px, next);
+                    if (goesOn && !open) stack.Push((px, next));
+                    // The lightest pixel can lie right of a narrow column, and from there the way only goes to the left.
+                    if (goesOn && px > right) stack.Push((px, next));
+                    open = goesOn;
+                }
+            }
         }
         return filled > 40 ? (minPixelY, maxPixelY) : null;
     }

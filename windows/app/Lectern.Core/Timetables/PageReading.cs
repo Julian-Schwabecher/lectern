@@ -136,24 +136,31 @@ public static partial class PageReading
         int w = image.Width, h = image.Height;
         var from = image.Rgba;
         var rgba = new byte[checked(width * height * 4)];
-        for (var v = 0; v < height; v++)
+        // Where a column comes from is the same in every row.
+        var columns = new (int Left, int Right, double Part)[width];
+        for (var u = 0; u < width; u++)
+        {
+            var x = Math.Clamp((u + 0.5) * w / width - 0.5, 0, w - 1);
+            columns[u] = ((int)x * 4, Math.Min(w - 1, (int)x + 1) * 4, x - (int)x);
+        }
+        Parallel.For(0, height, v =>
         {
             var y = Math.Clamp((v + 0.5) * h / height - 0.5, 0, h - 1);
-            int y0 = (int)y, y1 = Math.Min(h - 1, y0 + 1);
-            var fy = y - y0;
-            for (var u = 0; u < width; u++)
+            var fy = y - (int)y;
+            var upper = from.AsSpan((int)y * w * 4, w * 4);
+            var lower = from.AsSpan(Math.Min(h - 1, (int)y + 1) * w * 4, w * 4);
+            var row = rgba.AsSpan(v * width * 4, width * 4);
+            for (var u = 0; u < columns.Length; u++)
             {
-                var x = Math.Clamp((u + 0.5) * w / width - 0.5, 0, w - 1);
-                int x0 = (int)x, x1 = Math.Min(w - 1, x0 + 1);
-                var fx = x - x0;
+                var (left, right, fx) = columns[u];
                 for (var c = 0; c < 4; c++)
                 {
-                    var top = from[(y0 * w + x0) * 4 + c] * (1 - fx) + from[(y0 * w + x1) * 4 + c] * fx;
-                    var bottom = from[(y1 * w + x0) * 4 + c] * (1 - fx) + from[(y1 * w + x1) * 4 + c] * fx;
-                    rgba[(v * width + u) * 4 + c] = (byte)Math.Round(top * (1 - fy) + bottom * fy);
+                    var top = upper[left + c] * (1 - fx) + upper[right + c] * fx;
+                    var bottom = lower[left + c] * (1 - fx) + lower[right + c] * fx;
+                    row[u * 4 + c] = (byte)Math.Round(top * (1 - fy) + bottom * fy);
                 }
             }
-        }
+        });
         return new Picture(width, height, rgba);
     }
 
@@ -168,7 +175,8 @@ public static partial class PageReading
         var rgba = new byte[checked(outW * outH * 4)];
         var from = image.Rgba;
         double Sample(int x, int y, int channel) => x >= 0 && y >= 0 && x < w && y < h ? from[(y * w + x) * 4 + channel] : 255;
-        for (var v = 0; v < outH; v++)
+        Parallel.For(0, outH, v =>
+        {
             for (var u = 0; u < outW; u++)
             {
                 double dx = u + 0.5 - outW / 2.0, dy = v + 0.5 - outH / 2.0;
@@ -176,14 +184,26 @@ public static partial class PageReading
                 int x0 = (int)Math.Floor(x), y0 = (int)Math.Floor(y);
                 double fx = x - x0, fy = y - y0;
                 var at = (v * outW + u) * 4;
+                var inside = x0 >= 0 && y0 >= 0 && x0 < w - 1 && y0 < h - 1;
+                var upper = inside ? (y0 * w + x0) * 4 : 0;
                 for (var c = 0; c < 3; c++)
                 {
-                    var top = Sample(x0, y0, c) * (1 - fx) + Sample(x0 + 1, y0, c) * fx;
-                    var bottom = Sample(x0, y0 + 1, c) * (1 - fx) + Sample(x0 + 1, y0 + 1, c) * fx;
+                    double top, bottom;
+                    if (inside)
+                    {
+                        top = from[upper + c] * (1 - fx) + from[upper + 4 + c] * fx;
+                        bottom = from[upper + w * 4 + c] * (1 - fx) + from[upper + w * 4 + 4 + c] * fx;
+                    }
+                    else
+                    {
+                        top = Sample(x0, y0, c) * (1 - fx) + Sample(x0 + 1, y0, c) * fx;
+                        bottom = Sample(x0, y0 + 1, c) * (1 - fx) + Sample(x0 + 1, y0 + 1, c) * fx;
+                    }
                     rgba[at + c] = (byte)Math.Round(top * (1 - fy) + bottom * fy);
                 }
                 rgba[at + 3] = 255;
             }
+        });
         return new Picture(outW, outH, rgba);
     }
 }

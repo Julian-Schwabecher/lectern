@@ -8,6 +8,14 @@ internal static partial class TimetableText
     /// <summary>What is left of a line without its days, dates and times, with blanks or a `mark` in their place.</summary>
     internal static string Scrub(string text, string mark = " ")
     {
+        var answers = scrubbed.GetOrAdd(mark, static _ => new());
+        return answers.Has(text, out var found) ? (string)found! : (string)answers.Keep(text, WithoutTimes(text, mark))!;
+    }
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Answers<object?>> scrubbed = new(StringComparer.Ordinal);
+
+    static string WithoutTimes(string text, string mark)
+    {
         var line = ColonTimes(text);
         var ranges = WeekdaySpans(line).Select(s => s.Range).Concat(HourRanges(line).Select(h => h.Range)).ToList();
         if (ClockSpan(line) is { } clock) ranges.Add(clock.Range);
