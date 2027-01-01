@@ -509,7 +509,23 @@ def calendar_refused_later(box: Box):
          {"today-before": 0, "today-refused": 2, "schedule-refused": 2, "today-after": 0, "schedule-after": 0}, "how many lines say that it is refused")
     same(says["today-refused"], ["Lectern can't read your calendar", "macOS doesn't allow it. Change that in System Settings → Privacy & Security → "
                                  "Calendars, or add a timetable."], "what Today says")
-    same((box.root / "access.asked").read_text(), "behind", "where macOS was asked")
+    same(set((box.root / "access.asked").read_text().split()), {"behind"}, "where macOS was asked")
+
+
+@case("windows", "schedule-calendar-refused-with-classes")
+def calendar_refused_with_classes(box: Box):
+    "With classes that were read before, Schedule says beside them where they are from, and follows access that is taken away or given."
+    access = box.write("access", "allowed")
+    start = time.time() + 86400 - 978307200
+    box.json("work/classes.json", [{"start": start, "end": start + 3000, "course": "MATH101", "kind": "lecture", "room": "Hall 1", "className": "Calculus"}])
+    again = ["close-main", "open-window", "wait 1500"]
+    dumps = drive(box, f"shell rm -r '{box.home}/.config/google-calendar-mcp'", "timetable", "open-window", "page Schedule", "wait 1500", "dump before",
+                  f"shell echo refused > '{access}'", *again, "dump refused", "page Today", "page Schedule", "dump second-visit",
+                  f"shell echo allowed > '{access}'", *again, "dump after", env={"LECTERN_TEST_CALENDAR_ACCESS": access})
+    closed = "The Calendar app, but macOS doesn't let Lectern read it"
+    same({name: said(dump, "Class times from") for name, dump in dumps.items()},
+         {"before": "Calendar", "refused": closed, "second-visit": closed, "after": "Calendar"}, "where the class times are from")
+    same(set((box.root / "access.asked").read_text().split()), {"behind"}, "where macOS was asked")
 
 
 @case("windows", "schedule-in-a-break")

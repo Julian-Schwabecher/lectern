@@ -401,7 +401,8 @@ final class CalendarAnswer {
     /// LECTERN_TEST_CALENDAR_ACCESS=<file>: a file that says refused stands in for macOS. Who asked is noted beside it.
     private static func ask() -> Bool {
         if let file = env["LECTERN_TEST_CALENDAR_ACCESS"] {
-            try? (Thread.isMainThread ? "main" : "behind").write(toFile: file + ".asked", atomically: true, encoding: .utf8)
+            let before = (try? String(contentsOfFile: file + ".asked", encoding: .utf8)) ?? ""
+            try? (before + (Thread.isMainThread ? "main\n" : "behind\n")).write(toFile: file + ".asked", atomically: true, encoding: .utf8)
             return (try? String(contentsOfFile: file, encoding: .utf8))?.hasPrefix("refused") == true
         }
         return ![.notDetermined, .fullAccess].contains(EKEventStore.authorizationStatus(for: .event))
@@ -2366,7 +2367,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         w.scheduleSummary = { [unowned self] in
             if self.scheduleCleared && self.uploadedName == nil { return "None yet" }
-            guard let name = self.uploadedName else { return self.calendarRefused ? "The Calendar app, but macOS doesn't let Lectern read it" : "Calendar" }
+            guard let name = self.uploadedName else { return self.calendarRefusedAsLastSaid ? "The Calendar app, but macOS doesn't let Lectern read it" : "Calendar" }
             let today = localCalendar.startOfDay(for: Date())
             if let start = self.uploadedStart, today < start {
                 return "\(name) · starts \(stamp(start, "MMM d")) · \(self.slots.count) classes"
@@ -2386,10 +2387,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.hasUpload = { [unowned self] in self.uploadedName != nil }
         w.scheduleCleared = { [unowned self] in self.scheduleCleared && self.uploadedName == nil }
         w.scheduleIsNew = { UserDefaults.standard.bool(forKey: "scheduleIsNew") }
-        w.calendarRefused = { [unowned self] in
-            if let test = env["LECTERN_TEST_CALENDAR"] { return self.asksTheCalendar && test == "refused" }
-            return self.asksTheCalendar && self.calendarAnswer.refused
-        }
+        w.calendarRefused = { [unowned self] in self.calendarRefusedAsLastSaid }
         w.onRefresh = { [unowned self] in self.renewCalendarAnswer() }
         w.onClear = { [unowned self] in self.clearSchedule() }
         w.onUpload = { [unowned self] in self.chooseSchedule() }
@@ -3707,8 +3705,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var asksTheCalendar: Bool { !scheduleCleared && uploadedName == nil && !googleCalendarConnected(workDir: workDir) }
 
-    /// The window asks every second, so it gets the last answer. It is renewed at launch, when Lectern comes to the front and with every
-    /// refresh of the window, and another answer than before is shown at once.
+    /// What the window shows. It asks every second, and macOS can take long to answer, so this is the last answer.
+    private var calendarRefusedAsLastSaid: Bool {
+        guard asksTheCalendar else { return false }
+        if let test = env["LECTERN_TEST_CALENDAR"] { return test == "refused" }
+        return calendarAnswer.refused
+    }
+    /// At launch, when Lectern comes to the front and with every refresh of the window. Another answer than before is shown at once.
     private func renewCalendarAnswer() {
         guard asksTheCalendar, env["LECTERN_TEST_CALENDAR"] == nil else { return }
         calendarAnswer.renew { [weak self] in self?.statusWindowCache?.noteChange() }
