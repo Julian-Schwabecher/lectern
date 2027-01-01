@@ -296,6 +296,20 @@ public class RecorderTests : RecorderTestBase
         Assert.Equal([3.0, 4.0, 5.0], sounds.Select(s => RecordingFiles.Mp4Seconds(Path.Combine(_place.Paths.Inbox, s))).Order());
     }
 
+    [Theory, InlineData(".m4a"), InlineData(".wav"), InlineData(".caf"), InlineData(".origin.json")]
+    public void ANameThatAMacOrAnIPhoneHasTakenIsLeftToIt(string end)
+    {
+        var files = new RecordingFiles(_place.Paths, _encoder);
+        var ticket = new RecordingTicket { Name = "Physics", StartedAt = new(new DateTime(2026, 11, 4, 14, 10, 0)) };
+        Directory.CreateDirectory(_place.Paths.Inbox);
+        var theirs = Path.Combine(_place.Paths.Inbox, ticket.FileName + end);
+        File.WriteAllText(theirs, "theirs");
+        var wav = files.NewRecording();
+        using (var w = new SoundWriter(wav)) w.Add(new short[Wav.Rate * 5]);
+        Assert.Equal(ticket.FileName + " (2).m4a", Path.GetFileName(files.Save(wav, ticket, convert: true)));
+        Assert.Equal("theirs", File.ReadAllText(theirs));
+    }
+
     [Fact]
     public async Task AMicrophoneThatDoesNotStartGivesWayToTheNext()
     {

@@ -802,7 +802,7 @@ func termsFromCourseFolder(_ url: URL) -> [String] {
 func bareClassNames(_ url: URL) -> [String]? {
     let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
     let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    guard lines.count == 1, lines[0].hasPrefix("@match:") else { return nil }
+    guard lines.count == 1, lines[0].lowercased().hasPrefix("@match:") else { return nil }
     return lines[0].dropFirst(7).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
 }
 
@@ -2451,6 +2451,22 @@ func runOnboardingSelftest(_ out: URL) {
     check("a list somebody wrote stays as it is",
           (try? String(contentsOf: lists.appendingPathComponent("Calculus.txt"), encoding: .utf8)) == "@match: Calc, MATH 102\nlimit\n")
     check("a course code is found with and without its space", vocabClasses(lists)["MATH102"] == "Calculus" && vocabClasses(lists)["MATH 102"] == "Calculus")
+
+    let typed = out.appendingPathComponent("typed/Vocab"), typedList = typed.appendingPathComponent("Calculus.txt")
+    try? fm.createDirectory(at: typed, withIntermediateDirectories: true)
+    save("typed/Vocab/Calculus.txt", "@Match: Calc, MATH101\n")
+    check("@Match: with a capital counts as well", vocabClasses(typed)["MATH101"] == "Calculus" && vocabNicknames(typed).map(\.word).sorted() == ["Calc", "MATH101"] && bareClassNames(typedList) == ["Calc", "MATH101"])
+
+    // MARK: names that are taken
+    let inbox = out.appendingPathComponent("taken/Inbox"), stem = "2026-11-04 14.10 Calculus"
+    try? fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+    let filed = ["m4a", "caf", "wav", "origin.json"].map { end -> String in
+        for f in (try? fm.contentsOfDirectory(atPath: inbox.path)) ?? [] { try? fm.removeItem(at: inbox.appendingPathComponent(f)) }
+        save("taken/Inbox/\(stem).\(end)", "theirs")
+        save("taken/new.m4a", "mine")
+        return (try? fileRecording(out.appendingPathComponent("taken/new.m4a"), as: stem, in: inbox, convert: false))?.lastPathComponent ?? "-"
+    }
+    check("a recording leaves a name to the one that has it, also one of Windows or an iPhone: \(filed)", filed == Array(repeating: "\(stem) (2).m4a", count: 4))
 
     // MARK: classes called MATH1A, 18.06 or 15-112
     let codes = out.appendingPathComponent("codes/Vocab"), outline = "Eigenvalues\n15-112\nCOMPSCI1A\n18.06\nDiagonalization of a matrix\n"

@@ -190,6 +190,7 @@ EDITS = {   # what somebody made of a .md, and what the file has of it
     "no line under the top": (f"# T\n\n{TOP}\n\n{LINE}\n", LINE),
     "a note at the top": (f"# T\n\n{TOP}\n\nAsk about this!\n\n--- \n\n{LINE}\n\n---\n\nMore.\n", f"Ask about this!\n\n{LINE}\n\n---\n\nMore."),
     "a second recording": (f"# T\n\n{TOP}\n- Second recording of this lecture; the clearer one is `secret.md`\n\n---\n\n## One\n\n{LINE}\n", f"## One\n\n{LINE}"),
+    "another language": (f"# T\n\n{TOP}\n- Language: French\n\n---\n\n{LINE}\n", LINE),
     "a heading at the top": (f"# T\n\n## Mine\n\nAsk.\n\n{TOP}\n\n---\n\n{LINE}\n", f"## Mine\n\nAsk.\n\n\n{LINE}".replace("\n\n\n", "\n\n")),
     "no properties": ("---\n\nInstructor: The kept words.\n\n---\n\nMore.\n", "Instructor: The kept words.\n\n---\n\nMore."),
     "Windows line ends": (f"# T\n\n{TOP}\n\n---\n\n{LINE}\n\n{LINE}\n".replace("\n", "\r\n"), f"{LINE}\n\n{LINE}"),

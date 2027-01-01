@@ -80,7 +80,7 @@ public static partial class HandOver
     }
 
     /// <summary>The lines lecture_files in transcribe_meetings.py writes over the transcript.</summary>
-    [GeneratedRegex(@"^\s*- (Recorded file: `|Length: \d|Audio quality: (good|fair|poor)|Left out: \d|Speakers \(\d|Fast draft \(|Accurate pass \(|Imported text; |Second recording of this lecture; |\*\*.+\*\* \(.* talking\) — first said: )")]
+    [GeneratedRegex(@"^\s*- (Recorded file: `|Length: \d|Audio quality: (good|fair|poor)|Language: |Left out: \d|Speakers \(\d|Fast draft \(|Accurate pass \(|Imported text; |Second recording of this lecture; |\*\*.+\*\* \(.* talking\) — first said: )")]
     private static partial Regex Fact();
 
     [GeneratedRegex(@"^\*\*.+?\*\* \[\d")]

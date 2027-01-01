@@ -139,6 +139,9 @@ func vocabIsNoClass(_ text: String) -> Bool {
     listLines(text).contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == "@noclass" }
 }
 
+/// The line of a word list with the names of its class. Somebody can have typed `@Match:`, which the engine and Windows take too.
+func matchLine(_ text: String) -> Substring? { listLines(text).first { $0.lowercased().hasPrefix("@match:") } }
+
 /// Course code → the vocab class whose `@match:` names it (MATH101 → Calculus). "MATH 1A" can also be the name of the file.
 func vocabClasses(_ dir: URL = vocabDir) -> [String: String] {
     var out: [String: String] = [:]
@@ -147,7 +150,7 @@ func vocabClasses(_ dir: URL = vocabDir) -> [String: String] {
               !vocabIsNoClass(text) else { continue }
         let name = String(f.dropLast(4))
         if isOneDigitCourseCode(name), case let code = name.replacingOccurrences(of: " ", with: ""), out[code] == nil { out[code] = name }
-        guard let line = listLines(text).first(where: { $0.hasPrefix("@match:") }) else { continue }
+        guard let line = matchLine(text) else { continue }
         for token in line.dropFirst(7).split(separator: ",") {
             var t = token.trimmingCharacters(in: .whitespaces)
             // As it is written: "Calc 1" is a name, and no course CALC1.
@@ -220,7 +223,7 @@ func vocabNicknames(_ dir: URL = vocabDir) -> [(word: String, className: String,
     for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") && !f.hasPrefix("_") {
         guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8) else { whole = false; continue }
         guard !vocabIsNoClass(text),
-              let line = listLines(text).first(where: { $0.hasPrefix("@match:") }) else { continue }
+              let line = matchLine(text) else { continue }
         let words = line.dropFirst(7).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let code = words.first { isCourseCode($0) } ?? ""
         let tut = remindsTutorials(text)
@@ -245,7 +248,7 @@ func vocabEvents(_ dir: URL = vocabDir) -> [EventAlias] {
               vocabIsNoClass(text) else { continue }
         let name = String(f.dropLast(4))
         var words = [name]
-        if let line = listLines(text).first(where: { $0.lowercased().hasPrefix("@match:") }) {
+        if let line = matchLine(text) {
             words += line.dropFirst(7).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
         for w in words where !out.contains(where: { $0.word.compare(w, options: .caseInsensitive) == .orderedSame && $0.eventName == name }) {
@@ -2552,8 +2555,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = args.firstIndex(of: "--selftest-google-lectures"), i + 3 < args.count {
             let items = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: args[i + 1])))) as? [[String: Any]] ?? []
             let picks = (try? JSONDecoder().decode([LecturePick].self, from: Data(contentsOf: URL(fileURLWithPath: args[i + 2])))) ?? []
-            let s = mergeSchedule(calendarSlots(items, nicknames: vocabNicknames()),
-                                  extra: assignedLectureSlots(items, picks: picks, classes: vocabClasses(), source: "google"))
+            let s = calendarLectures(named: items, all: items, picks: picks, source: "google")
             let out: [String: Any] = ["slots": s.map { ["key": $0.key, "label": $0.label, "className": $0.className] }]
             if let d = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
                 try? d.write(to: URL(fileURLWithPath: args[i + 3]))

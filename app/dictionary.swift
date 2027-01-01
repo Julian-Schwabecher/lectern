@@ -339,7 +339,7 @@ func mergeDictionaryTerms(_ className: String, gathered: [(term: String, source:
         if let own = bareClassNames(dest) {
             // Lectern wrote this file when the class was first recorded. The course's names join the ones in it.
             text = "@match: \(mergedNames(own, match).joined(separator: ", "))\n"
-        } else if !text.contains("@match:"), !match.isEmpty {
+        } else if matchLine(text) == nil, !match.isEmpty {
             text = "@match: \(match.joined(separator: ", "))\n" + text
         }
         if !text.contains("@about:"), !about.isEmpty {

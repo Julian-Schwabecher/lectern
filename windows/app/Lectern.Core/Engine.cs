@@ -17,6 +17,8 @@ public sealed partial class Engine : IEngine, IDisposable
         ".opus", ".webm", ".mp4", ".mov", ".3gp", ".amr", ".wma", ".mka", ".qta",
     };
 
+    internal static bool IsRecording(string file) => Recordings.Contains(Path.GetExtension(file));
+
     readonly LecternPaths _paths;
     readonly ISettingsStore _settings;
     readonly IChildProcesses _children;

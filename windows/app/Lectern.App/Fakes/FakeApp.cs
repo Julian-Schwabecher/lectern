@@ -9,8 +9,20 @@ public sealed partial class FakeServices
     partial void AddApp(bool empty)
     {
         ReportFacts.Pretend = new("0.1.0", "Windows 11 25H2 (26200.1)", "Made-up chip, 16 GB");
-        Services = Services with { Updates = Updates };
+        Services = Services with { Updates = Updates, FolderMoves = FolderMoves };
     }
+}
+
+public sealed partial class FakeServices
+{
+    public FakeFolderMoves FolderMoves { get; } = new();
+}
+
+public sealed class FakeFolderMoves : IFolderMoves
+{
+    public string? Problem { get; private set; }
+    public event Action? Changed;
+    public void Say(string? problem) { Problem = problem; Changed?.Invoke(); }
 }
 
 public sealed partial class FakeRecorder
