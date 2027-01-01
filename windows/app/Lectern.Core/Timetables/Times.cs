@@ -47,8 +47,11 @@ internal static partial class TimetableText
     /// gets a dash. The line keeps its length.</summary>
     internal static string ColonTimes(string text)
     {
-        var line = !text.Contains("til", StringComparison.OrdinalIgnoreCase) ? text
-            : Replace("""(?i)(?<=\d|m)( )(?:un)?(?=[ut])(?:until|till)( )(?=\d{1,2}(?:[:.]\d{2}|\s*""" + DayHalf + "))", text, "$1  -  $2");
+        var line = text;
+        // Each dash is as long as its word: with a longer one, places behind it lie past the end of the line.
+        if (text.Contains("til", StringComparison.OrdinalIgnoreCase))
+            foreach (var (word, dash) in new[] { ("until", "  -  "), ("till", "  - "), ("untill", "  -   ") })
+                line = Replace("""(?i)(?<=\d|m) """ + word + """ (?=\d{1,2}(?:[:.]\d{2}|\s*""" + DayHalf + "))", line, $" {dash} ");
         if (!(line.Contains('.') && !Has(line, """\d:\d{2}"""))) return line;
         const string clock = """([01]?\d|2[0-3])\.([0-5]\d)(?![\d.])""";
         // The first time of "10am, Hall 2, ends 11.30am" is 10.
