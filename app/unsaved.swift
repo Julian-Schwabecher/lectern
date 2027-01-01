@@ -139,7 +139,8 @@ private enum ChosenNames {
         lock.withLock {
             var free = dir.appendingPathComponent(stem), n = 2
             // origin.json: a recording from the iPhone or iPad is on its way to that name.
-            while taken.contains(free.path) || ["m4a", "caf", "origin.json"].contains(where: { FileManager.default.fileExists(atPath: "\(free.path).\($0)") }) {
+            // wav: Lectern for Windows saved it in a folder that both use, when it could make no m4a.
+            while taken.contains(free.path) || ["m4a", "caf", "wav", "origin.json"].contains(where: { FileManager.default.fileExists(atPath: "\(free.path).\($0)") }) {
                 free = dir.appendingPathComponent("\(stem) (\(n))"); n += 1
             }
             taken.insert(free.path)
@@ -154,7 +155,7 @@ private enum ChosenNames {
 /// `goes` hears where, just before the sound goes there. `letGo` gets the sound as it was recorded once its m4a is in
 /// place, and that place, and has to take it out of the work folder.
 func fileRecording(_ recording: URL, as stem: String, in dir: URL, convert: Bool = true, goes: (URL) -> Void = { _ in },
-                   letGo: (_ sound: URL, _ dest: URL) -> Void) throws -> URL {
+                   letGo: (_ sound: URL, _ dest: URL) -> Void = { sound, _ in try? FileManager.default.removeItem(at: sound) }) throws -> URL {
     let fm = FileManager.default
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
     let sound = readableRecording(recording)

@@ -174,8 +174,7 @@
       "want": [
         "CAFE101 lecture 2026-10-19 08:00 | Café",
         "CAFE101 lecture 2026-10-19 09:00 | Café"
-      ],
-      "known": {"app": "windows", "got": [], "why": "ClassMeeting in Timetables/Codes.cs compares the title as it is with a name that WordLists.cs has put into one form. The class is not on the schedule then, and nobody is reminded of it."}
+      ]
     },
     {
       "id": "a-list-written-on-windows",
@@ -219,8 +218,7 @@
       ],
       "want": [
         "MATH101 lecture 2026-10-19 08:00 | Calculus"
-      ],
-      "known": {"app": "mac", "got": [], "why": "vocabNicknames and vocabClasses in app/main.swift look for @match: in lower case only. The engine, the app's own events and Windows take any case."}
+      ]
     },
     {
       "id": "times-and-rooms",
@@ -296,7 +294,7 @@
     },
     {
       "id": "chosen-as-another-class",
-      "about": "An event whose title is one class was chosen as another.",
+      "about": "An event whose title is one class was chosen as another. What was chosen counts, and it is not two classes at once.",
       "lists": {
         "Calculus": "@match: Calc, MATH101\n",
         "Physics": "@match: Physics, PHYS110\n"
@@ -308,10 +306,8 @@
         {"summary": "Calc", "status": "confirmed", "recurringEventId": "s1", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}}
       ],
       "want": [
-        "MATH101 lecture 2026-10-19 08:00 | Calculus",
         "PHYS110 lecture 2026-10-19 08:00 | Physics"
-      ],
-      "known": {"app": "windows", "got": ["PHYS110 lecture 2026-10-19 08:00 | Physics"], "why": "Windows takes only what was chosen. The Mac keeps the class of the title beside it, so one event is two classes at once. Windows looks right here."}
+      ]
     }
   ]
 }

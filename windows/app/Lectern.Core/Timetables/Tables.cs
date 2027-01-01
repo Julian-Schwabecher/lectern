@@ -440,7 +440,7 @@ internal static partial class TimetableText
     /// <summary>A calendar title that is a known event, or that event's name followed by more words. The events come longest first.</summary>
     internal static string? EventMeeting(string title, IReadOnlyList<EventName> events)
     {
-        var folded = TrimSpaces(Replace("""\s+""", title, " "));
+        var folded = TrimSpaces(Replace("""\s+""", LibraryNames.Nfc(title), " "));
         if (folded.Length == 0) return null;
         var lower = folded.ToLowerInvariant();
         return events.FirstOrDefault(e =>
