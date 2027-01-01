@@ -245,6 +245,22 @@ public static partial class UiTest
             s.Check(looks.Read()["colour:Who am I"] == "\"Green\"" && looks.Read()["icon:Who am I"] == "\"brain\"" && !looks.Read().ContainsKey("colour:Calculus"), "and count from then on");
             ClassIcons.Set("Who am I", null);
             s.Check(looks.Read()["icon:Who am I"] == "null" && ClassIcons.Of("Who am I") is null, "one that was taken away says so");
+            // Several from another computer are one redraw.
+            var (redraws, why) = (0, "");
+            void Redrawn() => redraws++;
+            ClassColours.Changed += Redrawn;
+            try
+            {
+                s.Check(await Task.Run(() => looks.Alone(() => looks.Apply("colour:Who am I", "\"Pink\"") && looks.Apply("icon:Who am I", "\"atom\"") && looks.Apply("colour:Physics", "\"Gold\"")
+                    && redraws == 0 && looks.Read()["colour:Physics"] == "\"Gold\"")), "all three are taken and count at once");
+                s.Check(redraws == 1 && ClassIcons.Of("Who am I")?.Symbol == "atom", "drawn once, after the last");
+                await Task.Run(() => looks.Alone(() => looks.Apply("speed", "1")));
+                s.Check(redraws == 1, "what is no colour and no icon draws nothing");
+                try { looks.Alone<bool>(() => { looks.Apply("colour:Physics", "\"Blue\""); throw new IOException("made up"); }); } catch (IOException e) { why = e.Message; }
+                s.Check(redraws == 2 && why == "made up" && ClassColours.Index("Physics") == 0, "also when the last one fails");
+                s.Check(looks.Apply("colour:Physics", "\"Green\"") && redraws == 3, "and one by itself at once");
+            }
+            finally { ClassColours.Changed -= Redrawn; }
             await AccountPage(s, SignedIn(AccountPhase.Working));
         }),
         new("account-reset", async s =>
