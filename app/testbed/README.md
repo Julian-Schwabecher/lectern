@@ -175,7 +175,8 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `retype fury = Fourier` | Replaces these words in the paragraph being corrected, and checks that the field lies over nothing else. It doesn't save. |
 | `scroll-reader text` | Scrolls the open lecture until this text is at the top edge. A `dump` says what is there in `readerTop`, and whether the recording plays. |
 | `sweep-list` | Drags the edge of the list over all its widths and checks the rows at each. |
-| `record`, `stop`, `mark deadline`, `wait 500` | A recording from the sound file in `LECTERN_FILE_MIC`. Without that file nothing is recorded: a script never gets to the microphone. |
+| `record`, `stop`, `mark deadline`, `wait 500` | A recording from the sound file in `LECTERN_FILE_MIC`. `stop` doesn't wait until it is saved, as in the app: `until 10 transcribing in the background` does. A script ends when everything is saved. Without that file nothing is recorded: a script never gets to the microphone. |
+| `hotkey` | What the global shortcut does: starts a recording, or stops and saves. |
 | `shell mv a b` | Runs a command, for what happens on the disk meanwhile. |
 | `quit-event`, `quit-event rsdn` | Quits as the Dock does, or as macOS does when the Mac shuts down (`rrst` restart, `rlgo` logout). Nothing after it runs. |
 | `phone-link working \| checked=300 \| waiting=2` | What the card about the iPhone and iPad shows: `off`, `starting`, `working`, `trouble` or `unavailable`, with `says=`, `note=` and `arriving=`. `phone-link itself` goes back to what this build says. |

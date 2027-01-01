@@ -1,9 +1,12 @@
 """Recording, end to end, with a sound file in place of the microphone: what was heard is what is saved."""
+import contextlib
 import datetime as dt
 import os
 import re
 import signal
 import subprocess
+import threading
+import time
 
 from bed import Box, case, clip, expect, ffmpeg, lecture_cases, load_json, same, tone
 
@@ -439,3 +442,417 @@ def not_softened(box: Box):
     flow(box, sound, "--fast", LECTERN_TEST_KEYS=str(keys))
     expect(not (box.work / "Softened").exists(), "a softened copy was made")
     expect("softened" not in load_json(next(box.inbox.glob("*.capture.json"))), "the capture file names a copy")
+
+
+# A recording is saved while the next one can already run.
+
+def held_ffmpeg(box: Box, held: int = 99):
+    """ffmpeg that waits for the file `go` the first `held` times, and keeps a copy of each recording it is given."""
+    go = box.root / "go"
+    box.write("work/runtime/bin/ffmpeg", f"""#!/bin/sh
+case "$*" in *aac*) ;; *) exec '{ffmpeg.exe}' "$@" ;; esac   # the live draft asks for other things
+n=1; until mkdir '{box.root}'/given-$n 2>/dev/null; do n=$((n + 1)); done
+cp -c "$4" '{box.root}'/given-$n/sound.caf
+echo "$*" > '{box.root}'/given-$n/asked
+if [ $n -le {held} ]; then while [ ! -e '{go}' ]; do sleep 0.1; done; fi
+exec '{ffmpeg.exe}' "$@"
+""").chmod(0o755)
+    return go
+
+
+def samples(path) -> bytes:
+    return subprocess.run([ffmpeg.exe, "-nostdin", "-loglevel", "error", "-i", str(path), "-f", "s16le", "-"], capture_output=True, check=True).stdout
+
+
+def same_sound(box: Box, saved, caf):
+    """The saved file has the samples that the conversion has always given for this recording."""
+    want = box.root / "want.m4a"
+    ffmpeg("-i", caf, "-ac", "1", "-ar", "48000", "-c:a", "aac", "-b:a", "96k", want)
+    got = samples(saved)
+    expect(len(got) > 96_000 and got == samples(want), f"{saved.name} does not have the samples of its recording")
+
+
+def sounds(box: Box) -> list:
+    """The recordings in the Inbox, in the order they were saved."""
+    return sorted((box.inbox / f for f in box.files(box.inbox) if f.endswith((".m4a", ".caf")) and not f.rsplit("/", 1)[-1].startswith("._")), key=lambda p: p.stat().st_birthtime)   # exFAT keeps attributes in ._ files
+
+
+def labels(saved) -> list[str]:
+    file = saved.with_suffix(".marks.json")
+    return [m["label"] for m in load_json(file)["marks"]] if file.exists() else []
+
+
+def work_left(box: Box) -> list[str]:
+    return [f for f in box.files(box.work) if f.startswith("meeting-")]
+
+
+@case("flow", "record-while-it-saves", timeout=90)
+def record_while_saving(box: Box):
+    "After Stop & Save the next recording starts at once from the window, the menu and the shortcut, and each keeps its own name, marks, class and sound."
+    from suites.windows import drive, page, read_classes, timetable
+    go = held_ffmpeg(box)
+    with timetable(box, "0, 08:30–10:30 · class · MATH101 lecture L1 · Calculus · Hall 1") as (env, _):
+        dumps = drive(box, *read_classes(box), "page Today", "open-window", "click Record", "until 3 Stop & save", "mark deadline", "wait 1600", "click Stop & save",
+                      "sees Saving · 2 s", "menu Saving “Calculus”…", "enabled Record", "refute Could not", "refute Not saved", "dump saving", "wait 600",
+                      "choose What to record = New recording", "click Record", "until 1 Stop & save", "mark this matters", "wait 2600", "sees Saving · 2 s", "dump both",
+                      "hotkey", "until 1 Saving · 3 s", "menu Saving 2 recordings…", "menu ●  Record", "until 1 Stop & save", "mark didn't follow", "wait 3600", "sees Saving · 3 s",
+                      f"shell touch '{go}'", "gone 20 Saving", "sees Stop & save", "refute Saved “", "hotkey", "until 20 transcribing in the background", "refute Saving",
+                      env={**env, "LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30)})
+    expect("Stop & save" not in page(dumps["saving"]), f"Today while it saves: {page(dumps['saving'])}")
+    saved = sounds(box)
+    same([re.sub(r" \(\d\)$", "", f.stem[17:]) + f.suffix for f in saved], ["Calculus.m4a", "Meeting.m4a", "Calculus.m4a"], "names")
+    same([labels(f) for f in saved], [["deadline"], ["this matters"], ["didn't follow"]], "marks")
+    same([load_json(f.with_suffix(".slot.json")).get("course") for f in saved], ["MATH101", None, "MATH101"], "classes")
+    for n, f in enumerate(saved, 1):
+        same_sound(box, f, box.root / f"given-{n}/sound.caf")
+        expect((f.parent / (f.name + ".ready")).exists(), f"{f.name} has no .ready marker")
+    same(work_left(box), [], "what is left in the work folder")
+
+
+@case("flow", "three-stops-in-a-row", timeout=90)
+def three_stops(box: Box):
+    "Recordings that were stopped while another one was being saved are saved one after the other, in that order."
+    go = held_ffmpeg(box)
+    steps = []
+    for n, (begin, mark) in enumerate((("click Record", "deadline"), ("menu ●  Record", "this matters"), ("hotkey", "didn't follow")), 1):
+        steps += ["wait 600", begin, "until 1 Stop & save", f"mark {mark}", f"wait {1100 + 300 * n}", "click Stop & save"]
+    clicked(box, "page Today", "open-window", *steps, "menu Saving 3 recordings…", f"shell ls '{box.root}' > '{box.root}/begun'", f"shell touch '{go}'",
+            "gone 20 Saving", "sees transcribing in the background", LECTERN_FILE_MIC=tone(box.root / "tone.wav", 30))
+    same([l for l in (box.root / "begun").read_text().split() if l.startswith("given-")], ["given-1"], "conversions that had begun while the first one ran")
+    saved = sounds(box)
+    same([labels(f) for f in saved], [["deadline"], ["this matters"], ["didn't follow"]], "marks")
+    numbers = [(f.name[:16], int((re.search(r"\((\d+)\)$", f.stem) or [0, 1])[1])) for f in saved]
+    same(numbers, sorted(numbers), "the minutes and numbers in the names")
+    for n, f in enumerate(saved, 1):
+        same_sound(box, f, box.root / f"given-{n}/sound.caf")
+    same(work_left(box), [], "what is left in the work folder")
+
+
+@case("flow", "quit-then-record-while-it-saves", timeout=60)
+def quit_then_record(box: Box):
+    "Quit while a recording is being saved says that it waits. Record after it takes the quit back, and nothing of either recording is lost."
+    go = held_ffmpeg(box, 1)
+    clicked(box, "page Today", "open-window", "record", "wait 1500", "stop", "quit-soon 1", "until 2 then Lectern quits", "menu ●  Record", "until 1 Stop & save",
+            "refute then Lectern quits", f"shell touch '{go}'", "gone 20 Saving", "wait 800", "sees Stop & save", "click Stop & save", "until 20 transcribing in the background",
+            LECTERN_FILE_MIC=tone(box.root / "tone.wav", 30))
+    same(len(sounds(box)), 2, "recordings in the Inbox")
+    same(work_left(box), [], "what is left in the work folder")
+
+
+def quits_during_the_next(box: Box, how: str, end: str):
+    "Lectern that ends while it records and still saves the one before: the running one is saved then, the other one at the next start."
+    held_ffmpeg(box, 1)
+    script = box.write("script.txt", "\n".join(["case go", "page Today", "record", "mark deadline", "wait 1800", "stop", "wait 600", "hotkey", "mark this matters", "wait 2500", how, "wait 20000"]) + "\n")
+    app = box.start([box.binary, "--uitest-ui", box.out / "quit", "--script", script, *SET], env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30)})
+    try:
+        app.wait(25)
+    except subprocess.TimeoutExpired:
+        raise AssertionError("Lectern did not quit")
+    finally:
+        box.stop(app)
+    same([(f.suffix, labels(f)) for f in sounds(box)], [(end, ["this matters"])], "the Inbox after it quit")
+    same(len([f for f in work_left(box) if f.endswith(".caf")]), 1, "recordings that wait for the next start")
+    clicked(box, "page Today", "open-window", "until 20 transcribing in the background", "refute Not saved yet")
+    same(sorted(labels(f) for f in sounds(box)), [["deadline"], ["this matters"]], "marks after the next start")
+    first = next(f for f in sounds(box) if labels(f) == ["deadline"])
+    same_sound(box, first, box.root / "given-1/sound.caf")
+    same(work_left(box), [], "what is left in the work folder")
+
+
+for how, event, end in (("quits", "quit-event", ".m4a"), ("logs-out", "quit-event rlgo", ".caf"), ("shuts-down", "quit-event rsdn", ".caf")):
+    case("flow", f"{how}-during-the-next-recording", args=(event, end), timeout=90)(quits_during_the_next)
+
+
+def crashes_while_saving(box: Box, step: str):
+    "Lectern that is gone in the middle of a save: the next start ends it. The recording is in the Inbox once, whole, with its marks and class."
+    go = held_ffmpeg(box, 1)
+    given = box.root / "given-1/sound.caf"
+    env = {"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30), **({} if step == "converting" else {"LECTERN_TEST_CRASH_AT": step})}
+    script = box.write("script.txt", "\n".join(["case go", "page Today", "choose What to record = One-off recording", "click Record", "mark deadline", "wait 2000", "stop", "wait 20000"]) + "\n")
+    if step == "waiting":   # it is gone before ffmpeg is asked for anything
+        box.write("work/runtime/bin/ffmpeg", f"#!/bin/sh\nexec '{ffmpeg.exe}' \"$@\"\n").chmod(0o755)
+    elif step != "converting":
+        go.touch()
+    app = box.start([box.binary, "--uitest-ui", box.out / "crash", "--script", script, *SET], env=env)
+    if step == "converting":
+        box.until("nothing was converted", given.exists)
+        box.stop(app)
+    else:
+        try:
+            app.wait(20)
+        except subprocess.TimeoutExpired:
+            raise AssertionError(f"Lectern did not get to: {step}")
+        finally:
+            box.stop(app)
+    same(app.returncode, -signal.SIGKILL, "how it ended")
+    same([f.suffix for f in sounds(box)], [".m4a"] if step in ("placed", "beside", "let go") else [], "the Inbox after the crash")
+    caf = [f for f in work_left(box) if f.endswith(".caf")]
+    same(len(caf), 0 if step == "let go" else 1, "recordings in the work folder after the crash")
+    if caf and not given.exists():
+        given.parent.mkdir()
+        given.write_bytes((box.work / caf[0]).read_bytes())
+    go.touch()
+    clicked(box, "page Today", "open-window", "gone 20 Saving", "refute Not saved yet", "refute Could not")
+    saved = sounds(box)
+    same([f.name[17:] for f in saved], ["One-off.m4a"], "recordings in the Inbox")
+    same(saved[0].parent.name, "One-off", "its folder")
+    same(labels(saved[0]), ["deadline"], "marks")
+    expect(saved[0].with_suffix(".capture.json").exists() and (saved[0].parent / (saved[0].name + ".ready")).exists(), f"beside it: {box.files(box.inbox)}")
+    same_sound(box, saved[0], given)
+    same(work_left(box), [], "what is left in the work folder")
+
+
+for step in ("waiting", "converting", "converted", "placed", "beside", "let go"):
+    case("flow", f"crash-while-it-saves-{step.replace(' ', '-')}", args=(step,), timeout=90)(crashes_while_saving)
+
+
+@case("flow", "system-audio-crash-while-it-saves", timeout=60)
+def system_audio_crash(box: Box):
+    "A system-audio recording that was in the Inbox when Lectern ended is not saved a second time from its live copy."
+    sound = tone(box.work / "meeting-ONE.m4a", 3)
+    subprocess.run([ffmpeg.exe, "-loglevel", "error", "-i", str(sound), str(box.work / "meeting-ONE.live.caf")], check=True)
+    box.json("work/meeting-ONE.ticket.json", {"name": "Calculus", "startedAt": 820_000_000, "notThisClass": False, "pid": 1, "stopped": True, "saved": False})
+    box.json("work/meeting-ONE.marks.json", {"marks": [{"t": 1.0, "label": "deadline"}]})
+    box.app("--uitest-ui", box.out / "crash", "--script", box.write("script.txt", "case go\npage Today\nwait 9000\n"), ok=None, env={"LECTERN_TEST_CRASH_AT": "placed"})
+    same([f.suffix for f in sounds(box)], [".m4a"], "the Inbox after the crash")
+    clicked(box, "page Today", "open-window", "gone 20 Saving", "refute Not saved yet", "refute cannot open")
+    same([labels(f) for f in sounds(box)], [["deadline"]], "the marks of every recording in the Inbox")
+    same(work_left(box), [], "what is left in the work folder")
+
+
+@case("flow", "another-lectern-saves-it", timeout=60)
+def another_lectern(box: Box):
+    "A second Lectern leaves a recording alone that the first one is still saving."
+    go = held_ffmpeg(box)
+    script = box.write("first.txt", "\n".join(["case go", "page Today", "record", "mark deadline", "wait 1800", "stop", "wait 300"]) + "\n")
+    first = box.start([box.binary, "--uitest-ui", box.out / "first", "--script", script, *SET], env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30)})
+    box.until("nothing was converted", lambda: (box.root / "given-1/asked").exists())
+    clicked(box, "page Today", "open-window", "wait 1500", "refute Saving", "refute Not saved yet")
+    same([p.name for p in box.root.glob("given-*")], ["given-1"], "conversions")
+    same(len([f for f in work_left(box) if f.endswith(".saving.m4a")]), 0, "nothing is written before ffmpeg goes on")
+    go.touch()
+    first.wait(20)
+    same([labels(f) for f in sounds(box)], [["deadline"]], "the marks of every recording in the Inbox")
+    same_sound(box, sounds(box)[0], box.root / "given-1/sound.caf")
+    same(work_left(box), [], "what is left in the work folder")
+
+
+@case("flow", "failed-save-during-the-next-recording", timeout=90)
+def failed_save_during_next(box: Box):
+    "A save that fails while the next recording runs is said on Today and in the menu, and can be tried again meanwhile."
+    go, away = held_ffmpeg(box, 1), box.root / "unplugged"
+    clicked(box, "page Today", "open-window", "record", "mark deadline", "wait 1500", "stop", "wait 600", "hotkey", "mark this matters", "until 1 Stop & save",
+            f"shell mv '{box.inbox}' '{away}' && touch '{box.inbox}' && touch '{go}'", "until 20 Could not save", "sees Try again", "sees Stop & save", "menu Unsaved recordings…",
+            f"shell rm '{box.inbox}' && mv '{away}' '{box.inbox}'", "click Try again", "gone 20 Could not save", "gone 20 Saving", "refute Could not save", "sees Stop & save", "click Stop & save",
+            "until 20 transcribing in the background", LECTERN_FILE_MIC=tone(box.root / "tone.wav", 40))
+    same(sorted(labels(f) for f in sounds(box)), [["deadline"], ["this matters"]], "marks")
+    same(work_left(box), [], "what is left in the work folder")
+
+
+@case("flow", "the-next-recording-needs-the-room", timeout=60)
+def needs_the_room(box: Box):
+    "When the disk gets full, the m4a of the last recording does not take the room of the one that is running. It is saved as it was recorded."
+    held_ffmpeg(box, 1)
+    free = box.write("free", "99000000000")
+    clicked(box, "page Today", "open-window", "record", "mark deadline", "wait 1500", "stop", "wait 600", "hotkey", "mark this matters", "until 1 Stop & save", "sees Saving",
+            f"shell echo 1000 > '{free}'", "gone 15 Saving", "sees Stop & save", "sees This disk is full", "click Stop & save", "until 20 transcribing in the background",
+            LECTERN_FILE_MIC=tone(box.root / "tone.wav", 40), LECTERN_TEST_FREE=free)
+    saved = sounds(box)
+    same(sorted((f.suffix, labels(f)) for f in saved), [(".caf", ["deadline"]), (".m4a", ["this matters"])], "the Inbox")
+    same(samples(next(f for f in saved if f.suffix == ".caf")), samples(box.root / "given-1/sound.caf"), "the sound of the first one")
+    same(work_left(box), [], "what is left in the work folder")
+
+
+def attach(image, at, fs: str = "HFS+"):
+    """exFAT knows no owners. Told to go by them, GitHub's macOS 26 refused a folder on such a disk. One that a user connects is mounted without."""
+    subprocess.run(["/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-owners", "off" if fs == "ExFAT" else "on", "-mountpoint", str(at), str(image)], check=True)
+
+
+@contextlib.contextmanager
+def small_disk(box: Box, name: str, mb: int = 12, fs: str = "HFS+"):
+    """A disk of its own, so that it can be filled."""
+    image, at = box.root / f"{name}.dmg", box.root / name
+    at.mkdir(exist_ok=True)
+    made = subprocess.run(["/usr/bin/hdiutil", "create", "-quiet", "-size", f"{mb}m", "-fs", fs, "-layout", "NONE", "-volname", f"bed-{name}", str(image)], capture_output=True, text=True)
+    expect(made.returncode == 0, f"no disk image: {made.stderr}")
+    attach(image, at, fs)
+    try:
+        yield at
+    finally:
+        subprocess.run(["/usr/bin/hdiutil", "detach", "-quiet", "-force", str(at)])
+
+
+def fill(disk) -> str:
+    "The step that leaves no room on it."
+    return f"shell dd if=/dev/zero of='{disk}/ballast' bs=64k 2>/dev/null; dd if=/dev/zero of='{disk}/ballast2' bs=512 2>/dev/null; true"
+
+
+@case("flow", "full-disk-while-it-saves", timeout=90)
+def full_disk(box: Box):
+    "With no room left where recordings are made, a stopped one is saved as it was recorded, with its marks. The next start has nothing to do."
+    with small_disk(box, "disk") as disk:
+        (disk / "work").mkdir()
+        (disk / "meetings/Inbox").mkdir(parents=True)
+        for f in box.work.iterdir():
+            subprocess.run(["/bin/cp", "-R", str(f), str(disk / "work")], check=True)
+        where = {"WORK_DIR": disk / "work", "LECTERN_SUPPORT": disk / "work", "MEETINGS_DIR": disk / "meetings"}
+        box.inbox, box.work = disk / "meetings/Inbox", disk / "work"
+        clicked(box, "page Today", "open-window", "record", "mark deadline", "wait 3000", fill(disk), "stop", "until 20 transcribing in the background", "refute Could not",
+                LECTERN_FILE_MIC=tone(box.root / "tone.wav", 30), **where)
+        saved = sounds(box)
+        same([(f.suffix, labels(f)) for f in saved], [(".caf", ["deadline"])], "the Inbox")
+        expect(len(heard := loudness(saved[0])) > 40 and min(heard[5:35]) > 0.01, f"{len(heard) / 20:.1f} s can be heard")
+        same([f for f in work_left(box) if f.endswith((".caf", ".m4a"))], [], "sound left in the work folder")
+
+
+@case("flow", "full-disk-of-the-recordings-folder", timeout=90)
+def full_other_disk(box: Box):
+    "When the disk with the recordings folder is full, the recording stays, Lectern says so, and the next start with room saves it."
+    with small_disk(box, "disk") as disk:
+        (disk / "meetings/Inbox").mkdir(parents=True)
+        box.inbox = disk / "meetings/Inbox"
+        clicked(box, "page Today", "open-window", fill(disk), "record", "mark deadline", "wait 3000", "stop", "until 20 Could not save", "sees Try again", "menu Could not save recording",
+                LECTERN_FILE_MIC=tone(box.root / "tone.wav", 30), MEETINGS_DIR=disk / "meetings")
+        same([box.files(box.inbox), len([f for f in work_left(box) if f.endswith(".caf")])], [[], 1], "the Inbox, and recordings that are kept")
+        caf = box.root / "kept.caf"
+        caf.write_bytes(next(box.work.glob("meeting-*.caf")).read_bytes())
+        for f in disk.glob("ballast*"):
+            f.unlink()
+        clicked(box, "page Today", "open-window", "until 20 transcribing in the background", MEETINGS_DIR=disk / "meetings")
+        same([labels(f) for f in sounds(box)], [["deadline"]], "marks")
+        same_sound(box, sounds(box)[0], caf)
+        same(work_left(box), [], "what is left in the work folder")
+
+
+@contextlib.contextmanager
+def pulled_out(box: Box, fs: str, name: str = "disk"):
+    """Takes what is on the image of a disk at the moment a recording is gone from the work folder, as if it was pulled out then.
+    Gives the folder in which that can be looked at afterwards."""
+    image, copy, at, over = box.root / f"{name}.dmg", box.root / "pulled.dmg", box.root / "pulled", threading.Event()
+
+    def watch():
+        seen = set()
+        while not over.is_set():
+            now = {f for f in os.listdir(box.work) if re.fullmatch(r"meeting-[^.]+\.caf", f)}
+            if seen - now:
+                subprocess.run(["/bin/cp", "-c", str(image), str(copy)])
+                return
+            seen |= now
+            time.sleep(0.001)
+
+    watcher = threading.Thread(target=watch)
+    watcher.start()
+
+    def look():
+        over.set()
+        watcher.join()
+        expect(copy.exists(), "no recording was taken away")
+        at.mkdir()
+        attach(copy, at, fs)
+        return at
+
+    try:
+        yield look
+    finally:
+        over.set()
+        watcher.join()
+        if at.exists():
+            subprocess.run(["/usr/bin/hdiutil", "detach", "-quiet", "-force", str(at)])
+        for left in (image, copy):
+            left.unlink(missing_ok=True)
+
+
+def other_disk_pulled_out(box: Box, fs: str, end: str):
+    "With the recordings folder on another disk, a recording goes only when its file is on that disk: one pulled out at that moment holds all of it, with its marks."
+    if end == ".caf":
+        box.write("work/runtime/bin/ffmpeg", "#!/bin/sh\nexit 1\n").chmod(0o755)
+    with pulled_out(box, fs) as look, small_disk(box, "disk", 24, fs) as disk:
+        (disk / "meetings/Inbox").mkdir(parents=True)
+        box.inbox = disk / "meetings/Inbox"
+        subprocess.run(["/bin/sync"])
+        clicked(box, "page Today", "open-window", "record", "mark deadline", "wait 3000", "stop", "until 20 transcribing in the background", LECTERN_FILE_MIC=tone(box.root / "tone.wav", 30), MEETINGS_DIR=disk / "meetings")
+        [saved] = sounds(box)
+        same((saved.suffix, labels(saved)), (end, ["deadline"]), "the Inbox")
+        there = look() / "meetings/Inbox" / saved.name
+        expect(there.exists(), f"the disk that was pulled out has only {[p.name for p in there.parent.glob('*')] if there.parent.exists() else 'nothing'}")
+        expect(there.read_bytes() == saved.read_bytes(), f"the disk that was pulled out has other sound: {there.stat().st_size} of {saved.stat().st_size} bytes")
+        if end == ".m4a":   # of sound that is saved as it was recorded they follow: until then they are in the work folder
+            same(labels(there), ["deadline"], "the marks on the disk that was pulled out")
+        same(work_left(box), [], "what is left in the work folder")
+
+
+for fs, end in (("HFS+", ".m4a"), ("APFS", ".m4a"), ("HFS+", ".caf"), ("ExFAT", ".m4a")):
+    case("flow", f"other-disk-pulled-out-{fs.lower().replace('+', '')}-{end[1:]}", args=(fs, end), timeout=90)(other_disk_pulled_out)
+
+
+@case("flow", "other-disk-does-not-take-it", timeout=90)
+def other_disk_refuses(box: Box):
+    "When the saved file cannot be brought onto the other disk, the recording stays, nothing is left there, and Lectern says so. Try again saves it."
+    with small_disk(box, "disk", 24) as disk:
+        (disk / "meetings/Inbox").mkdir(parents=True)
+        box.inbox = disk / "meetings/Inbox"
+        clicked(box, "page Today", "open-window", "record", "mark deadline", "wait 3000", "stop", "until 20 Could not save", "sees Try again", "menu Could not save recording",
+                LECTERN_FILE_MIC=tone(box.root / "tone.wav", 30), MEETINGS_DIR=disk / "meetings", LECTERN_TEST_FLUSH_FAILS=disk)
+        same([os.listdir(box.inbox), len([f for f in work_left(box) if f.endswith(".caf")])], [[], 1], "the Inbox, and recordings that are kept")
+        caf = box.root / "kept.caf"
+        caf.write_bytes(next(box.work.glob("meeting-*.caf")).read_bytes())
+        clicked(box, "page Today", "open-window", "until 20 transcribing in the background", MEETINGS_DIR=disk / "meetings")
+        same([labels(f) for f in sounds(box)], [["deadline"]], "marks")
+        same_sound(box, sounds(box)[0], caf)
+        same(work_left(box), [], "what is left in the work folder")
+
+
+@case("flow", "crash-while-it-saves-to-another-disk", timeout=90)
+def crash_other_disk(box: Box):
+    "Lectern that is gone once the sound is on the other disk: the next start ends that save, and not while that disk refuses. The recording is there once."
+    with small_disk(box, "disk", 24) as disk:
+        (disk / "meetings/Inbox").mkdir(parents=True)
+        box.inbox = disk / "meetings/Inbox"
+        where = {"MEETINGS_DIR": disk / "meetings"}
+        script = box.write("script.txt", "case go\npage Today\nrecord\nmark deadline\nwait 2500\nstop\nwait 20000\n")
+        box.app("--uitest-ui", box.out / "crash", "--script", script, ok=None, env={**where, "LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30), "LECTERN_TEST_CRASH_AT": "placed"})
+        same([[f.suffix for f in sounds(box)], len([f for f in work_left(box) if f.endswith(".caf")])], [[".m4a"], 1], "the Inbox after the crash, and recordings that are kept")
+        clicked(box, "page Today", "open-window", "until 20 Could not save", LECTERN_TEST_FLUSH_FAILS=disk, **where)
+        same(len([f for f in work_left(box) if f.endswith(".caf")]), 1, "recordings that are kept while the disk refuses")
+        clicked(box, "page Today", "open-window", "gone 20 Saving", "refute Not saved yet", "refute Could not", **where)
+        same([labels(f) for f in sounds(box)], [["deadline"]], "the marks of every recording in the Inbox")
+        same(work_left(box), [], "what is left in the work folder")
+
+
+@case("flow", "quit-saves-to-another-disk", timeout=90)
+def quit_other_disk(box: Box):
+    "Quit during a recording waits until the saved file is on the other disk."
+    with small_disk(box, "disk", 24) as disk:
+        (disk / "meetings/Inbox").mkdir(parents=True)
+        box.inbox = disk / "meetings/Inbox"
+        script = box.write("script.txt", "case go\npage Today\nrecord\nmark deadline\nwait 2500\nquit-event\nwait 20000\n")
+        app = box.start([box.binary, "--uitest-ui", box.out / "quit", "--script", script, *SET], env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30), "MEETINGS_DIR": disk / "meetings"})
+        try:
+            app.wait(25)
+        except subprocess.TimeoutExpired:
+            raise AssertionError("Lectern did not quit")
+        finally:
+            box.stop(app)
+        same([(f.suffix, labels(f)) for f in sounds(box)], [(".m4a", ["deadline"])], "the Inbox after it quit")
+        same(work_left(box), [], "what is left in the work folder")
+
+
+@case("flow", "typing-of-each-recording", timeout=90)
+def typing_of_each(box: Box):
+    "The key presses of a recording soften that one, also when the next one runs while it is saved."
+    from suites.windows import preset
+    go = held_ffmpeg(box, 1)
+    sound, at, keys = typed(box)
+    preset(box, "softenTyping", "-bool", "YES")
+    clicked(box, "page Today", "open-window", "record", "mark deadline", "wait 4200", "stop", "wait 600", "hotkey", "mark this matters", f"shell : > '{keys}'", f"shell touch '{go}'",
+            "gone 20 Saving", "wait 1500", "click Stop & save", "until 20 transcribing in the background", "wait 1500", LECTERN_FILE_MIC=sound, LECTERN_TEST_KEYS=keys)
+    saved = {labels(f)[0]: f for f in sounds(box)}
+    copies = {mark: load_json(f.with_suffix(".capture.json")).get("softened") for mark, f in saved.items()}
+    expect(copies["deadline"] and not copies["this matters"], f"softened copies: {copies}")
+    same(box.files(box.work / "Softened"), [copies["deadline"] + ".m4a"], "files of softened copies")
+    before, after = loudness(saved["deadline"]), loudness(box.work / "Softened" / (copies["deadline"] + ".m4a"))
+    usual = sorted(before)[len(before) // 2]
+    for t in [t for t in at if t < 3.5]:
+        i = round(t * 20)
+        above = [max(levels[i - 1:i + 2]) / usual - 1 for levels in (before, after)]
+        expect(above[1] < above[0] * 0.35, f"the click at {t} s went from {above[0]:.2f} to only {above[1]:.2f} above the rest")

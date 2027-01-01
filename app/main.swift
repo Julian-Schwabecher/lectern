@@ -1366,12 +1366,10 @@ func takeAlong(from old: URL, to new: URL, only: Set<String>? = nil) -> Int? {
         // Another disk. Under a hidden name first, or half a recording could be taken for a whole one.
         let part = dir.appendingPathComponent(".lectern-\(UUID().uuidString)")
         do {
-            try fm.copyItem(at: file, to: part)
-            try fm.moveItem(at: part, to: dest)
+            try copyToOtherDisk(file, to: dest, part: part)
             try fm.removeItem(at: file)
             return true
         } catch {
-            try? fm.removeItem(at: part)
             appendLog("inbox: \(file.lastPathComponent) could not be moved to \(dir.path): \(error.localizedDescription)")
             return false
         }
@@ -2433,6 +2431,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.startOneOff(system: system)
         }
         w.unsaved = { [unowned self] in self.unsavedRows() }
+        w.savingSlots = { [unowned self] in Set(self.saving.compactMap { $0.slot?.key }) }
         w.onUnsaved = { [unowned self] id in self.unsavedClicked(id) }
         w.onStop = { [unowned self] in if self.isRecording { self.stop() } }
         w.onMark = { [unowned self] label in self.mark(label) }
@@ -2472,7 +2471,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.refresh()
         }
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) {
-            LecternUpdates.shared.isRecording = { [weak self] in self.map { $0.isRecording || $0.converting || !$0.saving.isEmpty || $0.cutShort != nil || SoftenedCopies.working > 0 } ?? false }
+            LecternUpdates.shared.isRecording = { [weak self] in self.map { $0.isRecording || $0.converting || $0.isSaving || $0.cutShort != nil || SoftenedCopies.working > 0 } ?? false }
             let launched = Date()
             DispatchQueue.main.asyncAfter(deadline: .now() + 60) { SoftenedCopies.tidy(recordings: meetingsDir, launched: launched) }
             LecternUpdates.shared.start()
@@ -2480,6 +2479,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NSApp.mainMenu = mainMenu()
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
+        for recording in finishCutSaves() { removeDraftFiles(of: recording) }
         clearSavedCopies()
         findUnsaved()
         watchForTermination()
@@ -2490,8 +2490,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ) { _ in
             guard self.isRecording else { return }
             self.offerRestLater("the Mac went to sleep")
-            self.stop()
-            self.status += " (stopped because the Mac went to sleep)"
+            self.stop(because: "the Mac went to sleep")
         }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
@@ -2536,11 +2535,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.stop()
                     self.status = "FAILED: lid close did not stop the recording"
                 }
-                if marksTest { self.checkSavedMarks() }
-                if slotTest { self.checkSavedSlot() }
-                try? self.status.write(to: self.saveDir.appendingPathComponent("\(self.name)-status.txt"),
-                                       atomically: true, encoding: .utf8)
-                NSApp.terminate(nil)
+                self.afterSaves {
+                    if marksTest { self.checkSavedMarks() }
+                    if slotTest { self.checkSavedSlot() }
+                    try? self.status.write(to: self.saveDir.appendingPathComponent("\(self.name)-status.txt"),
+                                           atomically: true, encoding: .utf8)
+                    NSApp.terminate(nil)
+                }
             }
         }
 
@@ -3003,7 +3004,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         accountParts = .real
         MainActor.assumeIsolated {
-            AccountController.shared.busy = { [unowned self] in self.isRecording || self.converting || !self.mayLook }
+            AccountController.shared.busy = { [unowned self] in self.isRecording || self.converting || self.isSaving || !self.mayLook }
             AccountController.shared.start()
         }
         startReminders(test: args.contains("--test-reminder"))
@@ -3322,7 +3323,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.phoneLink?.folderChanged()
                 if !sameFolder(old, meetingsDir) {
                     // The words of the last lecture. Its transcript is made in the new folder, and nothing takes them away here.
-                    if only?.contains("live-draft.json") != false, self.livePublished.map({ sameFolder($0.deletingLastPathComponent(), old) }) != true { removeLiveWords(old.appendingPathComponent("live-draft.json")) }
+                    if only?.contains("live-draft.json") != false, !(self.endingDrafts + [self.livePublished].compactMap { $0 }).contains(where: { sameFolder($0.deletingLastPathComponent(), old) }) { removeLiveWords(old.appendingPathComponent("live-draft.json")) }
                     removeMadeFolders(made)
                 }
                 switch left {
@@ -3352,10 +3353,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Settings → Factory reset…. Asks first, then puts every choice back to a new install.
     private func confirmFactoryReset() {
-        if isRecording {
+        if isRecording || isSaving {
             let busy = NSAlert()
-            busy.messageText = "Stop the recording first"
-            busy.informativeText = "Factory reset waits until the current recording is saved."
+            busy.messageText = isRecording ? "Stop the recording first" : "The last recording is still being saved"
+            busy.informativeText = isRecording ? "Factory reset waits until the current recording is saved." : "Try again in a moment."
             busy.addButton(withTitle: "OK")
             NSApp.activate(ignoringOtherApps: true)
             busy.runModal()
@@ -3566,6 +3567,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Downloads stop with the app. What has arrived stays, and the next launch goes on from there.
     func applicationWillTerminate(_: Notification) {
+        Conversions.end()
         downloads.stop()
     }
 
@@ -3905,7 +3907,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let elsewhere = slot.map { !$0.isEvent && ensureClassVocab($0.className, course: $0.course, timetable: classNames()) } ?? false
         do {
             try fm.copyItem(at: url, to: dest)
-            if let slot { writeSlot(slot, beside: dest, elsewhere: elsewhere) }
+            if let slot { writeSlot(slot, notThisClass: false, beside: dest, elsewhere: elsewhere) }
             status = "Saved \(dest.lastPathComponent) into the Inbox" + (waitsFor.map { ". " + $0 } ?? "")
             appendLog("inbox: dropped \(url.lastPathComponent)")
             savedBeforeSetup([dest.lastPathComponent])
@@ -4485,8 +4487,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return "\(url.lastPathComponent) \(now?[.systemFileNumber] ?? "none") \(now?[.modificationDate] ?? "")"
             }
         }
-        /// Record in the menu bar, a second of sound from a file, and Stop.
-        func record() -> String {
+        /// Record in the menu bar, a second of sound from a file, and Stop. `waits`: until it is saved.
+        func record(waits: Bool = true) -> String {
             let tone = folder.appendingPathComponent("tone.m4a")
             try? LectureAudioFile.writeTone(to: tone)
             uitestFileMic = tone
@@ -4495,6 +4497,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let end = Date().addingTimeInterval(1.2)
             _ = wait { Date() > end }
             stop()
+            if waits { _ = wait { !isSaving } }
             return started
         }
         /// Stands in for a download.
@@ -4751,6 +4754,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             put("Full/Inbox/Slides.slides/deck.pdf", long)
             let free = freeDiskBytes(at: disk)
             let stayed = takeAlong(from: home.appendingPathComponent("Full"), to: disk.appendingPathComponent("Meetings"))
+            // What is on that disk at this moment, as if it was pulled out.
+            let pulled = folder.appendingPathComponent("pulled.dmg"), pulledAt = home.appendingPathComponent("Pulled")
+            try? fm.createDirectory(at: pulledAt, withIntermediateDirectories: true)
+            try? fm.copyItem(at: image, to: pulled)
+            let looked = hdiutil("attach", "-nobrowse", "-mountpoint", pulledAt.path, pulled.path)
+            let onIt = ["m4a", "marks.json"].map { try? String(contentsOf: pulledAt.appendingPathComponent("Meetings/Inbox/Short.\($0)"), encoding: .utf8) }
+            if looked { _ = hdiutil("detach", "-force", pulledAt.path) }
+            check("what was taken along is on the other disk before it goes here: \(onIt)", looked && onIt == ["short", "{}"])
+            put("Refused/Inbox/Short.m4a", "short")
+            put("Refused/Inbox/Short.marks.json", "{}")
+            flushFailsInTest = disk.path
+            let refused = takeAlong(from: home.appendingPathComponent("Refused"), to: disk.appendingPathComponent("Refused"))
+            flushFailsInTest = nil
+            check("and stays here when that disk does not take it", refused == 1 && recordings("Refused").count == 1 && there("Refused/Inbox/Short.marks.json") && recordings("Small/Refused").isEmpty)
             func inboxOf(_ path: String) -> [String] { ((try? fm.contentsOfDirectory(atPath: home.appendingPathComponent(path + "/Inbox").path)) ?? []).sorted() }
             let (kept, went) = (inboxOf("Full"), inboxOf("Small/Meetings"))
             if mounted { _ = hdiutil("detach", "-force", disk.path) }
@@ -4983,6 +5000,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             check("and both recordings go where the answer says",
                   told && wait { shows(modelPage) && recordings(local) == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
             check("and can be transcribed", makesJobs() && !statusWindow().folderWaits() && loadSetup()?.folderOpen == nil)
+            onboarding.press("Back")
+            onboarding.pick("iCloud Drive")
+            moves.async { Thread.sleep(forTimeInterval: 1) }   // the save takes that much longer
+            _ = record(waits: false)
+            onboarding.press("Continue")
+            check("a folder chosen while a recording is saved gets that one too",
+                  isSaving && wait { !isSaving && shows(modelPage) && recordings(cloud + "/Meetings").count == 3 } && recordings(local).isEmpty)
 
         case "older":
             let waiting = ["2026-12-01 10.00 Meeting.m4a", "2026-12-02 10.00 Meeting.m4a"]
@@ -5350,19 +5374,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return
             }
             self.stop()
-            let saved = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
-                .filter { $0.hasSuffix(".m4a") && $0 != "tone.m4a" }
-            if saved.isEmpty { finish(["capture saved no m4a: \(self.status)"]); return }
-            let url = folder.appendingPathComponent(saved[0])
-            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
-            var extra: [String] = []
-            if size < 1000 { extra.append("captured file too small (\(size) bytes)") }
-            if let read = try? AVAudioFile(forReading: url), read.length < 8_000 {
-                extra.append("captured file has \(read.length) frames")
+            self.afterSaves {
+                let saved = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+                    .filter { $0.hasSuffix(".m4a") && $0 != "tone.m4a" }
+                if saved.isEmpty { finish(["capture saved no m4a: \(self.status)"]); return }
+                let url = folder.appendingPathComponent(saved[0])
+                let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+                var extra: [String] = []
+                if size < 1000 { extra.append("captured file too small (\(size) bytes)") }
+                if let read = try? AVAudioFile(forReading: url), read.length < 8_000 {
+                    extra.append("captured file has \(read.length) frames")
+                }
+                try? "saved \(saved[0]) (\(size) bytes)"
+                    .write(to: folder.appendingPathComponent("capture.txt"), atomically: true, encoding: .utf8)
+                finish(extra)
             }
-            try? "saved \(saved[0]) (\(size) bytes)"
-                .write(to: folder.appendingPathComponent("capture.txt"), atomically: true, encoding: .utf8)
-            finish(extra)
         }
     }
 
@@ -5622,7 +5648,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch id {
             case MenuBarPref.stopID:
                 let mode = recordSource == .systemAudio ? "\(systemAudioAppName.isEmpty ? "system audio" : systemAudioAppName), " : ""
-                m.addItem(withTitle: "■  Stop & save “\(name)”  (\(mode)\(elapsed()))", action: #selector(stop), keyEquivalent: "s")
+                m.addItem(withTitle: "■  Stop & save “\(name)”  (\(mode)\(elapsed()))", action: #selector(stopFromMenu), keyEquivalent: "s")
             case MenuBarPref.recordID:
                 m.addItem(withTitle: "●  Record", action: #selector(recordFromMenu), keyEquivalent: "r")
             case MenuBarPref.systemAudioID:
@@ -5654,6 +5680,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 m.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "q")
             default: break
             }
+        }
+        if let savingLine {
+            m.insertItem(withTitle: savingLine, action: nil, keyEquivalent: "", at: 0)
+            m.insertItem(.separator(), at: 1)
         }
         // Closed with Not now, and used since: the window doesn't come back by itself any more.
         if !recording, !asksNow, loadSetup()?.completed == false {
@@ -5784,17 +5814,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func writeSlot(_ slot: ClassSlot?, notThisClass: Bool, beside audio: URL, elsewhere: Bool) {
-        guard let slot else {
-            if notThisClass { try? Data(#"{"\#(SlotFile.Key.kind)": "\#(SlotFile.KindValue.none)"}"#.utf8).write(to: slotURL(for: audio), options: .atomic) }
-            else { try? FileManager.default.removeItem(at: slotURL(for: audio)) }
-            return
-        }
-        writeSlot(slot, beside: audio, elsewhere: elsewhere)
+        write(slotFile(slot, notThisClass: notThisClass, elsewhere: elsewhere), to: slotURL(for: audio))
+    }
+
+    /// Nil takes the file away.
+    private func write(_ data: Data?, to url: URL) {
+        if let data { try? data.write(to: url, options: .atomic) } else { try? FileManager.default.removeItem(at: url) }
     }
 
     /// `elsewhere`: no word list has its class, and its lectures are filed under another one. The pipeline then sorts this one as it did those.
-    private func writeSlot(_ slot: ClassSlot, beside audio: URL, elsewhere: Bool) {
-        let url = slotURL(for: audio)
+    private func slotFile(_ slot: ClassSlot?, notThisClass: Bool, elsewhere: Bool) -> Data? {
+        guard let slot else { return notThisClass ? Data(#"{"\#(SlotFile.Key.kind)": "\#(SlotFile.KindValue.none)"}"#.utf8) : nil }
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime]
         iso.timeZone = .current
@@ -5806,8 +5836,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             SlotFile.Key.scheduledStart: iso.string(from: slot.start),
         ]
         if elsewhere { payload[SlotFile.Key.filed] = SlotFile.FiledValue.elsewhere }
-        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
-        try? data.write(to: url, options: .atomic)
+        return Self.sidecar(payload)
+    }
+
+    private static func sidecar(_ payload: [String: Any]) -> Data? {
+        try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
     }
 
     /// Start at once. The class or event on now names it; otherwise the transcript does.
@@ -6047,8 +6080,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func stopForLid() {
         offerRestLater("the lid was closed")
-        stop()
-        status += " (stopped because the lid was closed)"
+        stop(because: "the lid was closed")
         refresh()
     }
 
@@ -6226,6 +6258,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func startRecordingClock() {
         cutShort = nil
+        quitsWhenSaved = false   // Quit was chosen while the last one was being saved, and then Record
         roomRead = .distantPast
         readRoom()
         statusWindowCache?.recordings.pause()   // the microphone would hear the lecture that is playing
@@ -6350,6 +6383,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         roomLeft = plain.map { secondsThatFit(free: Int64($0)) } ?? 0
         if roomLeft < max(needed, RecordingRoom.soon) { roomLeft = secondsThatFit() }
         roomWarning = RecordingRoom.warning(fits: roomLeft, needed: needed)
+        // The m4a of the last recording must not take the room that this one needs.
+        if isRecording, isSaving, roomLeft < 60 { Conversions.makeRoom() }
     }
 
     /// Sidecar beside the audio: `lecture.m4a` → `lecture.marks.json`.
@@ -6386,7 +6421,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Mode, input, bitrate, volume, and silent spans, for the transcript JSON.
-    private func writeCapture(beside audio: URL, softened: String? = nil) {
+    private func capture() -> [String: Any] {
         var input: Any = NSNull()
         if captureMode == CaptureFile.ModeValue.mic, let name = captureInputName {
             input = [
@@ -6395,29 +6430,23 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 CaptureFile.InputKey.automatic: captureAutomatic,
             ] as [String: Any]
         }
-        var payload: [String: Any] = [
+        return [
             CaptureFile.Key.mode: captureMode,
             CaptureFile.Key.input: input,
             CaptureFile.Key.bitrate: AudioPref.bitRate,
             CaptureFile.Key.volume: captureVolume ?? NSNull(),
             CaptureFile.Key.silentSpans: silentSpans.map { [CaptureFile.SilentSpansKey.start: $0.start, CaptureFile.SilentSpansKey.end: $0.end] },
         ]
-        if let softened { payload[CaptureFile.Key.softened] = softened }
-        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
-        try? data.write(to: captureURL(for: audio), options: .atomic)
     }
 
-    /// Write the marks made so far next to `audio`. Empty when nothing was marked.
-    private func writeMarks(beside audio: URL) {
-        let url = marksURL(for: audio)
-        if marks.isEmpty {
-            try? FileManager.default.removeItem(at: url)
-            return
-        }
-        let payload: [String: Any] = [MarksFile.Key.marks: marks.map { [MarksFile.MarksKey.t: $0.t, MarksFile.MarksKey.label: $0.label] }]
-        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
-        try? data.write(to: url, options: .atomic)
+    private func writeCapture(beside audio: URL) { write(Self.sidecar(capture()), to: captureURL(for: audio)) }
+
+    /// The marks made so far. Nil when nothing was marked.
+    private func marksFile() -> Data? {
+        marks.isEmpty ? nil : Self.sidecar([MarksFile.Key.marks: marks.map { [MarksFile.MarksKey.t: $0.t, MarksFile.MarksKey.label: $0.label] }])
     }
+
+    private func writeMarks(beside audio: URL) { write(marksFile(), to: marksURL(for: audio)) }
 
     /// PDF or PowerPoint attached while this recording is running, copied beside the temp audio.
     private func addSlidesWhileRecording() {
@@ -6567,28 +6596,36 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// The recording is not in the Inbox, so its draft has nowhere to go.
-    private func dropLiveDraft() {
-        if let p = liveWorker, p.isRunning { p.terminate() }
-        if let livePublished { removeLiveWords(livePublished) }
-        for file in [liveCache, liveStopFile].compactMap({ $0 }) { try? FileManager.default.removeItem(at: file) }
-        liveWorker = nil
-        liveCache = nil
-        liveStopFile = nil
-        liveAudio = nil
-        livePublished = nil
+    /// The draft of one recording. After Stop it goes with the save of that recording: the next one can have a draft of its own by then.
+    private struct LiveDraft { var worker: Process?, cache: URL?, stop: URL?, published: URL? }
+    /// Where the drafts of recordings that have ended may still write their words.
+    private var endingDrafts: [URL] = []
+
+    private func takeLiveDraft() -> LiveDraft {
+        let draft = LiveDraft(worker: liveWorker, cache: liveCache, stop: liveStopFile, published: livePublished)
+        if let livePublished { endingDrafts.append(livePublished) }
+        (liveWorker, liveCache, liveStopFile, liveAudio, livePublished) = (nil, nil, nil, nil, nil)
+        return draft
     }
 
-    private func finishLiveDraft(beside dest: URL, of recording: URL) {
-        let cache = liveCache
-        let stop = liveStopFile
-        let worker = liveWorker
-        let published = livePublished, folder = meetingsDir
-        liveWorker = nil
-        liveCache = nil
-        liveStopFile = nil
-        liveAudio = nil
+    /// Call this once for each draft, when it writes no more. True when no other one writes its words into the same file.
+    private func ended(_ draft: LiveDraft) -> Bool {
+        if let i = endingDrafts.firstIndex(where: { $0 == draft.published }) { endingDrafts.remove(at: i) }
+        return livePublished != draft.published && !endingDrafts.contains { $0 == draft.published }
+    }
+
+    /// The recording is not in the Inbox, so its draft has nowhere to go.
+    private func drop(_ draft: LiveDraft) {
+        if let p = draft.worker, p.isRunning { p.terminate() }
+        if ended(draft), let published = draft.published { removeLiveWords(published) }
+        for file in [draft.cache, draft.stop].compactMap({ $0 }) { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// `folder`: the recordings folder when the recording was stopped.
+    private func finishLiveDraft(_ draft: LiveDraft, beside dest: URL, of recording: URL, folder: URL) {
+        let cache = draft.cache, stop = draft.stop, worker = draft.worker, published = draft.published
         guard let cache, worker != nil else {
+            _ = ended(draft)
             try? Data().write(to: readySidecar(for: dest))
             kickDraftAgent()
             removeLiveSidecars(of: recording)
@@ -6603,8 +6640,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if worker.isRunning { worker.terminate() }
             }
             DispatchQueue.main.async {
-                let again = self.liveWorker != nil && self.livePublished == published   // by the next recording
-                if !again, self.livePublished == published { self.livePublished = nil }
+                let again = !self.ended(draft)   // by the next recording
                 let now = meetingsDir
                 // The recordings folder can be another one by now. Then the recording moves there first, and its words follow it.
                 self.moves.async {
@@ -6629,25 +6665,38 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// What a recording ends with. A Mac that shuts down waits only seconds for its apps.
     enum Ending { case stop, quit, shutdown }
 
-    /// Waiting for ffmpeg lets other events in. A recording that began then would lose its file to the one that is ending.
+    /// Quit during a recording waits for ffmpeg, which lets other events in. A recording that began then would be lost.
     private var converting = false
     private var quitsWhenSaved = false
 
-    @objc func stop() { endRecording(.stop) }
+    /// A recording that has ended, with all that its save needs. The next one can be running by then, with another name, class and marks.
+    private struct Save {
+        let recording: URL
+        var ticket: RecordingTicket
+        let dir: URL, folder: URL       // where it goes, and the recordings folder that is in
+        let slot: ClassSlot?            // the class or event it is of, for the window
+        var beside: [(ending: String, file: Data)] = []   // also kept here, for a disk that had no room for them beside the recording
+        var capture: [String: Any] = [:]
+        var keys: [Double] = []         // when keys were pressed. In memory only
+        var draft: LiveDraft?           // nil for one that a crash or a failed save left
+        var because: String?            // what stopped it, if nobody did
+        var firstEver = false
+        var id: String { recording.deletingPathExtension().lastPathComponent }
+    }
 
-    private func endRecording(_ ending: Ending) {
+    func stop() { endRecording(.stop) }
+    private func stop(because why: String) { endRecording(.stop, because: why) }
+
+    private func endRecording(_ ending: Ending, because why: String? = nil) {
         guard isRecording, let tmp = tempURL else { return }
         converting = true
         defer {
             converting = false
-            if quitsWhenSaved {
-                quitsWhenSaved = false
-                DispatchQueue.main.async { NSApp.terminate(nil) }
-            }
+            if quitsWhenSaved { DispatchQueue.main.async { self.allSaved() } }
         }
         systemStartID = UUID()
         closeSilentSpan()
-        var keys: [Double] = [], softened: String?
+        var keys: [Double] = []
         if let r = recorder {
             r.onStopped = nil
             r.stop()
@@ -6670,72 +6719,168 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         systemAudioAppName = ""
         timer?.invalidate(); timer = nil
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
-        let firstEver = !recordingsOnDisk()
-        let kept = ticket()
+        var kept = ticket()
+        kept.stopped = true
+        kept.saving = true
         // Before the file lands in the Inbox: the transcriber can start on it at once, and sorts by these lists.
         let elsewhere = isElsewhere(kept)
-        // Should Lectern be ended while it converts, the next launch goes on with this.
+        // Should Lectern be ended before it is saved, the next launch goes on with this.
         keepBeside(tmp, kept, elsewhere: elsewhere)
-        do {
-            // An hour of sound takes seconds to convert, and more to copy to another disk. Within one disk it only gets
-            // another name. What has to be copied waits for the next launch, which saves it by itself.
-            if ending == .shutdown, !onSameVolume(tmp, saveDir) { throw ShuttingDown() }
-            let folder = meetingsDir
-            let dest = try fileRecording(tmp, as: Self.fileName(kept), in: saveDir, convert: ending != .shutdown) { sound in
-                // Its typing is softened in a copy after this. Not when Lectern is being quit: nobody would be left to do it.
-                if ending == .stop, !keys.isEmpty { softened = SoftenedCopies.take(sound) }
-                if softened == nil { try? FileManager.default.removeItem(at: sound) }
-            }
-            if FileManager.default.fileExists(atPath: liveCopy(of: tmp).path) {
-                FileManager.default.createFile(atPath: savedMark(for: tmp).path, contents: Data())
-            }
-            writeMarks(beside: dest)
-            writeSlot(kept.slot, notThisClass: kept.notThisClass, beside: dest, elsewhere: elsewhere)
-            writeCapture(beside: dest, softened: softened)
-            let whole = moveSlideDecks(from: tmp, to: dest)
-            if !whole { appendLog("record: no room for the slides of \(dest.lastPathComponent)") }
-            clearWorkFiles(of: tmp, ticket: kept, keeping: !whole)
-            statusWindowCache?.recordingSaved(recordingSlot ?? recordingEventSlot())
-            tempURL = nil
-            if ending == .stop {
-                finishLiveDraft(beside: dest, of: tmp)
-            } else {   // nobody would be left to hand over the draft that is still being written
-                dropLiveDraft()
-                removeLiveSidecars(of: tmp)
-                try? Data().write(to: readySidecar(for: dest))
-                kickDraftAgent()
-            }
-            savedBeforeSetup([dest.lastPathComponent])
-            moveWaiting(from: folder, only: [dest.lastPathComponent])   // another one was chosen while it was saved
-            status = saidSaved(dest, whole: whole)
-        } catch {
-            keepUnsaved(tmp, because: error)
-        }
-        // The next recording starts with nothing of this one, also when it could not be saved.
-        let saved = tempURL == nil
+        let files = [(MarksFile.ending, marksFile()), (SlotFile.ending, slotFile(kept.slot, notThisClass: kept.notThisClass, elsewhere: elsewhere)),
+                     (CaptureFile.ending, Self.sidecar(capture()))]
+        let draft = takeLiveDraft()
+        let s = Save(recording: tmp, ticket: kept, dir: saveDir, folder: meetingsDir, slot: recordingSlot ?? recordingEventSlot(),
+                     beside: files.compactMap { end, file in file.map { (end, $0) } }, capture: capture(), keys: keys, draft: draft,
+                     because: why, firstEver: !recordingsOnDisk())
+        // The next recording starts with nothing of this one.
         tempURL = nil
         marks = []
         silentSpans = []
         silentOpen = nil
         recordingSlot = nil
-        if ending != .stop { recordingEvent = nil; return }
-        if let softened {
-            SoftenedCopies.make(softened, keys: keys) { [weak self] in self?.letUpdateInstall() }
+        recordingEvent = nil
+        status = s.because.map(Self.stopped) ?? ""
+        if ending == .stop {
+            save(s)
+            findUnsaved()
+            refresh()
+            return
+        }
+        saving.append(s)   // so that Today says so while ffmpeg works
+        defer { saving.removeAll { $0.id == s.id } }
+        do {
+            // An hour of sound takes seconds to convert, and more to copy to another disk. Within one disk it only gets
+            // another name. What has to be copied waits for the next launch, which saves it by itself.
+            if ending == .shutdown, !onSameVolume(tmp, s.dir) { throw ShuttingDown() }
+            // Within one disk, and without ffmpeg, nothing has to be waited for.
+            let (dest, whole, _) = try ending == .shutdown ? Self.put(s, convert: false, soften: false)
+                                                           : Self.awaited { try Self.put(s, soften: false) }
+            if !whole { appendLog("record: no room for the slides of \(dest.lastPathComponent)") }
+            drop(draft)   // nobody would be left to hand over the draft that is still being written
+            removeLiveSidecars(of: tmp)
+            try? Data().write(to: readySidecar(for: dest))
+            kickDraftAgent()
+            savedBeforeSetup([dest.lastPathComponent])
+            moveWaiting(from: s.folder, only: [dest.lastPathComponent])   // another one was chosen while it was saved
+            status = saidSaved(dest, whole: whole)
+        } catch {
+            keepUnsaved(s, because: error)
+        }
+    }
+
+    /// Done on another thread. Until then events come in, as while a program is waited for: a slow disk must not look like a hang.
+    private static func awaited<T>(_ work: @escaping () throws -> T) throws -> T {
+        var result: Result<T, Error>?
+        let done = DispatchGroup()
+        DispatchQueue.global(qos: .userInitiated).async(group: done) { result = Result { try work() } }
+        while done.wait(timeout: .now()) == .timedOut { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
+        return try result!.get()
+    }
+
+    private static func stopped(because why: String) -> String { "The recording was stopped because \(why)." }
+
+    /// Bring a recording to the Inbox beside everything else. One after the other, and each in the order it was stopped.
+    private func save(_ s: Save) {
+        saving.append(s)
+        moves.async {
+            crashInTest("waiting")
+            let result = Result { try Self.put(s, soften: !s.keys.isEmpty) }
+            if s.draft == nil, let (dest, _, _) = try? result.get() {
+                try? Data().write(to: readySidecar(for: dest))
+                self.removeDraftFiles(of: s.recording)
+                kickDraftAgent()
+            }
+            DispatchQueue.main.async { self.saved(s, result) }
+        }
+    }
+
+    /// The sound of a recording and what belongs beside it, to the Inbox. On any thread. The sound as it was recorded goes
+    /// last, when all of the rest is there. When this throws, the recording is where it was. `softened`: the copy to be made of it.
+    private static func put(_ s: Save, convert: Bool = true, soften: Bool) throws -> (dest: URL, whole: Bool, softened: String?) {
+        let fm = FileManager.default
+        var ticket = s.ticket, whole: Bool?, softened: String?
+        func rest(_ dest: URL) -> Bool {
+            let moved = moveRecordingSidecars(from: s.recording, to: dest, by: { try moveWhole($0, to: $1) })
+            for (end, file) in s.beside where (try? Data(contentsOf: fileBeside(dest, end))) != file {
+                try? file.write(to: fileBeside(dest, end), options: .atomic)
+            }
+            return moved
+        }
+        func cutOff() throws -> URL? {
+            guard let dest = placeOfCutSave(s.recording, ticket) else { return nil }
+            try flushToDisk(dest)
+            try flushNames(in: dest.deletingLastPathComponent())
+            let sound = readableRecording(s.recording)
+            whole = rest(dest)
+            try? fm.removeItem(at: sound)
+            return dest
+        }
+        let dest = try cutOff() ?? fileRecording(s.recording, as: fileName(ticket), in: s.dir, convert: convert, goes: {
+            ticket.goesTo = $0.path
+            writeTicket(ticket, for: s.recording)
+        }) { sound, dest in
+            whole = rest(dest)
+            crashInTest("beside")
+            // Its typing is softened in a copy after this. Not when Lectern is being quit: nobody would be left to do it.
+            if soften { softened = SoftenedCopies.take(sound) }
+            guard let softened else { try? fm.removeItem(at: sound); return }
+            try? sidecar(s.capture.merging([CaptureFile.Key.softened: softened]) { $1 })?.write(to: fileBeside(dest, CaptureFile.ending), options: .atomic)
+        }
+        crashInTest("let go")
+        let all = whole ?? rest(dest)
+        // Should Lectern end now, the live copy is not a recording to save.
+        if fm.fileExists(atPath: liveCopy(of: s.recording).path) { fm.createFile(atPath: savedMark(for: s.recording).path, contents: Data()) }
+        (ticket.saving, ticket.goesTo) = (nil, nil)
+        clearWorkFiles(of: s.recording, ticket: ticket, keeping: !all)
+        return (dest, all, softened)
+    }
+
+    private func saved(_ s: Save, _ result: Result<(dest: URL, whole: Bool, softened: String?), Error>) {
+        saving.removeAll { $0.id == s.id }
+        switch result {
+        case .success(let (dest, whole, softened)):
+            if !whole { appendLog("record: no room for the slides of \(dest.lastPathComponent)") }
+            whyUnsaved[s.id] = nil
+            statusWindowCache?.recordingSaved(s.slot)
+            if let draft = s.draft { finishLiveDraft(draft, beside: dest, of: s.recording, folder: s.folder) }
+            savedBeforeSetup([dest.lastPathComponent])
+            moveWaiting(from: s.folder, only: [dest.lastPathComponent])   // another one was chosen while it was saved
+            // What was said since it was stopped stays, such as why the microphone did.
+            let quiet = s.draft == nil || status.isEmpty || status.hasPrefix("Saved “") || status == s.because.map(Self.stopped)
+            if !isRecording && quiet || !whole { status = saidSaved(dest, whole: whole) + (s.because.map { " (stopped because \($0))" } ?? "") }
+            if let softened { SoftenedCopies.make(softened, keys: s.keys) { [weak self] in self?.letUpdateInstall() } }
+            // The first recording: show where it is and that a draft is on its way. After that the menu bar is enough.
+            if s.firstEver, !isRecording, !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) {
+                statusWindow().show()
+            }
+        case .failure(let error): keepUnsaved(s, because: error)
         }
         findUnsaved()
-        recordingEvent = nil
         refresh()
-        statusWindowCache?.noteChange()
-        // The first recording: show where it is and that a draft is on its way. After that the menu bar is enough.
-        if firstEver, saved, !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) {
-            statusWindow().show()
+        letUpdateInstall()
+        allSaved()
+    }
+
+    /// What waits for the saves: a quit, and the tests.
+    private func allSaved() {
+        guard !isSaving, !converting else { return }
+        let waiting = whenSaved
+        whenSaved = []
+        waiting.forEach { $0() }
+        if quitsWhenSaved {
+            quitsWhenSaved = false
+            NSApp.terminate(nil)
         }
-        DispatchQueue.main.async { self.letUpdateInstall() }   // this one still counts as being saved
+    }
+    private var whenSaved: [() -> Void] = []
+    private func afterSaves(_ work: @escaping () -> Void) {
+        whenSaved.append(work)
+        allSaved()
     }
 
     /// Not while a recording is being saved, nor before the rest of a class was recorded or declined: the relaunch forgets that.
     private func letUpdateInstall() {
-        guard !isRecording, !converting, saving.isEmpty, cutShort == nil, SoftenedCopies.working == 0 else { return }
+        guard !isRecording, !converting, !isSaving, cutShort == nil, SoftenedCopies.working == 0 else { return }
         LecternUpdates.shared.recordingFinished()
     }
 
@@ -6743,7 +6888,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// They stay here until they are saved, however often that fails and Lectern is opened.
     private var unsaved: [UnsavedRecording] = []
-    private var saving: Set<String> = []
+    /// On their way to the Inbox now, in that order.
+    private var saving: [Save] = []
+    var isSaving: Bool { !saving.isEmpty }
     private var whyUnsaved: [String: String] = [:]
 
     /// What has to be known to save the recording that is running, should Lectern not get to it.
@@ -6775,19 +6922,28 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Everything about a recording that has ended goes beside it, for the next try.
     private func keepBeside(_ tmp: URL, _ ticket: RecordingTicket, elsewhere: Bool) {
-        var ticket = ticket
-        ticket.stopped = true
         writeTicket(ticket, for: tmp)
         writeMarks(beside: tmp)
         writeSlot(ticket.slot, notThisClass: ticket.notThisClass, beside: tmp, elsewhere: elsewhere)
         writeCapture(beside: tmp)
     }
 
-    private func keepUnsaved(_ tmp: URL, because error: Error) {
-        dropLiveDraft()
-        whyUnsaved[tmp.deletingPathExtension().lastPathComponent] = error.localizedDescription
-        status = "Could not save: \(error.localizedDescription) The recording is kept, and Today can try again."
-        appendLog("record: could not save \(tmp.lastPathComponent): \(error.localizedDescription)")
+    private func keepUnsaved(_ s: Save, because error: Error) {
+        if let draft = s.draft { drop(draft) }
+        var ticket = s.ticket
+        ticket.saving = nil
+        writeTicket(ticket, for: s.recording)
+        whyUnsaved[s.id] = error.localizedDescription
+        // One that was tried again says so in its row. During the next recording they all do.
+        if !isRecording { status = s.draft == nil ? "" : "Could not save: \(error.localizedDescription) The recording is kept, and Today can try again." }
+        appendLog("record: could not save \(s.recording.lastPathComponent): \(error.localizedDescription)")
+    }
+
+    /// The menu's word on it.
+    private var savingLine: String? {
+        guard let first = saving.first else { return nil }
+        let what = saving.count > 1 ? "\(saving.count) recordings" : first.ticket.name == "Meeting" ? "the last recording" : "“\(first.ticket.name)”"
+        return "Saving \(what)" + (quitsWhenSaved ? ", then Lectern quits" : "…")
     }
 
     /// What a recording is saved as. One without a ticket is from an older version: the timetable says which class was on.
@@ -6808,8 +6964,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } else if x.seconds <= 0 {
                 detail = "It was cut off, and macOS cannot open the file: see “Recovering an unsaved recording” in Help."
                 action = .show
-            } else if saving.contains(x.id) {
-                (detail, action) = (lengthInWords(x.seconds), .saving)
+            } else if saving.contains(where: { $0.id == x.id }) {
+                (detail, action) = ("Saving\(quitsWhenSaved ? ", then Lectern quits" : "") · \(lengthInWords(x.seconds))", .saving)
             } else if let why = whyUnsaved[x.id] {
                 (detail, action) = ("\(lengthInWords(x.seconds)) · Could not save: \(why)", .retry)
             } else {
@@ -6835,48 +6991,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Bring a recording that a crash or a failed save left into the Inbox, with its marks, slides, date and class. An hour
     /// of sound takes a while to convert, so not on the main thread.
     private func saveUnsaved(_ id: String) {
-        guard let x = unsaved.first(where: { $0.id == id }), x.seconds > 0, saving.insert(id).inserted else { return }
-        let t = ticket(of: x), elsewhere = isElsewhere(t)
-        let folder = meetingsDir, dir = saveDirOverride ?? t.event.map { inbox.appendingPathComponent($0) } ?? inbox
+        guard let x = unsaved.first(where: { $0.id == id }), x.seconds > 0, !saving.contains(where: { $0.id == id }) else { return }
+        var t = ticket(of: x)
         if let event = t.event { ensureEventVocab(event) }
-        writeSlot(t.slot, notThisClass: t.notThisClass, beside: x.recording, elsewhere: elsewhere)
+        writeSlot(t.slot, notThisClass: t.notThisClass, beside: x.recording, elsewhere: isElsewhere(t))
+        // Somebody wants it saved, so the next launch tries too. And it is this Lectern that does. goesTo stays: its sound can be there.
+        (t.stopped, t.saving, t.pid) = (true, true, getpid())
+        writeTicket(t, for: x.recording)
+        save(Save(recording: x.recording, ticket: t, dir: saveDirOverride ?? t.event.map { inbox.appendingPathComponent($0) } ?? inbox,
+                  folder: meetingsDir, slot: t.slot))
         statusWindowCache?.noteChange()
-        moves.async {
-            let result = Result { () throws -> (URL, Bool) in
-                let dest = try fileRecording(x.recording, as: Self.fileName(t), in: dir)
-                // Its slides can take a while to follow. Should Lectern end meanwhile, the live copy is not a recording to save.
-                if FileManager.default.fileExists(atPath: liveCopy(of: x.recording).path) {
-                    FileManager.default.createFile(atPath: savedMark(for: x.recording).path, contents: Data())
-                }
-                let whole = moveRecordingSidecars(from: x.recording, to: dest)
-                clearWorkFiles(of: x.recording, ticket: t, keeping: !whole)
-                try? Data().write(to: readySidecar(for: dest))
-                self.removeDraftFiles(of: x.recording)
-                kickDraftAgent()
-                return (dest, whole)
-            }
-            DispatchQueue.main.async {
-                self.saving.remove(id)
-                switch result {
-                case .success(let (dest, whole)):
-                    self.whyUnsaved[id] = nil
-                    self.statusWindowCache?.recordingSaved(t.slot)
-                    self.savedBeforeSetup([dest.lastPathComponent])
-                    self.moveWaiting(from: folder, only: [dest.lastPathComponent])   // as above
-                    if !self.isRecording || !whole { self.status = self.saidSaved(dest, whole: whole) }
-                case .failure(let error):
-                    var again = t   // somebody wants it saved, so the next launch tries too
-                    again.stopped = true
-                    writeTicket(again, for: x.recording)
-                    self.whyUnsaved[id] = error.localizedDescription
-                    if !self.isRecording { self.status = "" }   // its row says it
-                    appendLog("record: could not save \(id): \(error.localizedDescription)")
-                }
-                self.findUnsaved()
-                self.refresh()
-                self.letUpdateInstall()
-            }
-        }
     }
 
     // MARK: helpers
@@ -6909,7 +7033,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         messageIsProblem || unsavedNeedsYou
     }
 
-    private var unsavedNeedsYou: Bool { unsaved.contains { $0.seconds > 0 && $0.ticket?.saved != true && !saving.contains($0.id) } }
+    private var unsavedNeedsYou: Bool { unsaved.contains { $0.seconds > 0 && $0.ticket?.saved != true && !saving.map(\.id).contains($0.id) } }
 
     private var messageIsProblem: Bool {
         saidIsProblem || (isRecording && roomWarning != nil)
@@ -7158,11 +7282,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The event that quits an app says when the whole session ends.
         let why = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))
         let ends = [kAELogOut, kAEReallyLogOut, kAERestart, kAEShutDown, kAEShowRestartDialog, kAEShowShutdownDialog].map { OSType($0) }
-        // Stop is still converting: wait for that, unless the Mac does not.
+        // A recording is still being saved: wait for that, unless the Mac does not. Nor when the next one is running: that is saved
+        // now, and the next launch saves the one before it.
         let shutdown = why.map { ends.contains($0.typeCodeValue) || ends.contains($0.enumCodeValue) } == true
-        if converting, !shutdown {
-            // Not .terminateLater: this runs inside that wait, which could then never end.
+        if converting || (isSaving && !isRecording), !shutdown {
+            // Not .terminateLater: this can run inside the wait for ffmpeg, which could then never end. And Record still works.
             quitsWhenSaved = true
+            statusWindowCache?.noteChange()
             return .terminateCancel
         }
         phoneLink?.stop()
@@ -7177,6 +7303,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         source.setEventHandler { [weak self] in
             self?.phoneLink?.stop()
             self?.endRecording(.shutdown)
+            Conversions.end()
             exit(0)
         }
         source.resume()
@@ -7221,6 +7348,9 @@ extension App {
         checkReminder()
         return banner?.contentView
     }
+
+    /// What the global shortcut does.
+    func uitestHotKey() { recordFromHotKey() }
 
     /// The menu bar item's menu, as a click on it would show it now.
     func uitestMenu() -> NSMenu? {

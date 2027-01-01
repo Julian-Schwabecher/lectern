@@ -365,3 +365,28 @@ def app_to_transcript(box: Box):
     data = load_json(next((box.transcripts / "Calculus").glob("*[!t].json")))
     same(" ".join(t["text"] for t in data["turns"]).lower().replace(".", ""), " ".join(said), "the transcript")
     same(live.exists(), False, "live-draft.json is still there after the transcript")
+
+
+@case("live", "each-recording-has-its-own-draft", timeout=90)
+def each_has_its_own(box: Box):
+    "The app gives each recording the draft of its own words, also when the next one is recorded while it is saved."
+    from suites.flow import clicked, held_ffmpeg, sounds
+    ear = ears(box)
+    (box.work / "runtime/bin/ffmpeg").unlink()
+    go = held_ffmpeg(box, 1)
+    box.put_draft_models()
+    sound, other = box.root / "lecture.wav", box.root / "other.wav"
+    # The first one says w0 w1 w2 and so on, the other one w8 w9 w8 w9.
+    for file, hz in ((sound, "300+100*floor(t)"), (other, "1100+100*mod(floor(t),2)")):
+        ffmpeg("-f", "lavfi", "-i", f"aevalsrc='if(lt(mod(t,1),0.6),0.5*sin(2*PI*({hz})*t),0)':d=30:s=48000", file)
+    over = f"[ -z \"$(ls '{box.work}' | grep draft.json)\" ] && [ -z \"$(ls '{box.inbox}' | grep draft-pending)\" ]"
+    clicked(box, "page Today", "open-window", "record", "wait 6500", "stop", f"shell mv '{other}' '{sound}'", "wait 600", "hotkey", "wait 6500", "sees Saving", f"shell touch '{go}'",
+            "gone 20 Saving", "sees Stop & save", "click Stop & save", "until 20 transcribing in the background", *["wait 1000"] * 5, f"shell {over} && touch '{box.root}/handed'",
+            **{**FAST, "LIVE_CHUNK_S": 4}, LIVE_DRAFT="1", FLUIDAUDIO_BIN=ear, LECTERN_FILE_MIC=sound)
+    expect((box.root / "handed").exists(), f"a draft was not handed over: {box.files(box.work)} {box.files(box.inbox)}")
+    saved = sounds(box)
+    same(len(saved), 2, "recordings in the Inbox")
+    for file, words in zip(saved, (all_words(8), ["w8", "w9"] * 4)):
+        draft = load_json(file.with_suffix(".draft.json"))
+        said = told(draft)
+        expect(len(said) >= 6 and said == words[:len(said)] and draft["complete"], f"the draft of {file.name}: {said}")

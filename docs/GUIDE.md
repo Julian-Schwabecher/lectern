@@ -440,7 +440,7 @@ In **Settings**:
   every setting back to how Lectern shipped. Recordings, transcripts, word lists,
   downloaded models, and the recordings folder stay. It first turns off the link to your iPhone and iPad.
 
-The menu has no status line. A message that needs seeing, such as unsaved recordings, no
+The menu says while the last recording is being saved. It has no other status line. A message that needs seeing, such as unsaved recordings, no
 microphone access, no permission to record system audio, a failed save, a disk that is almost full,
 Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item that opens the app.
 
@@ -490,6 +490,9 @@ not start. A USB or Thunderbolt microphone and system audio go on for as long as
 awake. Further guards:
 - quitting Lectern, logging out, restarting or shutting down saves the running recording first; at
   the end of a session as a larger `.caf`, because there is no time to convert it;
+- a recording that was stopped is saved in the background, and the next one can start at once.
+  Quitting waits for it. During the next recording, at the end of a session and after a crash it
+  is saved when Lectern opens again;
 - if the Mac goes to sleep, either recording is stopped and saved first;
 - when the lid, sleep or an unplugged microphone ended a recording and its class is still on,
   Lectern asks to record the rest, under the same class, once you are back at the Mac;
