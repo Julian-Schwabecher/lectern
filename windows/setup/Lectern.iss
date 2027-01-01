@@ -8,7 +8,7 @@
 ; take their places by renaming when everything is there. Until then the old Lectern works.
 
 #ifndef Fast
-  #define Pack "lzma2/normal"
+  #define Pack "lzma2/ultra64"
 #else
   #define Pack "zip/1"
 #endif
@@ -148,7 +148,8 @@ begin
   try
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
     Windows := Locator.ConnectServer('.', 'root\CIMV2');
-    Found := Windows.ExecQuery('SELECT ExecutablePath FROM Win32_Process WHERE ExecutablePath IS NOT NULL');
+    // Only what can be Lectern's: to go through every program of the PC one by one takes more than a second.
+    Found := Windows.ExecQuery('SELECT ExecutablePath FROM Win32_Process WHERE ExecutablePath LIKE "%\\Lectern\\%"');
     Result := 0;
     for I := 0 to Found.Count - 1 do begin
       One := Found.ItemIndex(I);
@@ -200,7 +201,7 @@ begin
   end;
   // Windows lists a program for a moment after it has ended.
   Tries := 0;
-  while (Code = 0) and (Running > 0) and (Tries < 20) do begin
+  while (Code = 0) and (Running > 0) and (Tries < 60) do begin
     Sleep(500);
     Tries := Tries + 1;
   end;
