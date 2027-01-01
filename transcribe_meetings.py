@@ -1502,6 +1502,15 @@ def transcribe_onnx(wav: Path, vocab: Path | None = None) -> list[Word]:
 SPEAKERS_KEPT = CACHES / "meeting-transcriber-speakers"  # who spoke when in a draft's sound, for its accurate pass: only times
 
 
+def forget_speakers(days: float = 30) -> None:
+    """Each run of the two agents does this, also one with nothing to transcribe: nobody may look up another recording for months."""
+    with contextlib.suppress(OSError):
+        for old in SPEAKERS_KEPT.glob("*.json*"):
+            with contextlib.suppress(OSError):
+                if time.time() - old.stat().st_mtime > days * 86400:
+                    old.unlink()
+
+
 def speakers_kept(wav: Path, num_speakers: int | None) -> Path:
     """Where the answer about this sound is kept, by these models with these settings."""
     import models
@@ -1512,10 +1521,6 @@ def speakers_kept(wav: Path, num_speakers: int | None) -> Path:
         folders = [models.fluidaudio_models_dir() / name for name in models.DIARIZER_DIRS.get(DIARIZER) or models.DIARIZER_DIRS["pyannote"]]
         files = [FLUIDAUDIO, *sorted(f for folder in folders for f in folder.rglob("*") if f.is_file())]
         asked = (num_speakers, DIARIZER, [(str(f), (at := f.stat()).st_size, at.st_mtime_ns) for f in files])
-    for old in SPEAKERS_KEPT.glob("*.json*"):
-        with contextlib.suppress(OSError):
-            if time.time() - old.stat().st_mtime > 30 * 86400:
-                old.unlink()
     said = hashlib.sha256()
     with open(wav, "rb") as f:
         while part := f.read(1 << 20):
@@ -10976,6 +10981,7 @@ def main() -> int:
                 next(names, None)
     finish_saves()
     share_owed()
+    forget_speakers()
 
     if in_language is not None:
         if files:
