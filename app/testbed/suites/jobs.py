@@ -9,7 +9,7 @@ import time
 from bed import PIPELINE, RUN, Box, Skip, case, expect, load_json, same, tone
 from suites.fastpass import CALC, REC, drop, go, held, models_here, notices, privacy
 from suites.ui import faults
-from suites.windows import (REMOVE_LECTURE, TIMETABLE, behind, card, changes, controls, drive, page, reader, reading, shelf, transcript, uploaded,
+from suites.windows import (REMOVE_LECTURE, TIMETABLE, behind, card, changes, controls, drive, page, reader, reading, said, shelf, transcript, uploaded,
                             window_title)
 
 STEPS = ["preparing", "transcribing", "naming", "labeling", "writing"]
@@ -344,6 +344,27 @@ def schedule_kept(box: Box):
     same([missed_days(dumps[n]) for n in ("missed", "recorded")], [[held[0].day], []], "the marked days")
     expect("This week" in behind(dumps["next"]), "the week after this one has no way back")
     same(behind(dumps["this"]), behind(dumps["recorded"]), "Schedule after going to the next week and back")
+
+
+@case("jobs", "synced-colour-shows")
+def synced_colour(box: Box):
+    "A colour or an icon that the account brings shows at once on Schedule, on Today and in the sidebar. The refreshes after it leave the page alone."
+    held, upload = weekly(box, 1, 2, 3)
+    left_alone = ["hold-page", "refresh", "same-page"]
+    drive(box, "open-window", *upload, "page Schedule", "dot Calculus = Blue", *left_alone,
+          'synced colour:Calculus = "Teal"', "new-page", "dot Calculus = Teal", "class-chosen Calculus = Colour > Teal", *left_alone,
+          'synced icon:Calculus = "function"', "new-page", "class-chosen Calculus = Icon > Function", *left_alone, "synced icon:Calculus = null",
+          "page Today", *left_alone, 'synced colour:Calculus = "Pink"', "new-page", "dot Calculus = Pink", *left_alone)
+
+
+@case("jobs", "kept-timetable-with-till")
+def kept_till(box: Box):
+    "A timetable that was kept by an older Lectern and ended it at each launch is read: one line with the word till, and one with a time inside a code."
+    for text in ("9:00 AM TILL 9:50 AM", "Calc9:75 1204 Mon 9:00"):
+        uploaded(box)
+        box.json("work/schedule-upload.json", {"fileName": "week.txt", "text": text})
+        dump = drive(box, *REMOVE_LECTURE, "page Schedule", "dump")["dump"]   # reads it again, as a launch does
+        expect("week.txt" in said(dump, "Class times from"), f"the timetable {text} is not there: {page(dump)}")
 
 
 @case("jobs", "missed-outside-the-term")

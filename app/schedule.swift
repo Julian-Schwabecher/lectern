@@ -410,9 +410,13 @@ private func courseCode(in text: String, classes: [String: String], roomApart: B
     if found == nil, let m = firstMatch(#"^\W*([A-Z][a-z]{2,4}) ?([1-9]\d{2,3}[A-Z]?)\b(.*)"#, scrub(text)), !isNoCourse(m[1].uppercased(), m[2]),
        // "Bus 504 home", "Work 1700-2100" and "Call 555-123-4567" are no classes.
        !isClockRange(m[2] + m[3]), !has(m[2] + m[3], "^" + phoneNumber), !has(m[3], #"^ *(?!(?:lecture|lec|class|section|sec|with|in|at|online|tutorial|tut)\b)[a-z]"#) {
-        let apart = ns.range(of: "\(m[1]) \(m[2])")
+        let apart = ns.range(of: "\(m[1]) \(m[2])"), close = ns.range(of: m[1] + m[2])
+        // In "Calc9:75 1204" something stood between the two that scrub() took away.
+        let word = ns.range(of: m[1]), behind = word.length > 0 ? NSMaxRange(word) : 0
+        let number = ns.range(of: m[2], range: NSRange(location: behind, length: ns.length - behind))
+        guard let place = [apart, close].first(where: { $0.length > 0 }) ?? (word.length > 0 && number.length > 0 ? NSUnionRange(word, number) : nil) else { return long }
         return CourseCode(code: m[1].uppercased() + m[2], loose: true, sure: has(m[3], sectionAfter) || (subjects.contains(m[1].uppercased()) && !has(m[3], #"\w"#)),
-                          range: apart.length > 0 ? apart : ns.range(of: m[1] + m[2]))
+                          range: place)
     }
     return found ?? long
 }
@@ -498,8 +502,10 @@ private func colonTimes(_ text: String) -> String {
         if byte == UInt8(ascii: ".") { hasDot = true }
         last = (last.1, letter)
     }
-    let line = !hasTil ? text
-        : replace(#"(?i)(?<=\d|m)( )(?:un)?(?=[ut])(?:until|till)( )(?=\d{1,2}(?:[:.]\d{2}|\s*"# + dayHalf + "))", in: text, with: "$1  -  $2")
+    // Each dash is as long as its word: with a longer one, places behind it lie past the end of the line.
+    let line = !hasTil ? text : [("until", "  -  "), ("till", "  - "), ("untill", "  -   ")].reduce(text) { line, word in
+        replace(#"(?i)(?<=\d|m) "# + word.0 + #" (?=\d{1,2}(?:[:.]\d{2}|\s*"# + dayHalf + "))", in: line, with: " \(word.1) ")
+    }
     guard hasDot, !has(line, #"\d:\d{2}"#) else { return line }
     let clock = #"([01]?\d|2[0-3])\.([0-5]\d)(?![\d.])"#
     // The first time of "10am, Hall 2, ends 11.30am" is 10.

@@ -68,6 +68,17 @@ public sealed class TimetablesTests : IDisposable
     // A calendar goes to Ics.cs, not to this reader.
     static bool IsText(Sample s) => !s.Text.Contains("BEGIN:VEVENT");
 
+    /// <summary>A dash in place of the word has to be as long as it is, or places behind it lie past the end of the line.</summary>
+    [Theory]
+    [InlineData("9:00 AM TILL 9:50 AM", "9:00 AM   -  9:50 AM")]
+    [InlineData("10 until 11am till 12:00 untill 1pm", "10   -   11am   -  12:00   -    1pm")]
+    public void ALineKeepsItsLength(string line, string want)
+    {
+        Assert.Equal(want, TimetableText.ColonTimes(line));
+        Assert.Equal(line.Length, want.Length);
+        Assert.Empty(TimetableText.ParseUploadedSchedule("9:00 AM TILL 9:50 AM", Day, [], NoClasses));
+    }
+
     [Theory]
     [InlineData("lines", 200)]
     [InlineData("lists", 1000)]

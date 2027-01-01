@@ -337,6 +337,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         var states: [String]
         var week: Date?, month: Date?, day: Date?
         var today: Date, listOpen: Bool, texts: [String], flags: [Bool]
+        var firstWeekday = localCalendar.firstWeekday   // macOS can change it while the window is open
     }
     private var scheduleShown: ScheduleShown?
     private weak var missedTitle: NSView?
@@ -528,6 +529,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         window.isReleasedWhenClosed = false
         window.delegate = self
         watchSight(of: window)
+        NotificationCenter.default.addObserver(forName: LecternShelf.settingsSynced, object: nil, queue: .main) { [weak self] _ in self?.settingsCame() }
         window.minSize = NSSize(width: 780, height: 500)
         window.titlebarAppearsTransparent = true
         window.toolbarStyle = .unified
@@ -866,6 +868,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         today.reset()
         scheduleShown = nil
         recordings.recolour()
+    }
+    /// The account brought settings from another Mac, and a colour or an icon can be among them. No refresh looks for those.
+    private func settingsCame() {
+        redrawMarks()
+        if window.isVisible { fillVisiblePage() }   // one that is closed or in the Dock is filled when it is back
     }
 
     /// Shows a page (the sidebar, ⌘1…⌘4). A pane of Settings opens in its own window.
@@ -3658,6 +3665,23 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         return submenu()?.items.filter { $0.state == .on }.map(\.title).joined(separator: ", ")
     }
 
+    /// UI test: the colour of a class's dot in the sidebar as it was made, by the name in the menu. Nil without such a row.
+    func uitestDot(_ cls: String) -> String? {
+        guard let row = side.firstIndex(where: { if case .lectures(cls, _) = $0 { return true } else { return false } }),
+              let image = (sidebar.view(atColumn: 0, row: row, makeIfNecessary: false) as? SideCell)?.plainImage,
+              let bits = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 9, pixelsHigh: 9, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                          isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: bits), let light = NSAppearance(named: .aqua) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        light.performAsCurrentDrawingAppearance { image.draw(in: NSRect(x: 0, y: 0, width: 9, height: 9)) }
+        NSGraphicsContext.restoreGraphicsState()
+        guard let dot = bits.colorAt(x: 4, y: 4) else { return nil }
+        let now = [dot.redComponent, dot.greenComponent, dot.blueComponent]
+        func far(_ c: ClassColour) -> CGFloat { zip(now, [16, 8, 0]).map { abs($0 - CGFloat(c.light >> $1 & 255) / 255) }.reduce(0, +) }
+        return ClassColours.palette.min { far($0) < far($1) }?.name
+    }
+
     /// The ways to Hand Over Lectures: the right-click menu of a class, that of a lecture (by its row), or the toolbar.
     func uitestHandOver(_ from: String) -> Bool {
         let menu = NSMenu()
@@ -3763,7 +3787,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     /// The first thing on a page that is built from its contents. Another one after the page was built again.
-    func uitestPageTop() -> NSView? { pages[uitestPage]?.column.arrangedSubviews.first }
+    /// On Today the first is the card with Record, which stays when the page is built again.
+    func uitestPageTop() -> NSView? { uitestPage == .today ? pages[.today]?.column.arrangedSubviews.last : pages[uitestPage]?.column.arrangedSubviews.first }
 
     func uitestPageText() -> String { pageLines(uitestPage).joined(separator: "\n") }
 
