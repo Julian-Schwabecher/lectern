@@ -84,6 +84,26 @@ COHERE, QWEN = "models--CohereLabs--cohere-transcribe-2.0", "models--mlx-communi
 NANO_DIR = "fluid-models/cohere-transcribe-2.0-nano/q8"
 
 
+@case("tools", "shared-names")
+def shared_names(box: Box):
+    "The names of what lies beside a recording are in both apps what the definition gives, and the check notices when they are not."
+    made = ("app/shared_names.swift", "windows/app/Lectern.Core/SharedNames.cs")
+    definition = "docs/schema/recording-files-v1.schema.json"
+    for name in ("tools/shared_names.py", definition, *made):
+        box.write(f"repo/{name}", (REPO / name).read_text())
+    repo = box.root / "repo"
+    check = [RUN.python, "tools/shared_names.py", "--check"]
+    box.run(check, cwd=repo)
+    (repo / made[1]).write_bytes((repo / made[1]).read_bytes().replace(b"\n", b"\r\n"))   # as git gives it to a PC
+    box.run(check, cwd=repo)
+    (repo / definition).write_text((repo / definition).read_text().replace('"scheduled_start"', '"scheduled_at"'))
+    said = box.run(check, cwd=repo, ok=False).stderr
+    expect(all(name in said for name in made), f"it doesn't name both files: {said}")
+    box.run(check[:-1], cwd=repo)
+    box.run(check, cwd=repo)
+    expect(all("scheduled_at" in (repo / name).read_text() for name in made), "the new name is not in both")
+
+
 @case("tools", "models-catalogue")
 def catalogue(box: Box):
     "Every model has its own id, a well-formed repo, a believable size, and the memory its description promises."

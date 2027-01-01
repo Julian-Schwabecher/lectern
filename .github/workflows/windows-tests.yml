@@ -78,6 +78,8 @@ jobs:
         id: has
         shell: bash
         run: windows/setup/parts.sh >> "$GITHUB_OUTPUT"
+      - name: The names both apps share are up to date
+        run: python tools/shared_names.py --check
       - name: Build
         run: dotnet build windows/app/Lectern.slnx -c Release
       - name: Tests of the core

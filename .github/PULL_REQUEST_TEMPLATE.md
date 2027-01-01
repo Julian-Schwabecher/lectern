@@ -9,3 +9,5 @@
 
 **What couldn't you try?**
 
+
+- [ ] If a feature came or went in either app, `windows/PARITY.md` says so. <!-- Nothing came or went: tick it too. -->

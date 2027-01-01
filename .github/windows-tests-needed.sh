@@ -25,8 +25,11 @@ while IFS= read -r -d '' path; do
     windows/releases/*) answer true "$name is part of a release for Windows." ;;
     windows/*.md) ;;   # at any depth
     windows/*) answer true "$name is Lectern for Windows." ;;
-    # From the Mac's folders: the timetables ScheduleTests.cs reads, and what build.py puts into the installer.
-    app/testdata/parser-db/*|docs/images/icon-64.png|docs/images/icon-256.png|LICENSE) answer true "$name is read by the build or the tests." ;;
+    # From the Mac's folders, what the tests in windows/app read: the cases for both apps, timetables, a made-up Canvas and the
+    # stand-in for the account server. And what build.py puts into the installer.
+    app/testdata/shared/*|app/testdata/parser-db/*|app/testdata/schedule-week.ics|app/testdata/schedule-acorn.ics|app/testdata/canvas/*|app/testbed/fakes/account_server.py) answer true "$name is read by the tests." ;;
+    docs/schema/recording-files-v1.schema.json|tools/shared_names.py) answer true "$name makes names in Lectern for Windows." ;;
+    docs/images/icon-64.png|docs/images/icon-256.png|LICENSE) answer true "$name is read by the build or the tests." ;;
     .github/workflows/windows-tests.yml|.github/windows-tests-needed.sh) answer true "$name is these tests." ;;
     # The Mac app, the website and what is only read by people. The engine (*.py and models.json) is not here.
     app/*|bench/*|docs/*|examples/*|patches/*|reports/*|research_notes/*|server/*|tools/*) ;;
