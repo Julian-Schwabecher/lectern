@@ -178,10 +178,10 @@ def big_and_odd_files(box: Box):
 @case("parser", "accents-written-two-ways", timeout=120)
 def accents_written_two_ways(box: Box):
     "An accent is one character or a letter and a mark. What was read in a line written the one way is not taken for the same line written the other way, where all places are others."
-    text = "Élan Café Séance é MATH 101 MWF 9:00-9:50 Hall 120\nÉlan Café Séance é PHYS 110 TR 11:00-12:15 Hall 130"
-    both = [unicodedata.normalize(form, text) for form in ("NFC", "NFD")]
+    text = "MATH 101 Séance élégante é MWF 9:00-9:50"     # the time last, so that a place of the longer line is none of the shorter one
+    both = [unicodedata.normalize(form, text) for form in ("NFD", "NFC")]
     alone = [readings(box, [one])[0] for one in both]
-    expect(len(alone[0].split("\n")) == 5, f"not five classes a week: {alone[0]}")
+    same([len(read.split("\n")) for read in alone], [3, 3], "classes in a week")
     same(readings(box, both + both[::-1]), alone + alone[::-1], "the same timetables, read after each other")
 
 
