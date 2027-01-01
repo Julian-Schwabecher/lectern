@@ -538,7 +538,12 @@ final class Downloads {
     func line(exact: Bool = false) -> String? {
         guard plan != nil, trouble != nil || (running != nil && Date().timeIntervalSince(startedAt) > (exact ? 0.5 : 4)) else { return nil }
         let part = current   // counts, for the time left and to see that a new try moves
-        if let stoppedBy { return downloadSentence(night: draftsReady, stoppedBy, free: freeBytes()) }
+        if let stoppedBy {
+            // The window asks every second, and macOS can take a tenth of a second to add up what it could clear away.
+            var free: Int64 = 0
+            if case .disk = stoppedBy { free = freeBytes() }
+            return downloadSentence(night: draftsReady, stoppedBy, free: free)
+        }
         var how: [String] = []
         if exact, part.bytes > 0 { how.append("\(formatDownloadBytes(part.bytes)) of \(formatDownloadBytes(part.total))") }
         if stalled { how.append("waiting for the network") } else if let left = secondsLeft { how.append(downloadTimeText(left)) }
@@ -642,6 +647,9 @@ func runDownloadsSelftest(_ out: URL) {
     d.want(plan)
     wait { d.trouble != nil }
     check("no answer is called the network", d.trouble == .network && d.running == nil)
+    var looked = 0
+    d.freeBytes = { looked += 1; return .max }
+    check("and its line does not ask for the free space, which takes macOS a while", d.line() == "Waiting for the network to download what transcripts need." && looked == 0)
     wait { d.allReady }
     check("and is tried again by itself", d.allReady && d.trouble == nil && has("twice"))
     clean()

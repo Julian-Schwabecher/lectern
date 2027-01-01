@@ -1615,6 +1615,8 @@ check "missed: the sidecar match is recorded" \
 rm -f "$MISSED/meetings/Inbox/2026-10-22 14.05 Calculus.m4a" "$MISSED/meetings/Inbox/2026-10-22 14.05 Calculus.slot.json"
 print -n 'audio' > "$MISSED/meetings/Inbox/2026-10-22 14.10 Calc.m4a"
 MEETINGS_DIR="$MISSED/meetings" "$BIN" --selftest-missed "$MISSED" "$OUT/missed-name.json"
+check "missed: a name that another app wrote has its start, also the second time" "$(/usr/bin/jq -r .otherNames "$OUT/missed-name.json")" "14:10 14:10 14:10"
+check "missed: a name is read again when the Mac is in another time zone" "$(/usr/bin/jq -r .moved "$OUT/missed-name.json")" true
 check "missed: a dropped file whose start and @match name line up with the slot counts as recorded" \
   "$(/usr/bin/jq -r '[.missed[].key] | join(" | ")' "$OUT/missed-name.json")" \
   "PHYS110 lecture 2026-10-22 16:00"

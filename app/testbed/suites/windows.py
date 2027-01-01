@@ -13,6 +13,7 @@ import shlex
 import subprocess
 import sys
 import time
+import zipfile
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -732,6 +733,33 @@ def dictionary_refresh(box: Box):
     same([page(dumps[text])[-1] for text in says], says, "messages")
     same(words.read_text(), mine + "# from: Canvas documents\nWronskian\n", "the word list")
     same(other.read_text(), "@match: PHYS110\nLaplacian\n", "the other class's list")
+
+
+def deck(path: Path, slides: dict[int, str]) -> Path:
+    """A PowerPoint file with these slides, in this order in the archive."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as z:
+        for n, line in slides.items():
+            z.writestr(f"ppt/slides/slide{n}.xml", f"<p:sld><a:p><a:r><a:t>{line}</a:t></a:r></a:p></p:sld>")
+    return path
+
+
+@case("windows", "dictionary-documents")
+def dictionary_documents(box: Box):
+    "The slides of a PowerPoint file are read in their order up to a gap, a damaged file is passed over, and a document that changed is read again."
+    course = box.meetings / "Canvas/Calculus"
+    deck(course / "deck.pptx", {n: f"{w} theorem" for n, w in zip((10, 2, 1, *range(3, 10), 12), ("Jacobian", "Wronskian", "Hessian", *(f"Filler{n}" for n in range(7)), "Curl"))})
+    (course / "broken.pptx").write_bytes(b"PK no archive")
+    (course / "notes.txt").write_text("Stokes\n")
+    newer = box.write("newer.txt", "Laplacian\n")
+    words = box.write("meetings/Vocab/Calculus.txt", "@match: Calc\nJacobian\nStokes\nLaplacian\nCurl\n")
+    dumps = drive(box, "page Dictionary", "dump before", f"shell cp {newer} '{course}/notes.txt'", "page General", "page Dictionary", "dump after",
+                  "click Refresh from documents", "until 10 Calculus: 10 new words.")
+    listed = lambda d: page(d, "Canvas documents")   # noqa: E731
+    same([listed(dumps[n]) for n in ("before", "after")], [["Jacobian", "Stokes", "Hand-edited word list", "Laplacian", "Curl"],
+                                                          ["Jacobian", "Laplacian", "Hand-edited word list", "Stokes", "Curl"]], "where the words are from")
+    same([line for line in words.read_text().splitlines() if line.endswith("theorem")],
+         ["Hessian theorem", "Wronskian theorem", *(f"Filler{n} theorem" for n in range(7)), "Jacobian theorem"], "the new words, slide by slide")
 
 
 # ---------------------------------------------------------------- Integrations
