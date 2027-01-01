@@ -1363,6 +1363,30 @@ def cloud_long(box: Box):
     same([round(s, 1) for _, s, _ in got], at, "when they start")
 
 
+@case("tools", "cloud-pieces-to-the-sample")
+def cloud_pieces(box: Box):
+    "A piece of a recording has exactly its samples: none missing or twice where it begins and ends, wherever in the lecture that is."
+    sound, rate = box.root / "lecture.wav", 16000
+    count = 130 * rate + 7
+    with wave.open(str(sound), "wb") as out:
+        out.setnchannels(1), out.setsampwidth(2), out.setframerate(rate)
+        out.writeframes(b"".join((n * 31 % 65536).to_bytes(2, "little") for n in range(count)))
+    times = [(0, 60), (59, 119), (118, count / rate), (33.333, 33.9), (0.001, 0.5), (127.25, 130)]
+    got = box.python("""
+import wave, cloud_clients as c
+pieces = []
+for start, end in json.loads(sys.argv[2]):
+    c.extract_wav(Path(sys.argv[1]), Path(sys.argv[1]).with_name("piece.wav"), start, end)
+    with wave.open(str(Path(sys.argv[1]).with_name("piece.wav"))) as piece, wave.open(sys.argv[1]) as whole:
+        first = round(start * 16000)
+        whole.setpos(first)
+        frames = piece.readframes(1 << 30)
+        pieces.append([piece.getnframes(), frames == whole.readframes(piece.getnframes())])
+out(pieces)
+""", sound, json.dumps(times))
+    same(got, [[round(round(end, 3) * rate) - round(start * rate), True] for start, end in times], "samples in each piece, and whether they are the recording's")
+
+
 @case("tools", "cloud-not-assigned")
 def cloud_off(box: Box):
     "Without an assigned client that has a key, the recording never leaves this Mac and the local draft model does the work."
