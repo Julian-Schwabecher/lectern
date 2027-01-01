@@ -1471,6 +1471,36 @@ def slides_common(box: Box):
     same(mark(box, j, **env)[0], [], "markers when three other lectures say the same words")
 
 
+@case("tools", "slides-scores")
+def slides_scores(box: Box):
+    "How well each page matches is the cosine of its words and the lecture's, whichever files are asked for, and a page without a word in common has none."
+    got, want = box.python("""
+import math, random, slides
+rng = random.Random(5)
+words = [a + b for a in ("tor", "ang", "mom", "kin", "vec", "lim") for b in ("que", "ular", "entum", "matics", "rix")]
+said = {name: [" ".join(rng.choices(words[k:k + 18], k=40)) for _ in range(6)] for k, name in ((0, "a.pdf"), (6, "b.pdf"), (12, "c.pdf"))}
+said["c.pdf"].append("apple banana cherry grape lemon mango olive peach quince raisin")
+slides.deck_pages = lambda path: said[path.name]
+others = [" ".join(rng.choices(words, k=9)) for _ in range(4)]
+pages = slides.Pages(None, others, decks=[(name, Path(name)) for name in said])
+texts = [(name, n, text) for name in said for n, text in enumerate(said[name], 1) if len(slides.words(text)) >= 8]
+on = lambda w, those: sum(w in slides.words(t) for t in those)
+idf = lambda w: math.log(len(texts) / on(w, [t for _, _, t in texts])) + 1
+def vector(text, rare=lambda w: 1):
+    v = {w: (1 + math.log(slides.words(text).count(w))) * idf(w) * rare(w) for w in slides.words(text) if on(w, [t for _, _, t in texts])}
+    size = math.sqrt(sum(x * x for x in v.values())) or 1
+    return {w: x / size for w, x in v.items()}
+asked, got, want = " ".join(rng.choices(words[:20], k=60)), [], []
+for files in (None, {"b.pdf", "c.pdf"}):
+    q = vector(asked, lambda w: math.log(5 / (max(on(w, others), 1) + 1)))  # a word of no other lecture counts as the rarest of theirs
+    got.append({str(i): round(s, 9) for s, i in pages.ranked(asked, files)})
+    want.append({str(i): round(sum(x * vector(t).get(w, 0) for w, x in q.items()), 9) for i, (name, _, t) in enumerate(texts) if not files or name in files})
+ranks = [s for s, _ in pages.ranked(asked)]
+out([[got, ranks == sorted(ranks, reverse=True), got[0]["18"]], [want, True, 0]])
+""")
+    same(got, want, "the scores")
+
+
 @case("tools", "slides-another-topic")
 def slides_other(box: Box):
     "A deck that is not about the lecture, or matches only one stretch of it, gives no markers."
