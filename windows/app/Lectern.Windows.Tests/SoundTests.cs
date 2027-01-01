@@ -4,7 +4,12 @@ using Lectern.Core;
 using Lectern.Windows;
 using Xunit;
 
+/// <summary>Alone, after all other tests: beside the ones that read pictures, a busy PC leaves gaps in the sound.</summary>
+[CollectionDefinition("Sound", DisableParallelization = true)]
+public class SoundAlone;
+
 /// <summary>With LECTERN_TEST_SOUND=1 on a PC that has a sound card whose output comes back as a microphone, as VB-CABLE does.</summary>
+[Collection("Sound")]
 public class SoundTests
 {
     static bool HasSound => Environment.GetEnvironmentVariable("LECTERN_TEST_SOUND") == "1";
