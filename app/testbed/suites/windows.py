@@ -707,6 +707,16 @@ def dictionary_lists(box: Box):
                  "Hand-edited word list", "derivative: dee ex", "Hessian", "Physics", "No terms yet", *about], "Dictionary")
 
 
+@case("windows", "dictionary-kept-between-refreshes")
+def dictionary_kept(box: Box):
+    "Dictionary is left alone while nothing in it changed, and shows a word list that was edited and a language that was picked."
+    calc = box.write("meetings/Vocab/Calculus.txt", "@match: Calc, MATH101\nJacobian\n")
+    dumps = drive(box, "page Dictionary", "hold-page", "page General", "page Dictionary", "same-page", f"shell echo Hessian >> '{calc}'",
+                  "page General", "page Dictionary", "new-page", "dump edited", "hold-page", "choose Language = French", "new-page", "dump french")
+    expect("Hessian" in page(dumps["edited"]), f"the new word is not there: {page(dumps['edited'])}")
+    expect("French" in page(dumps["french"]), f"the language is not there: {page(dumps['french'])}")
+
+
 @case("windows", "dictionary-empty")
 def dictionary_empty(box: Box):
     "Without a class, Dictionary says how to get one and has no button that would do nothing."

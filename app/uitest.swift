@@ -390,6 +390,7 @@ extension App {
     private func runUItestSteps(_ steps: [String], window: StatusWindow, out: URL) -> [String: Any] {
         var log: [[String: Any]] = []
         var problems: [String] = []
+        var held: NSView?
         for (i, raw) in steps.enumerated() {
             let started = CFAbsoluteTimeGetCurrent()
             let cpuStarted = clock()
@@ -591,6 +592,13 @@ extension App {
                 window.fillNow(readPipelineStatus())
                 RunLoop.current.run(until: Date().addingTimeInterval(0.06))
                 window.recordings.uitestFinishSearch()
+            case "record-item":
+                note = window.uitestRecordItem()
+            case "hold-page":
+                held = window.uitestPageTop()
+            case "same-page", "new-page":
+                // Whether the page is still the one of `hold-page`, or was built again since.
+                if (held === window.uitestPageTop()) != (cmd == "same-page") { problems.append("the page was \(cmd == "same-page" ? "" : "not ")built again") }
             default:
                 let (said, problem) = filmStep(cmd, arg, status: window, out: out) ?? uitestControl(cmd, arg, window: window.window, out: out)
                 note = said

@@ -330,6 +330,15 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var slotPopover: NSPopover?
     /// Schedule has something new to show once the popover over it is closed.
     private var scheduleWaits = false
+    /// What Schedule shows now, for the same reason as on Today: a refresh comes every 15 seconds.
+    private struct ScheduleShown: Equatable {
+        var all: [ClassSlot], upcoming: [ClassSlot], missed: [ClassSlot], names: [String]
+        /// Of the classes in the week that shows.
+        var states: [String]
+        var week: Date?, month: Date?, day: Date?
+        var today: Date, listOpen: Bool, texts: [String], flags: [Bool]
+    }
+    private var scheduleShown: ScheduleShown?
     private weak var missedTitle: NSView?
     /// The Schedule page's class list. Open until the header is clicked; a refresh keeps that choice.
     private var classListOpen = true
@@ -347,6 +356,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let accountCard = MainActor.assumeIsolated { AccountCard() }
     private var dictionaryBusy = false
     private var dictionaryNote = ""
+    /// What Dictionary shows now. Like Today, it is only built again when something in it changed.
+    private struct DictionaryShown: Equatable {
+        var dicts: [ClassDictionary], models: ModelLanguages, busy: Bool, note: String
+    }
+    private var dictionaryShown: DictionaryShown?
     // Transfer assistant, kept across the 15 s refresh so a source or preview is not wiped.
     private var transferSource = "auto"
     private var transferPaths: [URL] = []
@@ -851,6 +865,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         side = []   // the dots and icons are pictures, made with the row
         syncSidebar()
         today.reset()
+        scheduleShown = nil
         recordings.recolour()
     }
 
@@ -1297,10 +1312,19 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         // Filling again would take the class away from under its popover.
         if slotPopover?.isShown == true { scheduleWaits = true; return }
         let page = pages[.schedule]!
-        page.clear()
         let upcoming = upcomingSlots()
         let names = classNames()
         let all = timetable()
+        var now = ScheduleShown(all: all, upcoming: upcoming, missed: missedList, names: names, states: slotsOfWeek(all).map { state(of: $0).key },
+                                week: weekShown, month: missedMonth, day: missedDay, today: localCalendar.startOfDay(for: Date()), listOpen: classListOpen,
+                                texts: [scheduleSummary(), StatusWindow.reminderTime()],
+                                flags: [hasUpload(), scheduleCleared(), scheduleIsNew(), calendarRefused()])
+        guard now != scheduleShown else { weekView?.placeNow(); return }
+        defer {   // building it settles on a week, a month and a day
+            (now.week, now.month, now.day) = (weekShown, missedMonth, missedDay)
+            scheduleShown = now
+        }
+        page.clear()
         weekView = nil
         if all.isEmpty, !hasUpload(), missedList.isEmpty {
             // Nothing to show, so only how to add one.
@@ -1426,10 +1450,15 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         return row
     }
 
+    /// The classes of the week that shows.
+    private func slotsOfWeek(_ all: [ClassSlot]) -> [ClassSlot] {
+        let week = weekShown ?? startOfWeek(Date())
+        return all.filter { localCalendar.isDate($0.start, equalTo: week, toGranularity: .weekOfYear) }
+    }
+
     private func week(_ all: [ClassSlot]) -> NSView {
         let week = weekShown ?? startOfWeek(Date())
-        let here = all.filter { localCalendar.isDate($0.start, equalTo: week, toGranularity: .weekOfYear) }
-        let view = WeekView(week: week, slots: here.map { ($0, state(of: $0)) }) { [weak self] block, state in self?.openSlot(block, state) }
+        let view = WeekView(week: week, slots: slotsOfWeek(all).map { ($0, state(of: $0)) }) { [weak self] block, state in self?.openSlot(block, state) }
         weekView = view
         return view
     }
@@ -2115,6 +2144,12 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     private func fillDictionary() {
         let page = pages[.dictionary]!
+        let extras = classNames()
+        let dicts = loadClassDictionaries(extra: extras)
+        let models = chosenModelLanguages()
+        let now = DictionaryShown(dicts: dicts, models: models, busy: dictionaryBusy, note: dictionaryNote)
+        guard now != dictionaryShown else { return }
+        dictionaryShown = now
         page.clear()
         let intro = wrappingLabel("Each class has its own dictionary of keywords and jargon. A class in another language says so here. Refresh gathers terms from that class's documents: connect Canvas, or put files in Meetings/Canvas/, in a folder named after the class. Open the word list to edit it by hand.",
                                   size: 12, color: .secondaryLabelColor)
@@ -2124,9 +2159,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         intro.widthAnchor.constraint(equalTo: introPad.widthAnchor, constant: -8).isActive = true
         page.add(introPad, after: 16)
 
-        let extras = classNames()
-        let dicts = loadClassDictionaries(extra: extras)
-        let models = chosenModelLanguages()
         if dicts.isEmpty {
             let empty = CardView()
             empty.add(formRow("Add a class to start a dictionary",
@@ -2194,6 +2226,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             dictionaryNote = "New recordings of \(name) are transcribed in \(languageName(code)). Drafts that still wait for the accurate pass are made again. Finished transcripts stay as they are."
         } catch {
             dictionaryNote = "Could not change the language of \(name): \(error.localizedDescription)"
+            dictionaryShown = nil   // the menu goes back to the language it still is
         }
         fillDictionary()
     }
@@ -3574,6 +3607,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         return menu.items.filter { !$0.isSeparatorItem }.map(\.title)
     }
 
+    /// Tests: the toolbar's Record or Stop, and what it says about itself.
+    func uitestRecordItem() -> String {
+        recordItem.map { [$0.label, $0.title, $0.toolTip ?? "", $0.image?.accessibilityDescription ?? "no picture"].joined(separator: " | ") } ?? "none"
+    }
+
     /// Self-test: the right-click menu of the first class.
     private func classMenu() -> [String] {
         guard let cls = classNames().first else { return [] }
@@ -3699,6 +3737,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     func uitestLectureText() -> String {
         recordings.dumpLines().joined(separator: "\n")
     }
+
+    /// The first thing on a page that is built from its contents. Another one after the page was built again.
+    func uitestPageTop() -> NSView? { pages[uitestPage]?.column.arrangedSubviews.first }
 
     func uitestPageText() -> String { pageLines(uitestPage).joined(separator: "\n") }
 
