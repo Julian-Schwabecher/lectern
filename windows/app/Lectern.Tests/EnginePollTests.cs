@@ -69,6 +69,30 @@ public sealed class EnginePollTests : IDisposable
         return file;
     }
 
+    /// <summary>As the engine writes: under another name, then in one step to its own.</summary>
+    void Put(string name, string text) => File.Move(Cache($".{name}.1", text), Path.Combine(_f.Paths.Caches(), name), overwrite: true);
+
+    [Fact]
+    public async Task WhatAPassWritesIsHeardBeforeTheNextLook()
+    {
+        // An engine whose timer has just looked, so that the next look is two seconds away.
+        Directory.CreateDirectory(_f.Paths.Caches());
+        using var pass = Lock();
+        using var engine = new Engine(_f.Paths, new SettingsStore(_f.Paths, new FakeTasks(), "Lectern.exe"), new FakeChildren(), "no-such-program");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Put("meeting-transcriber.job", """{"kind": "draft", "name": "Limits.m4a", "stage": "transcribing"}""");
+        while (engine.Jobs.Count == 0 && clock.ElapsedMilliseconds < 5000) await Task.Delay(10);
+        Assert.Equal("Transcribing", engine.Jobs.Single().Detail);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 1700);
+
+        await Task.Delay(700);
+        clock.Restart();
+        File.Delete(Path.Combine(_f.Paths.Caches(), "meeting-transcriber.job"));
+        while (engine.Jobs.Count > 0 && clock.ElapsedMilliseconds < 5000) await Task.Delay(10);
+        Assert.Empty(engine.Jobs);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 1700);
+    }
+
     [Fact]
     public void AJobCountsOnlyWhileItsPassHasTheLock()
     {
