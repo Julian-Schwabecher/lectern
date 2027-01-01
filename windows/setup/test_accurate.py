@@ -10,6 +10,8 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+import test_accurate_once
+
 HERE = Path(__file__).resolve().parent
 OURS = HERE / "out/payload/runtime/python/python.exe"
 PYTHON = str(OURS) if os.name == "nt" and OURS.is_file() else sys.executable
@@ -75,6 +77,8 @@ def main() -> int:
         packages.write_text("--index-url http://127.0.0.1:9/simple\nidna==3.10\npackaging==26.2\n")
         code, said = install("import idna")
         check("no answer is 75", code == 75 and version() == "3.10", said)
+    if test_accurate_once.main():
+        failed.append("once")
     print(f"{len(failed)} failed" if failed else "All good")
     return bool(failed)
 
