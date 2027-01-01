@@ -1503,7 +1503,10 @@ SPEAKERS_KEPT = CACHES / "meeting-transcriber-speakers"  # who spoke when in a d
 
 
 def forget_speakers(days: float = 30) -> None:
-    """Each run of the two agents does this, also one with nothing to transcribe: nobody may look up another recording for months."""
+    """Each run of the two agents does this, also one with nothing to transcribe: nobody may look up another recording for months.
+    Where the folder is a link, what it leads to is not ours to empty."""
+    if osdep.is_link(SPEAKERS_KEPT):
+        return
     with contextlib.suppress(OSError):
         for old in SPEAKERS_KEPT.glob("*.json*"):
             with contextlib.suppress(OSError):

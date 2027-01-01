@@ -758,7 +758,7 @@ internal static partial class TimetableText
         var number = code[letters.Length..];
         if (!line.Contains(number, StringComparison.Ordinal)) return [];
         // Not kept with the other patterns: there is one for each code.
-        return [.. Regex.Matches(line, $"(?<!\\w){letters}[ -]?{number}(?!\\w)", RegexOptions.CultureInvariant, Patience).Select(m => new Span(m.Index, m.Length))];
+        return [.. Regex.Matches(line, $"(?<!\\w){letters}[ -]?{Regex.Escape(number)}(?!\\w)", RegexOptions.CultureInvariant, Patience).Select(m => new Span(m.Index, m.Length))];
     }
 
     /// <summary>What stands behind a code is its title, and no kind of meeting or place.</summary>
