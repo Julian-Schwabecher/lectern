@@ -89,10 +89,11 @@ internal static partial class TimetableText
     internal static string WithoutKind(string title) => Replace("""(?i)^(?:lecture|lec|class) ?\d{0,3}[ :–—|-]+(?=\w)""", title, "");
 
     /// <summary>A calendar title ("Calc", "Calc - Lecture 3", "Lecture: Calc", "Calc Tut") → the class to record, or null when the rest of the
-    /// title is something else ("Calc Lab", "Calc Office hours", "Praxis group work time").</summary>
+    /// title is something else ("Calc Lab", "Calc Office hours", "Praxis group work time").
+    /// The names are in one form (WordLists), and a calendar from a Mac can have an accent as a letter and a mark.</summary>
     internal static (string Course, string Kind, string ClassName)? ClassMeeting(string title, IReadOnlyList<Nickname> nicknames)
     {
-        var folded = TrimSpaces(Replace("""\s+""", Replace("""[,:;]+""", title), " "));
+        var folded = TrimSpaces(Replace("""\s+""", Replace("""[,:;]+""", LibraryNames.Nfc(title)), " "));
         if (folded.Length == 0) return null;
         string name = "";
         Nickname? n = null;

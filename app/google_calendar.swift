@@ -271,8 +271,16 @@ func calendarClasses(google: Bool, from today: Date, days: Int, lookbackDays: In
         events = try await eventKitEvents(from: today, days: days, lookbackDays: lookbackDays)
         named = events
     }
-    return mergeSchedule(calendarSlots(named, nicknames: vocabNicknames()),
-                         extra: assignedLectureSlots(events, picks: loadLecturePicks(workDir), classes: vocabClasses(), source: google ? "google" : "calendar"))
+    return calendarLectures(named: named, all: events, picks: loadLecturePicks(workDir), source: google ? "google" : "calendar")
+}
+
+/// The classes of `named` by their titles, and the chosen events of `all`. An event that was chosen as a class is of that class only,
+/// whatever its title says.
+func calendarLectures(named: [[String: Any]], all: [[String: Any]], picks: [LecturePick], source: String) -> [ClassSlot] {
+    let chosen = Set(picks.filter { $0.source == source }.map(\.eventId))
+    let others = named.filter { !chosen.contains($0["recurringEventId"] as? String ?? "") }
+    return mergeSchedule(calendarSlots(others, nicknames: vocabNicknames()),
+                         extra: assignedLectureSlots(all, picks: picks, classes: vocabClasses(), source: source))
 }
 
 /// LECTERN_TEST_CALENDAR=<file>: a calendar for the tests, in the shape of Google's API. One that is not there can't be read.
