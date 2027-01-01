@@ -102,9 +102,9 @@ def unlike(now, want):
             lines = [] if None in (a, b) else [(x, y) for x, y in zip(str(a).splitlines(), str(b).splitlines()) if x != y][:1]
             yield [k, "is missing" if a is None else "is too much" if b is None else lines]
 
-def tree():
+def tree():   # without who spoke when in a draft's sound: where that could not be kept, the accurate pass asks the model again (nightly-speakers-asked-once)
     return {str(p.relative_to(f.parent)): tell(p) for f in folders for p in sorted(f.rglob("*"))
-            if p.is_file() and not re.search(r"\.(lock|opening|status|ran|job|asked)$|^meeting-transcriber\.ready$|^\.DS_Store$|notes\.failed$|-(tries|lectures)\.json$|^index\.json$|^\.(index\.json|meeting-transcriber[a-z.-]*)\.\d+$", p.name)}
+            if p.is_file() and p.parent.name != "meeting-transcriber-speakers" and not re.search(r"\.(lock|opening|status|ran|job|asked)$|^meeting-transcriber\.ready$|^\.DS_Store$|notes\.failed$|-(tries|lectures)\.json$|^index\.json$|^\.(index\.json|meeting-transcriber[a-z.-]*)\.\d+$", p.name)}
 
 def lectures():
     return sorted(str(j.relative_to(tm.TRANSCRIPTS)) for j, _ in tm.all_lectures())

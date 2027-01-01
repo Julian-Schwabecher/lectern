@@ -405,8 +405,8 @@ def nobody_found(box: Box):
 
 
 def headcount(box: Box, names: dict) -> None:
-    for name in names:
-        drop(box, f"{name}.m4a")
+    for i, name in enumerate(names):   # each a sound of its own: about the same one the speaker model is asked only once
+        drop(box, f"{name}.m4a", 2 + i / 10)
     go(box, classes={})
     asked = [args[args.index("--num-speakers") + 1] if "--num-speakers" in args else None for args in heard(box, "process")]
     same(dict(zip(sorted(names), asked)), names, "speakers asked for")
