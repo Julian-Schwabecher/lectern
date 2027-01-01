@@ -70,6 +70,10 @@ func addLecternCloud(_ number: String, at address: String, time: LecternCloudTim
 }
 
 final class LecternCloudCard: NSObject {
+    /// Hidden while it is being tested. A tester turns it on with
+    /// `defaults write com.julian.lectern lecternCloudShown -bool YES` and opens Lectern again.
+    /// Someone who has an account sees it either way. Read once, as the page is built once.
+    private(set) lazy var shown = UserDefaults.standard.bool(forKey: "lecternCloudShown") || loadCloudStore().lecternCloud != nil
     let view = CardView()
     let note = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     /// The clients changed, so the rest of the Models page has to follow.
@@ -151,7 +155,7 @@ final class LecternCloudCard: NSObject {
 
     /// The page is being looked at: reads the time left, unless that was less than a minute ago.
     func look() {
-        guard let client = loadCloudStore().lecternCloud, let number = loadCloudKeys()[client.id], !number.isEmpty else { return }
+        guard shown, let client = loadCloudStore().lecternCloud, let number = loadCloudKeys()[client.id], !number.isEmpty else { return }
         if let asked, asked.number == number, Date().timeIntervalSince(asked.at) < 60 { return }
         if asked?.number != number { answer = nil }
         asked = (number, Date())
@@ -224,7 +228,7 @@ final class LecternCloudCard: NSObject {
     /// For a test: runs the main loop until the server has answered.
     fileprivate func settle() {
         let end = Date().addingTimeInterval(20)
-        while busy || (loadCloudStore().lecternCloud != nil && answer == nil), Date() < end {
+        while busy, Date() < end {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         }
     }

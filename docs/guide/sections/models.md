@@ -107,7 +107,7 @@ After a transcript exists, the model reads the lecture on this Mac, with thinkin
 
 ## Lectern Cloud
 
-**Settings → Models → Lectern Cloud** makes your drafts on a rented graphics card instead of on this Mac. It is being tested: it needs an account number, and compute time can't be bought yet.
+**Settings → Models → Lectern Cloud** makes your drafts on a rented graphics card instead of on this Mac. It is being tested by a few people and is hidden for everyone else. It needs an account number, and compute time can't be bought yet.
 
 Type the number and click **Connect**. Lectern looks it up and saves it only if the server knows it. The card then shows the days and the hours of recordings that are left. If the account has time and no cloud client makes your drafts, Lectern Cloud makes them from then on. The switch **Make drafts with Lectern Cloud** turns that off and on.
 

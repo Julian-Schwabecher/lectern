@@ -2275,7 +2275,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         guard catalog != nil else {
             modelNote.stringValue = "Model list missing (\(modelCatalogURL().path))."
             page.add(modelNote)
-            page.section("Lectern Cloud", lecternCloud.view, footnote: lecternCloud.note)
+            if lecternCloud.shown { page.section("Lectern Cloud", lecternCloud.view, footnote: lecternCloud.note) }
             page.section("Cloud clients", cloudAssignCard)
             page.section(nil, cloudClientsCard, footnote: cloudNote)
             page.section("Naming scheme", schemeCard, footnote: schemeNote)
@@ -2291,7 +2291,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.section(intelMac ? "Models for this Mac" : "Draft marketplace", draftMarket)
         // An Intel Mac has no accurate pass of its own, so these are for the other machine that does it.
         if !intelMac || !accurateHost().isEmpty { page.section("Accurate pass marketplace", accurateMarket) }
-        page.section("Lectern Cloud", lecternCloud.view, footnote: lecternCloud.note)
+        if lecternCloud.shown { page.section("Lectern Cloud", lecternCloud.view, footnote: lecternCloud.note) }
         page.section("Cloud clients", cloudAssignCard)
         page.section(nil, cloudClientsCard, footnote: cloudNote)
         page.section("Naming scheme", schemeCard, footnote: schemeNote)
@@ -2576,7 +2576,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private func refreshCloudClients() {
         let store = loadCloudStore()
         lecternCloud.fill()
-        let others = store.clients.filter { $0.id != store.lecternCloud?.id }
+        let others = store.clients.filter { !lecternCloud.shown || $0.id != store.lecternCloud?.id }
         cloudAssignCard.removeAllRows()
         fillCloudPopup(cloudDraftPopup, selected: store.draft, drafts: true)
         fillCloudPopup(cloudAccuratePopup, selected: store.accurate, drafts: false)

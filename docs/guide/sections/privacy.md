@@ -55,7 +55,7 @@ Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-t
 
 ## Lectern Cloud
 
-[Lectern Cloud](models.html#lectern-cloud) is off until you enter an account number. An account is only that number: no name, email address or password.
+[Lectern Cloud](models.html#lectern-cloud) is being tested and hidden for everyone but its testers. It is off until you enter an account number. An account is only that number: no name, email address or password.
 
 - **The recording** goes to Lectern's server, which passes it to a graphics card rented from Runpod. The server deletes it when the job ends, after an hour at the latest.
 - **The text** isn't kept on Lectern's server. Runpod keeps the result of a job for up to 30 minutes.

@@ -1441,7 +1441,7 @@ def lectern_cloud(box: Box):
 
     def connect(code, answer, typed="1234 5678 9012 3456", folder="cloud"):
         with Server(lambda path, body: (code, answer)) as service:
-            box.app("--selftest-lectern-cloud", service.url, typed, box.out / folder)
+            box.app("--selftest-lectern-cloud", service.url, typed, box.out / folder, "-lecternCloudShown", "YES")
             asked = {(m, p, h.get("Authorization")) for m, p, h, _ in service.seen}
         return (box.out / folder / "saved.txt").read_text().splitlines(), (box.out / folder / "models.txt").read_text(), asked
 
@@ -1468,9 +1468,22 @@ def lectern_cloud(box: Box):
 def lectern_cloud_ended(box: Box):
     "An account without time is saved, but the drafts stay on this Mac."
     with Server(lambda path, body: (200, {"days_left": 0, "hours_of_sound_left": 0})) as service:
-        box.app("--selftest-lectern-cloud", service.url, "1234567890123456", box.out / "cloud")
+        box.app("--selftest-lectern-cloud", service.url, "1234567890123456", box.out / "cloud", "-lecternCloudShown", "YES")
     same((box.out / "cloud/saved.txt").read_text().splitlines()[2], "draft: this Mac", "who makes the drafts")
     expect("No compute time left" in (box.out / "cloud/models.txt").read_text(), "the page")
+
+
+@case("tools", "lectern-cloud-hidden")
+def lectern_cloud_hidden(box: Box):
+    "The card is hidden unless a tester turned it on, or there is an account already."
+    def page(folder, *more):
+        box.app("--selftest-lectern-cloud", "http://127.0.0.1:1", "1", box.out / folder, *more)   # no number, so nothing is asked or saved
+        return (box.out / folder / "models.txt").read_text().splitlines()
+    expect("Cloud clients" in page("off") and "Lectern Cloud" not in page("off"), "the page as it ships")
+    expect("Lectern Cloud" in page("on", "-lecternCloudShown", "YES"), "the page of a tester")
+    with Server(lambda path, body: (200, {"days_left": 3, "hours_of_sound_left": 5})) as service:
+        assign(box, "openai", service.url, "lectern-cloud")
+        expect("Lectern Cloud" in page("account"), "the page with an account that was added by hand")
 
 
 @case("tools", "lectern-cloud-languages")
