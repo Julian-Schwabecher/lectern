@@ -70,6 +70,25 @@ def compact(value) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
+_quoted = json.encoder.encode_basestring_ascii
+
+
+def indented(value, line: str = "\n") -> str:
+    """json.dumps(value, indent=2) for what json.loads() gives, in half the time: with an indent Python does not use its fast encoder,
+    and that was most of the time it took to save a lecture."""
+    kind = type(value)
+    if kind is str:
+        return _quoted(value)
+    if kind is int or kind is float and math.isfinite(value):
+        return repr(value)
+    if not value or kind is not dict and kind is not list:
+        return json.dumps(value)
+    inner = line + "  "
+    if kind is dict:
+        return "{" + inner + ("," + inner).join([f"{_quoted(k)}: {indented(v, inner)}" for k, v in value.items()]) + line + "}"
+    return "[" + inner + ("," + inner).join([indented(v, inner) for v in value]) + line + "]"
+
+
 def in_order(d: dict, first: tuple, last: tuple = ()) -> dict:
     """The keys as the pipeline writes them, and those it doesn't know in between."""
     keys = [k for k in first if k in d] + [k for k in d if k not in first and k not in last] + [k for k in last if k in d]
@@ -248,11 +267,11 @@ def good_item(raw: dict) -> dict:
         raise Trouble("damaged") from None
 
 
-def packed(item: dict) -> dict:
-    """The other way round: what the app reads as an AccountItem."""
+def packed(item: dict, its_rank: int | None = None) -> dict:
+    """The other way round: what the app reads as an AccountItem. `its_rank`: for who knows it, or the text is parsed for it."""
     fields = {k: compact(class_there(item[k]) if k == "class" else item[k]) for k in ("name", "class", "marks") if k in item}
     return {"format": FORMAT, "ref": sent_ref(item["kind"], item["id"]), "fields": fields,
-            "text": base64.b64encode(item["text"]).decode(), "rank": rank(item)}
+            "text": base64.b64encode(item["text"]).decode(), "rank": rank(item) if its_rank is None else its_rank}
 
 
 def sent_ref(kind: str, key: str) -> dict:
@@ -723,6 +742,9 @@ class Shelf:
     def find(self, key: str) -> Path | None:
         """The .json of this lecture."""
         j = self.where.get(key)
+        # Without reading it again, if it has not changed since. What is done with it then begins with reading all of it: see read_at().
+        if j and (head := tm.lecture_head(j)) and own_id(head) == key:
+            return j
         if j and (d := tm.read_lecture(j)) and (own_id(d) or made_id(d)) == key:
             return j
         return self.lectures().get(key, (None, ""))[0]
@@ -765,18 +787,25 @@ class Shelf:
         try:
             item = item_at(j, key, d, raw)
             c = self.known["chosen"].get(key)
-            if c and tm.TRANSCRIPTS / c["at"] == j and c["text"] != (text := self.text_mark(item)):
+            if c and tm.TRANSCRIPTS / c["at"] == j and c["text"] != (text := tm.digest(item["text"])):   # as text_mark(), for a text that compact() has just made
                 c["text"], self.known_changed = text, True
             return item, d
         except (TypeError, ValueError, AttributeError, KeyError):   # not as Lectern writes it
             raise Trouble("damaged") from None
 
     def read(self, kind: str, key: str) -> dict | None:
+        return self.ranked(kind, key)[0]
+
+    def ranked(self, kind: str, key: str) -> tuple[dict | None, int]:
+        """What read() gives, and its rank."""
         if kind == "words":
             path = self.list_file(key)
-            return self.words_at(path, key)[0] if path else None
+            return self.words_at(path, key)[0] if path else None, 0
         j = self.find(key)
-        return self.read_at(j, key)[0] if j else None
+        if j is None:
+            return None, 0
+        item, d = self.read_at(j, key)
+        return item, rank_of(shared(d))
 
     # writing
 
@@ -924,7 +953,7 @@ class Shelf:
             j = folder / f"{self.free_stem(folder, item['name'])}.json"
             data, files = self.built(item, j, None, audio)
             cls = None if data.get("alternate_of") else item["class"]
-            tm.save(*((j.with_name(j.stem + ending), text) for ending, text in files.items()), *tm.owe_copy(j, cls), (j, json.dumps(data, indent=2)))
+            tm.save(*((j.with_name(j.stem + ending), text) for ending, text in files.items()), *tm.owe_copy(j, cls), (j, indented(data)))
         self.chose(item["id"], j, rank(item), text=self.text_mark(item))
         self.owes_index = True
         tm.share(j, cls)
@@ -966,7 +995,7 @@ class Shelf:
         better = tm.is_draft(d) and tm.is_accurate(data)
         if better:   # the draft is kept beside it, as finish() does
             steps += [(p.with_name(f"{j.stem}.fast{ending}"), p.read_bytes(), p) for ending in (".md", ".srt") if (p := j.with_name(j.stem + ending)).exists()]
-            steps.append((j.with_name(f"{j.stem}.fast.json"), json.dumps(tm.stamped(d, "draft"), indent=2), j))
+            steps.append((j.with_name(f"{j.stem}.fast.json"), indented(tm.stamped(d, "draft")), j))
         if tm.is_accurate(d) and not tm.is_accurate(data):   # hardly meant: the better one can be had back
             steps += [(tm.unique_dest(tm.REPLACED / "account" / rel, p.name), p.read_bytes())
                       for ending in (".json", ".md", ".srt") if (ending == ".json" or ending in files) and (p := j.with_name(j.stem + ending)).exists()]
@@ -981,7 +1010,7 @@ class Shelf:
             return
         cls = None if data.get("alternate_of") else item["class"]
         dated = [] if better else [j]   # study notes newer than the transcript stay current
-        tm.save(*steps, *tm.owe_copy(j, cls), (j, json.dumps(data, indent=2), *dated))
+        tm.save(*steps, *tm.owe_copy(j, cls), (j, indented(data), *dated))
         self.chose(item["id"], j, rank(item), text=self.text_mark(item))
         tm.share(j, cls)
 
@@ -1245,8 +1274,8 @@ def answer(shelf: Shelf, asked: dict) -> dict:
     if do == "list":
         return {"things": [[kind, sent_ref(kind, key)["id"], stamp] for kind, key, stamp in shelf.list()], "to_trash": shelf.to_trash()}
     if do == "read":
-        item = shelf.read(ref["kind"], ref["id"])
-        return {"item": packed(item) if item else None}
+        item, its_rank = shelf.ranked(ref["kind"], ref["id"])
+        return {"item": packed(item, its_rank) if item else None}
     if do == "write":
         return {"done": shelf.write(good_item(asked["item"]), over)}
     if do == "beside":
