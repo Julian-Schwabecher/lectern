@@ -1,0 +1,317 @@
+{
+  "about": "Events of a calendar, and the classes that Lectern keeps of them. README.md says how it is written.",
+  "cases": [
+    {
+      "id": "lecture-titles",
+      "about": "Ways to write the lecture of a class.",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n"
+      },
+      "events": [
+        {"summary": "Calc", "status": "confirmed", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}},
+        {"summary": "calc", "status": "confirmed", "start": {"dateTime": "2026-10-19T09:00:00-04:00"}},
+        {"summary": "CALC lecture", "status": "confirmed", "start": {"dateTime": "2026-10-19T10:00:00-04:00"}},
+        {"summary": "Calc - Lecture 3", "status": "confirmed", "start": {"dateTime": "2026-10-19T11:00:00-04:00"}},
+        {"summary": "Calc (Lecture)", "status": "confirmed", "start": {"dateTime": "2026-10-19T12:00:00-04:00"}},
+        {"summary": "Calc [LEC 12]", "status": "confirmed", "start": {"dateTime": "2026-10-19T13:00:00-04:00"}},
+        {"summary": "Lecture: Calc", "status": "confirmed", "start": {"dateTime": "2026-10-19T14:00:00-04:00"}},
+        {"summary": "LEC 3 \u2013 Calc", "status": "confirmed", "start": {"dateTime": "2026-10-19T15:00:00-04:00"}},
+        {"summary": "Calc, Lecture #4", "status": "confirmed", "start": {"dateTime": "2026-10-19T16:00:00-04:00"}},
+        {"summary": "MATH101", "status": "confirmed", "start": {"dateTime": "2026-10-19T17:00:00-04:00"}},
+        {"summary": "MATH101: Lecture (LEC)", "status": "confirmed", "start": {"dateTime": "2026-10-20T08:00:00-04:00"}},
+        {"summary": "  Calc   class ", "status": "confirmed", "start": {"dateTime": "2026-10-20T09:00:00-04:00"}},
+        {"summary": "Calc\u00a0Lec.", "status": "confirmed", "start": {"dateTime": "2026-10-20T10:00:00-04:00"}}
+      ],
+      "want": [
+        "MATH101 lecture 2026-10-19 08:00 | Calculus",
+        "MATH101 lecture 2026-10-19 09:00 | Calculus",
+        "MATH101 lecture 2026-10-19 10:00 | Calculus",
+        "MATH101 lecture 2026-10-19 11:00 | Calculus",
+        "MATH101 lecture 2026-10-19 12:00 | Calculus",
+        "MATH101 lecture 2026-10-19 13:00 | Calculus",
+        "MATH101 lecture 2026-10-19 14:00 | Calculus",
+        "MATH101 lecture 2026-10-19 15:00 | Calculus",
+        "MATH101 lecture 2026-10-19 16:00 | Calculus",
+        "MATH101 lecture 2026-10-19 17:00 | Calculus",
+        "MATH101 lecture 2026-10-20 08:00 | Calculus",
+        "MATH101 lecture 2026-10-20 09:00 | Calculus",
+        "MATH101 lecture 2026-10-20 10:00 | Calculus"
+      ]
+    },
+    {
+      "id": "not-a-class",
+      "about": "Labs, exams, other words and other classes are left out, and a tutorial that nobody asked for.",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n"
+      },
+      "events": [
+        {"summary": "Calc Lab", "status": "confirmed", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}},
+        {"summary": "Calc Office hours", "status": "confirmed", "start": {"dateTime": "2026-10-19T09:00:00-04:00"}},
+        {"summary": "Calc midterm", "status": "confirmed", "start": {"dateTime": "2026-10-19T10:00:00-04:00"}},
+        {"summary": "Calc 2", "status": "confirmed", "start": {"dateTime": "2026-10-19T11:00:00-04:00"}},
+        {"summary": "Calc lecture 1234", "status": "confirmed", "start": {"dateTime": "2026-10-19T12:00:00-04:00"}},
+        {"summary": "Calculus", "status": "confirmed", "start": {"dateTime": "2026-10-19T13:00:00-04:00"}},
+        {"summary": "MATH 101", "status": "confirmed", "start": {"dateTime": "2026-10-19T14:00:00-04:00"}},
+        {"summary": "MATH1010", "status": "confirmed", "start": {"dateTime": "2026-10-19T15:00:00-04:00"}},
+        {"summary": "Precalc", "status": "confirmed", "start": {"dateTime": "2026-10-19T16:00:00-04:00"}},
+        {"summary": "Lecture", "status": "confirmed", "start": {"dateTime": "2026-10-19T17:00:00-04:00"}},
+        {"summary": "Calc group work time", "status": "confirmed", "start": {"dateTime": "2026-10-20T08:00:00-04:00"}},
+        {"summary": "Calc & Physics", "status": "confirmed", "start": {"dateTime": "2026-10-20T09:00:00-04:00"}},
+        {"summary": "Dentist", "status": "confirmed", "start": {"dateTime": "2026-10-20T10:00:00-04:00"}},
+        {"summary": " ", "status": "confirmed", "start": {"dateTime": "2026-10-20T11:00:00-04:00"}},
+        {"summary": "Calc Tut", "status": "confirmed", "start": {"dateTime": "2026-10-20T12:00:00-04:00"}}
+      ],
+      "want": []
+    },
+    {
+      "id": "tutorials",
+      "about": "Tutorials only of the class that asks for them, in any case.",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n@Remind: Lectures, Tutorials\n",
+        "Physics": "@match: Physics, PHYS110\n@remind: lectures\n"
+      },
+      "events": [
+        {"summary": "Calc Tut", "status": "confirmed", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}},
+        {"summary": "Calc Tutorial 3", "status": "confirmed", "start": {"dateTime": "2026-10-19T09:00:00-04:00"}},
+        {"summary": "Calc - TUT #2", "status": "confirmed", "start": {"dateTime": "2026-10-19T10:00:00-04:00"}},
+        {"summary": "Tut: Calc", "status": "confirmed", "start": {"dateTime": "2026-10-19T11:00:00-04:00"}},
+        {"summary": "Physics Tut", "status": "confirmed", "start": {"dateTime": "2026-10-19T12:00:00-04:00"}},
+        {"summary": "Calc", "status": "confirmed", "start": {"dateTime": "2026-10-19T13:00:00-04:00"}}
+      ],
+      "want": [
+        "MATH101 tutorial 2026-10-19 08:00 | Calculus",
+        "MATH101 tutorial 2026-10-19 09:00 | Calculus",
+        "MATH101 tutorial 2026-10-19 10:00 | Calculus",
+        "MATH101 lecture 2026-10-19 13:00 | Calculus"
+      ]
+    },
+    {
+      "id": "longest-name-first",
+      "about": "Of two names that fit, the longer one. A class without a usual code goes by its name.",
+      "lists": {
+        "Engineering": "@match: Eng, ENGR120\n",
+        "Eng Math": "@match: Eng Math, MATH120\n",
+        "Programming": "@match: CS, CS 110, CS110A\n",
+        "Algebra": "@match: 18.06\n",
+        "Math 1B": "@match: MATH 1B\n"
+      },
+      "events": [
+        {"summary": "Eng Math", "status": "confirmed", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}},
+        {"summary": "Eng", "status": "confirmed", "start": {"dateTime": "2026-10-19T09:00:00-04:00"}},
+        {"summary": "Eng Math Lecture", "status": "confirmed", "start": {"dateTime": "2026-10-19T10:00:00-04:00"}},
+        {"summary": "CS", "status": "confirmed", "start": {"dateTime": "2026-10-19T11:00:00-04:00"}},
+        {"summary": "CS Lec 4", "status": "confirmed", "start": {"dateTime": "2026-10-19T12:00:00-04:00"}},
+        {"summary": "CSC", "status": "confirmed", "start": {"dateTime": "2026-10-19T13:00:00-04:00"}},
+        {"summary": "Math 1B", "status": "confirmed", "start": {"dateTime": "2026-10-19T14:00:00-04:00"}},
+        {"summary": "18.06", "status": "confirmed", "start": {"dateTime": "2026-10-19T15:00:00-04:00"}},
+        {"summary": "18.06 Lecture", "status": "confirmed", "start": {"dateTime": "2026-10-19T16:00:00-04:00"}},
+        {"summary": "Programming", "status": "confirmed", "start": {"dateTime": "2026-10-19T17:00:00-04:00"}}
+      ],
+      "want": [
+        "MATH120 lecture 2026-10-19 08:00 | Eng Math",
+        "ENGR120 lecture 2026-10-19 09:00 | Engineering",
+        "MATH120 lecture 2026-10-19 10:00 | Eng Math",
+        "CS 110 lecture 2026-10-19 11:00 | Programming",
+        "CS 110 lecture 2026-10-19 12:00 | Programming",
+        "Math 1B lecture 2026-10-19 14:00 | Math 1B",
+        "Algebra lecture 2026-10-19 15:00 | Algebra",
+        "Algebra lecture 2026-10-19 16:00 | Algebra"
+      ]
+    },
+    {
+      "id": "events",
+      "about": "One-off events that have a list with @noclass, by their name or another one, also with more words behind it.",
+      "lists": {
+        "Career Fair": "@noclass\n@Match: Fall Fair\n",
+        "Calculus": "@match: Calc, MATH101\n"
+      },
+      "events": [
+        {"summary": "Career Fair", "status": "confirmed", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}},
+        {"summary": "career fair: day one", "status": "confirmed", "start": {"dateTime": "2026-10-19T09:00:00-04:00"}},
+        {"summary": "Career Fair, Gym", "status": "confirmed", "start": {"dateTime": "2026-10-19T10:00:00-04:00"}},
+        {"summary": "Career Fairs", "status": "confirmed", "start": {"dateTime": "2026-10-19T11:00:00-04:00"}},
+        {"summary": "Fall Fair", "status": "confirmed", "start": {"dateTime": "2026-10-19T12:00:00-04:00"}},
+        {"summary": "The Career Fair", "status": "confirmed", "start": {"dateTime": "2026-10-19T13:00:00-04:00"}},
+        {"summary": "Career Fair Calc", "status": "confirmed", "start": {"dateTime": "2026-10-19T14:00:00-04:00"}}
+      ],
+      "want": [
+        "Career Fair event 2026-10-19 08:00 | Career Fair",
+        "Career Fair event 2026-10-19 09:00 | Career Fair",
+        "Career Fair event 2026-10-19 10:00 | Career Fair",
+        "Career Fair event 2026-10-19 12:00 | Career Fair",
+        "Career Fair event 2026-10-19 14:00 | Career Fair"
+      ]
+    },
+    {
+      "id": "accents",
+      "about": "An accent as one letter or as two is the same class, on both sides.",
+      "lists": {
+        "Cafe\u0301": "@match: Cafe\u0301, CAFE101\n",
+        "Übung": "@match: Übung, MATH102\n"
+      },
+      "events": [
+        {"summary": "Café", "status": "confirmed", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}},
+        {"summary": "CAFÉ Lecture", "status": "confirmed", "start": {"dateTime": "2026-10-19T09:00:00-04:00"}},
+        {"summary": "Cafe", "status": "confirmed", "start": {"dateTime": "2026-10-19T10:00:00-04:00"}},
+        {"summary": "Übung", "status": "confirmed", "start": {"dateTime": "2026-10-19T11:00:00-04:00"}}
+      ],
+      "want": [
+        "CAFE101 lecture 2026-10-19 08:00 | Café",
+        "CAFE101 lecture 2026-10-19 09:00 | Café",
+        "MATH102 lecture 2026-10-19 11:00 | Übung"
+      ]
+    },
+    {
+      "id": "accents-apart-in-the-title",
+      "about": "The title has its accent apart, as some programs on a Mac write it.",
+      "lists": {
+        "Café": "@match: Café, CAFE101\n"
+      },
+      "events": [
+        {"summary": "Cafe\u0301", "status": "confirmed", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}},
+        {"summary": "Cafe\u0301 Lecture 2", "status": "confirmed", "start": {"dateTime": "2026-10-19T09:00:00-04:00"}}
+      ],
+      "want": [
+        "CAFE101 lecture 2026-10-19 08:00 | Café",
+        "CAFE101 lecture 2026-10-19 09:00 | Café"
+      ],
+      "known": {"app": "windows", "got": [], "why": "ClassMeeting in Timetables/Codes.cs compares the title as it is with a name that WordLists.cs has put into one form. The class is not on the schedule then, and nobody is reminded of it."}
+    },
+    {
+      "id": "a-list-written-on-windows",
+      "about": "A byte order mark, and lines that end with a return and a line feed.",
+      "lists": {
+        "Calculus": "\ufeff@match: Calc, MATH101\r\n@remind: lectures, tutorials\r\nlimit\r\n"
+      },
+      "events": [
+        {"summary": "Calc", "status": "confirmed", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}},
+        {"summary": "Calc Tut", "status": "confirmed", "start": {"dateTime": "2026-10-19T09:00:00-04:00"}}
+      ],
+      "want": [
+        "MATH101 lecture 2026-10-19 08:00 | Calculus",
+        "MATH101 tutorial 2026-10-19 09:00 | Calculus"
+      ]
+    },
+    {
+      "id": "lists-that-are-none",
+      "about": "No names, only words, a list for all classes.",
+      "lists": {
+        "Calculus": "limit\nderivative\n",
+        "_common": "@match: Dentist\n",
+        "Physics": "@match:\n"
+      },
+      "events": [
+        {"summary": "Calculus", "status": "confirmed", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}},
+        {"summary": "Dentist", "status": "confirmed", "start": {"dateTime": "2026-10-19T09:00:00-04:00"}},
+        {"summary": "Physics", "status": "confirmed", "start": {"dateTime": "2026-10-19T10:00:00-04:00"}},
+        {"summary": "limit", "status": "confirmed", "start": {"dateTime": "2026-10-19T11:00:00-04:00"}}
+      ],
+      "want": []
+    },
+    {
+      "id": "match-in-capitals",
+      "about": "@Match: typed with a capital. The engine files recordings by it.",
+      "lists": {
+        "Calculus": "@Match: Calc, MATH101\n"
+      },
+      "events": [
+        {"summary": "Calc", "status": "confirmed", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}}
+      ],
+      "want": [
+        "MATH101 lecture 2026-10-19 08:00 | Calculus"
+      ],
+      "known": {"app": "mac", "got": [], "why": "vocabNicknames and vocabClasses in app/main.swift look for @match: in lower case only. The engine, the app's own events and Windows take any case."}
+    },
+    {
+      "id": "times-and-rooms",
+      "about": "Times with another offset, in UTC and around the change of the clocks; all-day and cancelled events; spaces around a room.",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n"
+      },
+      "events": [
+        {"summary": "Calc", "status": "confirmed", "location": " Hall 1130 ", "start": {"dateTime": "2026-10-22T18:00:00Z"}},
+        {"summary": "Calc", "status": "confirmed", "start": {"dateTime": "2026-10-23T20:00:00+02:00"}},
+        {"summary": "Calc", "status": "confirmed", "location": "", "start": {"dateTime": "2026-11-02T14:00:00-05:00"}},
+        {"summary": "Calc", "status": "confirmed", "start": {"dateTime": "2026-10-31T23:30:00-07:00"}},
+        {"summary": "Calc", "status": "confirmed", "start": {"date": "2026-10-26"}},
+        {"summary": "Calc", "status": "cancelled", "start": {"dateTime": "2026-10-27T14:00:00-04:00"}},
+        {"status": "confirmed", "start": {"dateTime": "2026-10-28T14:00:00-04:00"}},
+        {"summary": "Calc", "status": "tentative", "start": {"dateTime": "2026-10-29T14:00:00-04:00"}}
+      ],
+      "want": [
+        "MATH101 lecture 2026-10-22 14:00 | Calculus | Hall 1130",
+        "MATH101 lecture 2026-10-23 14:00 | Calculus",
+        "MATH101 lecture 2026-11-02 14:00 | Calculus",
+        "MATH101 lecture 2026-11-01 01:30 | Calculus",
+        "MATH101 lecture 2026-10-29 14:00 | Calculus"
+      ]
+    },
+    {
+      "id": "chosen-events",
+      "about": "Repeating events that somebody chose as a class: its shortest code, every time that was not cancelled, and not those chosen in another calendar.",
+      "lists": {
+        "Calculus": "@match: Calc, MATH 101, MATH101, APM101\n",
+        "Algebra": "@match: 18.06\n"
+      },
+      "picks": [
+        {"eventId": "s1", "calendarId": "main@example.com", "title": "Wednesday group", "className": "Calculus", "kind": "lecture", "source": "google"},
+        {"eventId": "s2", "calendarId": "main@example.com", "title": "Problems", "className": "Calculus", "kind": "tutorial", "source": "google"},
+        {"eventId": "s3", "calendarId": "main@example.com", "title": "Blackboard", "className": "Algebra", "kind": "lecture", "source": "google"},
+        {"eventId": "s4", "calendarId": "main@example.com", "title": "Other", "className": "Calculus", "kind": "lecture", "source": "calendar"},
+        {"eventId": "s5", "calendarId": "main@example.com", "title": "No list", "className": "Chemistry", "kind": "lecture", "source": "google"}
+      ],
+      "events": [
+        {"summary": "Wednesday group", "status": "confirmed", "location": "Annex", "recurringEventId": "s1", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}},
+        {"summary": "Wednesday group", "status": "cancelled", "recurringEventId": "s1", "start": {"dateTime": "2026-10-19T09:00:00-04:00"}},
+        {"summary": "Renamed since", "status": "confirmed", "recurringEventId": "s1", "start": {"dateTime": "2026-10-19T10:00:00-04:00"}},
+        {"summary": "Problems", "status": "confirmed", "recurringEventId": "s2", "start": {"dateTime": "2026-10-19T11:00:00-04:00"}},
+        {"summary": "Blackboard", "status": "confirmed", "recurringEventId": "s3", "start": {"dateTime": "2026-10-19T12:00:00-04:00"}},
+        {"summary": "Other", "status": "confirmed", "recurringEventId": "s4", "start": {"dateTime": "2026-10-19T13:00:00-04:00"}},
+        {"summary": "No list", "status": "confirmed", "recurringEventId": "s5", "start": {"dateTime": "2026-10-19T14:00:00-04:00"}},
+        {"summary": "Wednesday group", "status": "confirmed", "start": {"dateTime": "2026-10-19T15:00:00-04:00"}}
+      ],
+      "want": [
+        "APM101 lecture 2026-10-19 08:00 | Calculus | Annex",
+        "APM101 lecture 2026-10-19 10:00 | Calculus",
+        "APM101 tutorial 2026-10-19 11:00 | Calculus",
+        "Algebra lecture 2026-10-19 12:00 | Algebra",
+        "Chemistry lecture 2026-10-19 14:00 | Chemistry"
+      ]
+    },
+    {
+      "id": "chosen-and-known-by-name",
+      "about": "An event that is known by its name and was chosen as the same class is one class.",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n"
+      },
+      "picks": [
+        {"eventId": "s1", "calendarId": "main@example.com", "title": "Calc", "className": "Calculus", "kind": "lecture", "source": "google"}
+      ],
+      "events": [
+        {"summary": "Calc", "status": "confirmed", "location": "Hall 1130", "recurringEventId": "s1", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}}
+      ],
+      "want": [
+        "MATH101 lecture 2026-10-19 08:00 | Calculus | Hall 1130"
+      ]
+    },
+    {
+      "id": "chosen-as-another-class",
+      "about": "An event whose title is one class was chosen as another.",
+      "lists": {
+        "Calculus": "@match: Calc, MATH101\n",
+        "Physics": "@match: Physics, PHYS110\n"
+      },
+      "picks": [
+        {"eventId": "s1", "calendarId": "main@example.com", "title": "Calc", "className": "Physics", "kind": "lecture", "source": "google"}
+      ],
+      "events": [
+        {"summary": "Calc", "status": "confirmed", "recurringEventId": "s1", "start": {"dateTime": "2026-10-19T08:00:00-04:00"}}
+      ],
+      "want": [
+        "MATH101 lecture 2026-10-19 08:00 | Calculus",
+        "PHYS110 lecture 2026-10-19 08:00 | Physics"
+      ],
+      "known": {"app": "windows", "got": ["PHYS110 lecture 2026-10-19 08:00 | Physics"], "why": "Windows takes only what was chosen. The Mac keeps the class of the title beside it, so one event is two classes at once. Windows looks right here."}
+    }
+  ]
+}

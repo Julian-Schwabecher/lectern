@@ -138,13 +138,18 @@ func fileRecording(_ recording: URL, as stem: String, in dir: URL, convert: Bool
     return dest
 }
 
+/// `lecture.m4a` and ".slot.json" → `lecture.slot.json`, in the same folder.
+func fileBeside(_ audio: URL, _ ending: String) -> URL {
+    audio.deletingPathExtension().appendingPathExtension(String(ending.dropFirst()))
+}
+
 /// The marks, class, input and slides of a recording go where its sound went. False when some of it did not get there.
 func moveRecordingSidecars(from recording: URL, to dest: URL) -> Bool {
     var all = true
-    for end in ["marks.json", "slot.json", "capture.json"] {
-        let from = recording.deletingPathExtension().appendingPathExtension(end)
+    for end in recorderFileEndings {
+        let from = fileBeside(recording, end)
         guard FileManager.default.fileExists(atPath: from.path) else { continue }
-        do { try FileManager.default.moveItem(at: from, to: dest.deletingPathExtension().appendingPathExtension(end)) } catch { all = false }
+        do { try FileManager.default.moveItem(at: from, to: fileBeside(dest, end)) } catch { all = false }
     }
     return moveSlideDecks(from: recording, to: dest) && all
 }
@@ -154,8 +159,8 @@ func moveRecordingSidecars(from recording: URL, to dest: URL) -> Bool {
 func clearWorkFiles(of recording: URL, ticket: RecordingTicket? = nil, keeping: Bool = false) {
     let fm = FileManager.default
     if !keeping {
-        for end in ["marks.json", "slot.json", "capture.json"] {
-            try? fm.removeItem(at: recording.deletingPathExtension().appendingPathExtension(end))
+        for end in recorderFileEndings {
+            try? fm.removeItem(at: fileBeside(recording, end))
         }
         try? fm.removeItem(at: slidesSidecar(for: recording))
         try? fm.removeItem(at: slidesFolder(for: recording))
