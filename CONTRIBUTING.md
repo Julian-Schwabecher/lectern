@@ -105,6 +105,31 @@ A change to something both use needs the Mac tests **and** the Windows tests gre
 - **A new model** goes into `models.json`. The lists at the top are for Apple Silicon. `windows` has its own, as `intel` has for drafts, so a model at the top doesn't show up on Windows. Every download names one commit, in `revisions` or in `models.py`, where `ONNX_FILES` and `HUB_FILES` also have the size and SHA-256 of each file that Windows fetches. `python3 models.py check` looks for that, for the system it runs on. A model for Windows also needs its credit in `MODEL_CREDITS` in `windows/setup/build.py`, one for the Mac in the README and the guide's Models page.
 - **Saved files are a contract too.** A Meetings folder can be synced between a Mac and a PC. [docs/FORMAT.md](docs/FORMAT.md) says which fields of a transcript can be relied on and when `schema_version` goes up. A new field goes into that page, the schema and the guide. The word lists and the files beside a recording, such as `.slot.json` and `.marks.json`, are also read by both apps, so change their format in both.
 
+## New features: the Mac first, then Windows
+
+A feature that both apps will have is built on the Mac first and ported to Windows once it has settled. So it isn't built twice while it still changes. [windows/PARITY.md](windows/PARITY.md) lists what each app has.
+
+**Settled** means that it is out in a release for the Mac, that the faults people found in it are fixed, and that no change to how it works is planned.
+
+**A port starts from what the Mac app does**, not from its Swift code:
+
+- what it does, also when something goes wrong: no internet, a full disk, a file that is damaged or in use
+- the files it saves, and the engine commands it calls
+- its test cases, with the same input and the same expected result. Where both can read one file, as in `app/testdata/parser-db`, use that file
+- a picture of it on the Mac. The Windows app shows the same things, in the way Windows does them
+
+**Some things don't wait.** These go to both apps at once, in one pull request or in two that are merged together:
+
+- a change to the engine that an app would notice. The Windows window for a new engine feature can come later
+- a change to a saved file. An app that doesn't have the feature yet still has to open the file, and must not lose what it doesn't know
+- a fix for a security problem or for lost data, if the other app has the fault too. If you can fix lost data in only one app, send that and say so in the pull request. Report a security problem in private first, as [SECURITY.md](SECURITY.md) says
+
+**Some things are never ported**, because only one system has them: the installer, Task Scheduler and NVIDIA cards on Windows; Sparkle, the version for Intel Macs and the models for Apple Silicon on the Mac.
+
+**You only have Windows?** Fixes for Windows and things that only Windows needs don't wait for the Mac. Send them as they are. You can also port a settled feature without a Mac. For a new feature that both apps could have, open an issue first, as for any other.
+
+A pull request that adds, ports or removes a feature also changes its row in `windows/PARITY.md`.
+
 ## A good pull request
 
 - It does one thing, and says what was wrong and what happens now.
