@@ -80,6 +80,8 @@ public sealed class SoundWriter : IDisposable
 
     /// <summary>How long the recording is, with what still waits for the disk.</summary>
     public double Seconds => (double)Interlocked.Read(ref _heard) / Wav.Rate;
+    /// <summary>Bytes of sound that are in the file and stay as they are.</summary>
+    public long Written { get { lock (_gate) return _written; } }
     public double SecondsLost => (double)Interlocked.Read(ref _lost) / Wav.Rate;
     /// <summary>Why the disk does not take the sound at the moment.</summary>
     public string? Fault { get { lock (_gate) return _fault; } }
