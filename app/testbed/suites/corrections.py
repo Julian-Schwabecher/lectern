@@ -244,6 +244,18 @@ def lecture(box: Box) -> object:
     return accurate(box, turns=TALK, duration=34)
 
 
+@case("corrections", "setting-arrives-in-a-search")
+def setting_in_a_search(box: Box):
+    "A lecture found by a word that is then corrected stays open when a setting arrives from the account."
+    lecture(box)
+    accurate(box, "Physics", "2026-09-07 09.00 Physics", turns=[turn(0, 5, "The fury of the storm.")])
+    dumps = drive(box, "open-window", "page Lectures", "search fury", "open-lecture 0", "dump found", "correct fury", "retype fury a = Fourier", "click Save",
+                  "until 20 Corrected in the transcript", "dump corrected", 'synced colour:Calculus = "Teal"', "dot Calculus = Teal", "dump after")
+    expect(f"00:00 {HEARD}" in reader(dumps["found"]), f"the lecture that was found: {reader(dumps['found'])}")
+    for name in ("corrected", "after"):
+        expect(f"00:00 {RIGHT}" in reader(dumps[name]), f"{name}: {reader(dumps[name])}")
+
+
 @case("corrections", "in-the-window", timeout=180)
 def in_the_window(box: Box):
     "The pencil opens a paragraph, Save writes it and says so, a word plays from its own time, the word list gets its line after a click, and Undo puts the text back."

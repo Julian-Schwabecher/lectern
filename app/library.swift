@@ -735,7 +735,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     func recolour() {
         guard !lectures.isEmpty else { return }
         openedStamp = nil
-        applyFilter(keepSelection: true)
+        applyFilter(keepSelection: true, keepOpen: true)
     }
 
     /// A class from the sidebar, or nil for all of them.
