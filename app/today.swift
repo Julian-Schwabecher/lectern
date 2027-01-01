@@ -52,34 +52,118 @@ private func inline(_ when: String) -> String {
 
 /// The sound arriving, one bar for each tenth of a second, the newest on the right.
 final class LevelView: NSView {
+    static let step: CGFloat = 5, bar: CGFloat = 3
     private(set) var levels: [CGFloat] = []
+    private var strip: LevelStrip?
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 40) }
 
-    func clear() { levels = []; needsDisplay = true }
+    func clear() { levels = []; strip = nil; needsDisplay = true }
     /// dB of the loudest moment since the bar before. A quiet room is about -60, someone talking nearby about -20.
     func add(_ db: Float) {
         levels.append(CGFloat(min(max((db + 58) / 50, 0), 1)))
         if levels.count > 600 { levels.removeFirst(levels.count - 600) }
+        strip?.push(levels.last!)
         needsDisplay = true
     }
 
+    /// The bar at a place, counted from the right. The newest is at 0.
+    static func place(_ i: Int, _ level: CGFloat, in size: NSSize) -> NSRect {
+        let height = max(bar, level * size.height)
+        return NSRect(x: size.width - CGFloat(i + 1) * step, y: size.height / 2 - height / 2, width: bar, height: height)
+    }
+    /// Older bars are paler. A place that no sound has reached yet is grey.
+    static func shade(_ i: Int, of count: Int, heard: Bool) -> NSColor {
+        heard ? NSColor.systemRed.withAlphaComponent(0.85 * (1 - 0.75 * CGFloat(i) / CGFloat(max(count, 1)))) : NSColor.labelColor.withAlphaComponent(0.10)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        let step: CGFloat = 5, bar: CGFloat = 3
-        let count = Int(bounds.width / step)
-        for i in 0..<count {
-            let x = bounds.width - CGFloat(i + 1) * step
-            let index = levels.count - 1 - i
-            let level = index >= 0 ? levels[index] : 0
-            let height = max(bar, level * bounds.height)
-            let fade = 1 - 0.75 * CGFloat(i) / CGFloat(max(count, 1))
-            (index >= 0 ? NSColor.systemRed.withAlphaComponent(0.85 * fade) : NSColor.labelColor.withAlphaComponent(0.10)).setFill()
-            NSBezierPath(roundedRect: NSRect(x: x, y: bounds.midY - height / 2, width: bar, height: height), xRadius: bar / 2, yRadius: bar / 2).fill()
-        }
+        guard let context = NSGraphicsContext.current?.cgContext, Int(bounds.width / Self.step) > 0, bounds.height > 0 else { return }
+        let space = [context.colorSpace, window?.colorSpace?.cgColorSpace].compactMap { $0 }.first { $0.model == .rgb && $0.supportsOutput } ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        let scale = max(1, abs(context.ctm.a).rounded(.up), window?.backingScaleFactor ?? 1), look = NSAppearance.currentDrawing().name
+        if strip?.fits(bounds.size, scale, space, look) != true { strip = LevelStrip(levels, bounds.size, scale, space, look) }
+        strip?.draw(in: context, heard: levels.count)
     }
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .levelIndicator }
     override func accessibilityLabel() -> String? { "Sound level" }
     override func accessibilityValue() -> Any? { levels.last.map { "\(Int(($0 * 100).rounded()))%" } ?? "0%" }
+}
+
+/// The bars of the sound level as a picture. Every tenth of a second all of them move on by one place and get paler. Drawing each again was
+/// most of what Lectern cost during a recording, so their shapes are kept and moved, and only the newest is drawn.
+private final class LevelStrip {
+    private let size: NSSize, scale: CGFloat, space: CGColorSpace, look: NSAppearance.Name
+    private let w: Int, h: Int, step: Int
+    /// How much of each pixel the bars cover, and the picture with their colours.
+    private let shapes: CGContext, picture: CGContext
+    /// One row of pixels: the colour at each place where sound was heard, and where none was.
+    private var red: [UInt8] = [], grey: [UInt8] = []
+
+    init?(_ levels: [CGFloat], _ size: NSSize, _ scale: CGFloat, _ space: CGColorSpace, _ look: NSAppearance.Name) {
+        (self.size, self.scale, self.space, self.look) = (size, scale, space, look)
+        (w, h, step) = (Int((size.width * scale).rounded(.up)), Int((size.height * scale).rounded(.up)), Int(LevelView.step * scale))
+        guard let shapes = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(),
+                                     bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue), let picture = Self.colours(w, h, space) else { return nil }
+        (self.shapes, self.picture) = (shapes, picture)
+        shapes.scaleBy(x: scale, y: scale)
+        shapes.setFlatness(0.6)   // what NSBezierPath fills with
+        let count = Int(size.width / LevelView.step)
+        for i in 0..<count { add(i, i < levels.count ? levels[levels.count - 1 - i] : 0) }
+        for heard in [true, false] {
+            guard let row = Self.colours(w, 1, space), let data = row.data else { return nil }
+            for i in 0..<count {
+                row.setFillColor(LevelView.shade(i, of: count, heard: heard).cgColor)
+                row.fill(CGRect(x: left(i), y: 0, width: step, height: 1))
+            }
+            let bytes = Array(UnsafeRawBufferPointer(start: data, count: w * 4))
+            if heard { red = bytes } else { grey = bytes }
+        }
+    }
+
+    func fits(_ size: NSSize, _ scale: CGFloat, _ space: CGColorSpace, _ look: NSAppearance.Name) -> Bool {
+        self.size == size && self.scale == scale && self.look == look && self.space == space
+    }
+
+    private static func colours(_ w: Int, _ h: Int, _ space: CGColorSpace) -> CGContext? {
+        CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+    /// The first pixel of a place. The gap after a bar is wide enough that the next one never shares a pixel with it.
+    private func left(_ i: Int) -> Int { Int((LevelView.place(i, 0, in: size).minX * scale).rounded(.down)) }
+
+    private func add(_ i: Int, _ level: CGFloat) {
+        shapes.addPath(CGPath(roundedRect: LevelView.place(i, level, in: size), cornerWidth: LevelView.bar / 2, cornerHeight: LevelView.bar / 2, transform: nil))
+        shapes.fillPath()
+    }
+
+    func push(_ level: CGFloat) {
+        guard let data = shapes.data else { return }
+        for y in 0..<h {
+            let row = data + y * w
+            memmove(row, row + step, w - step)
+            memset(row + w - step, 0, step)
+        }
+        add(0, level)
+    }
+
+    func draw(in context: CGContext, heard: Int) {
+        guard let from = shapes.data?.assumingMemoryBound(to: UInt8.self), let to = picture.data?.assumingMemoryBound(to: UInt8.self) else { return }
+        let silent = min(max(heard == 0 ? w : left(heard - 1), 0), w) * 4
+        let row = Array(grey[..<silent] + red[silent...])
+        row.withUnsafeBufferPointer { row in
+            for y in 0..<h {
+                let covered = from + y * w, pixels = to + y * w * 4
+                for x in 0..<w {
+                    let cover = UInt16(covered[x])
+                    for k in x * 4..<x * 4 + 4 {
+                        let v = UInt16(row[k]) &* cover &+ 128   // divided by 255, rounded
+                        pixels[k] = UInt8(truncatingIfNeeded: (v &+ (v >> 8)) >> 8)
+                    }
+                }
+            }
+        }
+        guard let image = picture.makeImage() else { return }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(w) / scale, height: CGFloat(h) / scale))
+    }
 }
 
 /// A pop-up menu that is as wide as the choice it shows, so it reads as a heading with an arrow behind it.

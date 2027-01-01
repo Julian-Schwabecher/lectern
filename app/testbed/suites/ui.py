@@ -227,7 +227,7 @@ def settings_survive(box: Box):
     passed(again)
 
 
-@alone("sound-level", "Every syllable shows in the sound level on Today, and nothing is drawn while the page is not on screen.")
+@alone("sound-level", "Every syllable shows in the sound level on Today, its picture is right, and nothing is drawn while the page is not on screen.")
 def sound_level(box: Box):
     # 5 ms of sound every 330 ms. At this rate the recorder gets a buffer every 21 ms, and Today looks ten times a second:
     # each click falls at another point between two looks.
@@ -235,7 +235,7 @@ def sound_level(box: Box):
     ffmpeg("-f", "lavfi", "-i", "aevalsrc='if(lt(mod(t,0.33),0.005),0.9*sin(2*PI*1000*t),0)':s=192000:d=40", "-ac", "1", sound)
     report = click_through(box, {"level": [
         "open-window", "page Today", "level still", "record", "wait 3000", "level moving", "page Lectures", "wait 400", "level still",
-        "page Today", "wait 1300", "level moving", "stop", "wait 200", "level still"]}, env={"LECTERN_FILE_MIC": sound})["level"]
+        "page Today", "wait 1300", "level moving", "stop", "wait 200", "level still", "level-picture"]}, env={"LECTERN_FILE_MIC": sound})["level"]
     passed(report)
     bars, loud = (int(n) for n in re.findall(r"\d+", note(report, "level moving")))
     expect(bars >= 15, f"{bars} bars in 3 seconds")
