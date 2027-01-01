@@ -60,6 +60,8 @@ internal sealed class ScheduleEditor : ContentControl
     private readonly StackPanel list = new();
     private readonly Button add;
     public ScheduleDraft Draft { get; }
+    /// <summary>The rows, for the tests.</summary>
+    internal StackPanel List => list;
 
     public ScheduleEditor(IShell shell, ScheduleDraft draft, Action<bool> leave)
     {
@@ -109,6 +111,9 @@ internal sealed class ScheduleEditor : ContentControl
         grid.Children.Add(new ScrollViewer { Content = column, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
         grid.Children.Add(foot.At(0, 1));
         Content = grid;
+        void Repaint() => repaint = true;
+        Loaded += (_, _) => { ClassColours.Changed += Repaint; Theme.Changed += Repaint; };
+        Unloaded += (_, _) => { ClassColours.Changed -= Repaint; Theme.Changed -= Repaint; };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; _ = Cancel(); } };
         Fill();
     }
@@ -123,38 +128,81 @@ internal sealed class ScheduleEditor : ContentControl
 
     // MARK: the list
 
-    private void Fill()
+    private sealed class Lines<T>(string title)
     {
-        list.Children.Clear();
-        var times = Draft.Times;
-        if (times.Count == 0)
+        public readonly TextBlock Title = Ui.Text(title, "SectionTitle");
+        public readonly Border Card = Ui.Card();
+        public readonly List<(T Of, Grid Row)> Rows = [];
+        private UIElementCollection Under => ((StackPanel)Card.Child).Children;   // a line lies between two rows
+
+        /// <summary>Makes only the rows that are not there yet, and takes out those that are gone.</summary>
+        public void Show(IReadOnlyList<T> all, Func<T, Grid> make)
         {
-            list.Children.Add(Ui.Card(new Row(Icons.Schedule, "No class times yet", "Add each class once for every day of the week it is on.")).With(new(0, 16, 0, 0)));
-            return;
+            for (var i = 0; i < all.Count || i < Rows.Count; )
+            {
+                if (i < all.Count && i < Rows.Count && Equals(Rows[i].Of, all[i])) i++;
+                else if (i >= all.Count || Rows.FindIndex(i, r => Equals(r.Of, all[i])) >= 0)
+                {
+                    Rows.RemoveAt(i);
+                    Under.RemoveRange(Math.Max(0, i * 2 - 1), Math.Min(2, Under.Count));
+                }
+                else
+                {
+                    var row = make(all[i]);
+                    Rows.Insert(i, (all[i], row));
+                    if (i > 0) Under.Insert(i * 2 - 1, Ui.Line());
+                    Under.Insert(i * 2, row);
+                    if (i == 0 && Rows.Count > 1) Under.Insert(1, Ui.Line());
+                }
+            }
         }
-        if (Draft.Review)
+    }
+
+    private Lines<(string Class, string Counts)>? classes;
+    private readonly Dictionary<DayOfWeek, Lines<ClassTime>> days = [];
+    /// <summary>A colour, an icon or the theme changed: the rows have the old one.</summary>
+    private bool repaint;
+
+    internal void Fill()
+    {
+        if (repaint)
         {
-            list.Children.Add(Ui.Text("Classes", "SectionTitle"));
-            list.Children.Add(Ui.Card([.. times.GroupBy(t => t.Class).OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase).Select(Found)]));
+            (classes, repaint) = (null, false);
+            days.Clear();
+        }
+        var times = Draft.Times;
+        List<UIElement> shown = [];
+        if (times.Count == 0)
+            shown.Add(Ui.Card(new Row(Icons.Schedule, "No class times yet", "Add each class once for every day of the week it is on.")).With(new(0, 16, 0, 0)));
+        else if (Draft.Review)
+        {
+            classes ??= new("Classes");
+            classes.Show([.. times.GroupBy(t => t.Class).OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase).Select(g => (g.Key, Counts(g)))], c => Found(c.Class, c.Counts));
+            shown.AddRange([classes.Title, classes.Card]);
         }
         foreach (var day in week)
         {
             var here = times.Select((t, i) => (Time: t, At: i)).Where(x => x.Time.Day == day).OrderBy(x => x.Time.Start).ToList();
-            if (here.Count == 0) continue;
-            list.Children.Add(Ui.Text($"{day}", "SectionTitle"));
-            list.Children.Add(Ui.Card([.. here.Select(x => Meeting(x.Time, x.At))]));
+            if (here.Count == 0) { days.Remove(day); continue; }
+            if (!days.TryGetValue(day, out var lines)) days[day] = lines = new($"{day}");
+            lines.Show([.. here.Select(x => x.Time)], Meeting);
+            for (var i = 0; i < here.Count; i++) lines.Rows[i].Row.Tag = here[i].At;   // those after one that is gone moved up
+            shown.AddRange([lines.Title, lines.Card]);
         }
+        foreach (var gone in list.Children.Cast<UIElement>().Except(shown).ToList()) list.Children.Remove(gone);
+        for (var i = 0; i < shown.Count; i++) if (i >= list.Children.Count || list.Children[i] != shown[i]) list.Children.Insert(i, shown[i]);
     }
 
     /// <summary>"2 lectures, 1 tutorial" a week.</summary>
-    private static Grid Found(IGrouping<string, ClassTime> cls)
+    private static string Counts(IEnumerable<ClassTime> cls) => string.Join(", ", cls.GroupBy(t => Kind(t.Kind)).OrderBy(g => Array.IndexOf(kinds, g.Key) is var i && i < 0 ? kinds.Length : i)
+        .Select(g => g.Key == "Other" ? $"{g.Count()} other" : Format.Count(g.Count(), g.Key.ToLowerInvariant())));
+
+    private static Grid Found(string cls, string counts)
     {
-        var counts = cls.GroupBy(t => Kind(t.Kind)).OrderBy(g => Array.IndexOf(kinds, g.Key) is var i && i < 0 ? kinds.Length : i)
-            .Select(g => g.Key == "Other" ? $"{g.Count()} other" : Format.Count(g.Count(), g.Key.ToLowerInvariant()));
         var line = new Grid { ColumnDefinitions = { new() { Width = GridLength.Auto }, new(), new() { Width = GridLength.Auto } }, Margin = new(16, 10, 16, 10) };
-        line.Children.Add(Ui.Dot(cls.Key).With(new(0, 0, 14, 0)));
-        line.Children.Add(Ui.Text(cls.Key).At(1));
-        line.Children.Add(Ui.Text(string.Join(", ", counts), "Quiet").With(new(12, 0, 0, 0)).At(2));
+        line.Children.Add(Ui.Dot(cls).With(new(0, 0, 14, 0)));
+        line.Children.Add(Ui.Text(cls).At(1));
+        line.Children.Add(Ui.Text(counts, "Quiet").With(new(12, 0, 0, 0)).At(2));
         return line;
     }
 
@@ -163,12 +211,13 @@ internal sealed class ScheduleEditor : ContentControl
 
     private static string Called(ClassTime t) => $"{t.Class}, {t.Day} {Format.Stamp(t.Start)}";
 
-    private Grid Meeting(ClassTime t, int at)
+    /// <summary>A row. Its Tag is where its time is in the draft.</summary>
+    private Grid Meeting(ClassTime t)
     {
         var line = new Grid
         {
             ColumnDefinitions = { new() { Width = new(52) }, new() { Width = GridLength.Auto }, new(), new() { Width = GridLength.Auto }, new() { Width = GridLength.Auto } },
-            Margin = new(16, 6, 8, 6), Tag = at,
+            Margin = new(16, 6, 8, 6),
         };
         var time = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         time.Children.Add(Ui.Text(Format.Stamp(t.Start)));
@@ -179,8 +228,8 @@ internal sealed class ScheduleEditor : ContentControl
         words.Children.Add(Ui.Text(t.Class));
         words.Children.Add(Ui.Text(Format.Join(Kind(t.Kind), t.Room), "Quiet"));
         line.Children.Add(words.At(2));
-        line.Children.Add(Ui.IconButton(Icons.Edit, $"Change {Called(t)}", () => _ = Change(at)).At(3));
-        line.Children.Add(Ui.IconButton(Icons.Delete, $"Remove {Called(t)}", () => Remove(at)).At(4));
+        line.Children.Add(Ui.IconButton(Icons.Edit, $"Change {Called(t)}", () => _ = Change((int)line.Tag)).At(3));
+        line.Children.Add(Ui.IconButton(Icons.Delete, $"Remove {Called(t)}", () => Remove((int)line.Tag)).At(4));
         return line;
     }
 

@@ -145,11 +145,21 @@ def replaced(words: list[str], ops: list[tuple[int, int, list[str]]]) -> list[st
     return out
 
 
+def may_hold(whole: dict, part: dict) -> bool:
+    """Whether a turn was said while the other one was, so that it can be a part of that."""
+    return not (float(whole["start"]) > float(part["start"]) + 0.01 or float(whole["end"]) < float(part["end"]) - 0.01)
+
+
+def is_tidy(text: str) -> bool:
+    """Whether a text stays as it is when it is put together again from its words."""
+    return " ".join(with_mark(text, tokens(text)).split()) == text
+
+
 def whole_of(part: dict, whole: list[dict]) -> tuple[dict, list[int]] | None:
     """The turn in `all_turns` that a shown one is, or is a part of, and where each of its words is in there."""
     want = [plain(w) for w in tokens(part["text"])]
     for turn in whole:
-        if float(turn["start"]) > float(part["start"]) + 0.01 or float(turn["end"]) < float(part["end"]) - 0.01:
+        if not may_hold(turn, part):
             continue
         have = [plain(w) for w in tokens(turn["text"])]
         at = [b + i for a, b, size in difflib.SequenceMatcher(None, want, have, autojunk=False).get_matching_blocks()
@@ -340,9 +350,12 @@ def put(data: dict, old: dict, others: list[dict] | None = None) -> bool:
     todo = lined_up(old, full or shown, others)
     if todo is None:
         return False
-    # Found before anything changes: a shown turn is found by its words.
-    parts = [(turn, *found) for turn in shown if full and (found := whole_of(turn, full))]
     before = {id((full or shown)[t]): ops for t, ops in todo.items()}
+    # Found before anything changes: a shown turn is found by its words. Looking for those takes long, and most turns are
+    # nowhere near a change.
+    changing = [full[t] for t in todo] if full else []
+    parts = [(turn, *found) for turn in shown if full and (any(may_hold(whole, turn) for whole in changing) or not is_tidy(turn["text"]))
+             and (found := whole_of(turn, full))]
     for turn, whole, at in parts:
         words = replaced(tokens(turn["text"]), ops_in_part(before.get(id(whole), []), at))
         if words:

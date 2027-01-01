@@ -97,6 +97,7 @@ public sealed class PageReader(LecternPaths paths, IChildProcesses children) : I
             var scale = Math.Min(ReadableSide, OcrEngine.MaxImageDimension) / Math.Max(1, longer);
             var options = new PdfPageRenderOptions
             {
+                BitmapEncoderId = BitmapEncoder.BmpEncoderId,   // PNG takes longer to pack than the page to draw
                 DestinationWidth = (uint)Math.Max(1, page.Size.Width * scale),
                 DestinationHeight = (uint)Math.Max(1, page.Size.Height * scale),
             };

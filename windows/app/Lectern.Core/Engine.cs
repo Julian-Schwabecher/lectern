@@ -24,7 +24,9 @@ public sealed partial class Engine : IEngine, IDisposable
     readonly Lock _gate = new();
     readonly CancellationTokenSource _closing = new();
     readonly Timer _timer;
-    int _polling;
+    FileSystemWatcher? _told;
+    long _polled;
+    int _polling, _soon;
 
     IReadOnlyList<Job> _jobs = [];
     readonly Dictionary<string, string> _retryProblems = [];
@@ -44,7 +46,39 @@ public sealed partial class Engine : IEngine, IDisposable
         (_paths, _settings, _children, _lecternExe) = (paths, settings, children, lecternExe);
         _settings.Changed += OnSettings;
         Poll();
-        _timer = new Timer(_ => Poll(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
+        _timer = new Timer(_ => { Volatile.Write(ref _soon, 0); Listen(); Poll(); }, null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
+        Listen();
+    }
+
+    /// <summary>Hears of what a pass writes as it happens: the lecture at hand, and its end. The timer finds the rest, and all of
+    /// it where Windows tells nothing.</summary>
+    void Listen()
+    {
+        if (Closing || _told is not null) return;
+        FileSystemWatcher? watcher = null;
+        try
+        {
+            if (!Directory.Exists(_paths.Caches())) return;   // the first pass makes it
+            watcher = new(_paths.Caches()) { NotifyFilter = NotifyFilters.FileName };   // each file is put in place under its name
+            foreach (var name in new[] { "*.job", "*.status", "agent-*.json" }) watcher.Filters.Add(name);
+            watcher.Created += (_, _) => Soon();
+            watcher.Deleted += (_, _) => Soon();
+            watcher.Renamed += (_, _) => Soon();
+            watcher.Error += (_, _) => Interlocked.Exchange(ref _told, null)?.Dispose();   // the timer makes another
+            watcher.EnableRaisingEvents = true;
+            if (Interlocked.CompareExchange(ref _told, watcher, null) is not null) watcher.Dispose();
+            if (Closing) Interlocked.Exchange(ref _told, null)?.Dispose();
+        }
+        catch (Exception e) when (e is ArgumentException || Files.IsBusy(e)) { watcher?.Dispose(); }
+    }
+
+    /// <summary>A look in a moment, for some steps write several files at once, and at most two looks a second.</summary>
+    void Soon()
+    {
+        if (Interlocked.Exchange(ref _soon, 1) == 1) return;
+        var wait = Math.Clamp(500 - (Environment.TickCount64 - Interlocked.Read(ref _polled)), 30, 500);
+        try { _timer.Change(TimeSpan.FromMilliseconds(wait), TimeSpan.FromSeconds(2)); }
+        catch (ObjectDisposedException) { }
     }
 
     /// <summary>Ends a running download or command and waits a few seconds for it. A draft pass goes on: it is a
@@ -60,6 +94,7 @@ public sealed partial class Engine : IEngine, IDisposable
         {
             if (Closing) return;
             _closing.Cancel();   // ends the processes, through what each command registered
+            Interlocked.Exchange(ref _told, null)?.Dispose();
             _later?.Dispose();
             _awake?.Dispose();
             _awake = null;
@@ -74,10 +109,11 @@ public sealed partial class Engine : IEngine, IDisposable
 
     // MARK: what the passes are doing
 
-    /// <summary>Reads the files again. A timer does this every 2 seconds.</summary>
+    /// <summary>Reads the files again. A timer does this every 2 seconds, and sooner when a pass has written something.</summary>
     public void Poll()
     {
         if (Closing || Interlocked.Exchange(ref _polling, 1) == 1) return;
+        Interlocked.Exchange(ref _polled, Environment.TickCount64);
         try
         {
             var paths = Now;
@@ -116,8 +152,9 @@ public sealed partial class Engine : IEngine, IDisposable
         var caches = paths.Caches();
         foreach (var (file, gate) in new[] { ("meeting-transcriber.job", DraftLock), ("meeting-transcriber-nightly.job", NightLock) })
         {
-            // A run that was killed leaves its file, so it counts only while its pass runs.
-            if (!Held(Path.Combine(caches, gate)) || Files.ReadObject(Path.Combine(caches, file)) is not { } job) continue;
+            // A run that was killed leaves its file, so it counts only while its pass runs. The lock comes second: to ask for it is to
+            // have it for a moment, and a pass that starts in that moment would take it for another one at work.
+            if (!File.Exists(Path.Combine(caches, file)) || Files.ReadObject(Path.Combine(caches, file)) is not { } job || !Held(Path.Combine(caches, gate))) continue;
             if (Text(job, "name") is not { Length: > 0 } name) continue;
             name = DisplayName(name);
             busy.Add(name);
@@ -250,14 +287,25 @@ public sealed partial class Engine : IEngine, IDisposable
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    static string? ReadLiveDraft(LecternPaths paths)
+    (string File, DateTime Written, long Length, string? Words)? _liveRead;
+
+    string? ReadLiveDraft(LecternPaths paths)
     {
-        var file = Path.Combine(paths.Meetings, "live-draft.json");
+        var file = new FileInfo(Path.Combine(paths.Meetings, "live-draft.json"));
         // One that has not moved for minutes is left from a recording that is over. It gets a new stretch every 90 s.
-        if (!File.Exists(file) || DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromMinutes(5)) return null;
-        if (Files.ReadObject(file) is not { } live || live["complete"]?.GetValueKind() == JsonValueKind.True) return null;
-        var words = string.Join(" ", (live["words"] as JsonArray ?? []).Select(w => Text(w as JsonObject, "text")).OfType<string>());
-        return words.Length > 0 ? words : null;
+        if (!file.Exists) return null;
+        var age = DateTime.UtcNow - file.LastWriteTimeUtc;
+        if (age > TimeSpan.FromMinutes(5)) return null;
+        // Hours of words take long to read, and between two stretches they are the same.
+        if (_liveRead is { } had && had.File == file.FullName && had.Written == file.LastWriteTimeUtc && had.Length == file.Length) return had.Words;
+        _liveRead = null;
+        if (Files.ReadObject(file.FullName) is not { } live) return null;
+        var words = live["complete"]?.GetValueKind() == JsonValueKind.True ? ""
+            : string.Join(" ", (live["words"] as JsonArray ?? []).Select(w => Text(w as JsonObject, "text")).OfType<string>());
+        var read = words.Length > 0 ? words : null;
+        // Another version can have the same time on a disk that counts in steps of two seconds, so a new file is read again.
+        if (age > TimeSpan.FromSeconds(3)) _liveRead = (file.FullName, file.LastWriteTimeUtc, file.Length, read);
+        return read;
     }
 
     // MARK: starting passes

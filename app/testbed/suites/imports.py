@@ -860,3 +860,72 @@ out(subprocess.run(sys.argv[2:], capture_output=True, text=True, timeout=20).ret
     same((said, catalog(box), box.files(box.inbox)), (0, [], ["Talk.lectern-import.json", "Talk.vtt"]), "exit code, lectures, and the Inbox while the other has it")
     box.pipeline(env=SETTINGS)
     same((catalog(box), box.files(box.inbox)), (["Talk.md"], []), "lectures, and the Inbox afterwards")
+
+
+@case("imports", "word-files-at-once")
+def word_files_at_once(box: Box):
+    "Several Word files are converted at the same time, each keeps its own words, and one that can't be read takes no other with it."
+    export = files(box, {f"Week {n}.docx": "x" for n in range(6)} | {"notes.txt": "Week 1: nothing"})
+    said = box.python("""
+import threading, types
+import import_transfer as it
+running, together = [], threading.Event()
+def convert(cmd, **_):   # goes on when a second one has been started meanwhile
+    name = Path(cmd[-1]).stem
+    running.append(name)
+    if len(running) > 1:
+        together.set()
+    if not together.wait(20):
+        raise SystemExit("one after the other")
+    if name == "Week 3":
+        raise PermissionError(13, "Permission denied")
+    return types.SimpleNamespace(stdout=b"" if name == "Week 5" else f"Jane Doe: This is {name}.\\n\\nBen Li: Yes.\\n".encode())
+it.subprocess = types.SimpleNamespace(run=convert)
+paths = sorted(Path(sys.argv[1]).iterdir())
+it._read_ahead(paths)
+kept = sorted(Path(path).name for path, *_ in it._read)
+def alone(cmd, **_):
+    if "Week 3" in cmd[-1]:
+        raise PermissionError(13, "Permission denied")
+    return types.SimpleNamespace(stdout=b"")
+it.subprocess = types.SimpleNamespace(run=alone)
+plan = it.preview([Path(sys.argv[1])])
+out([kept, [(x["title"], it.doc_text(Path(x["transcript"]))) for x in plan["lectures"]], [(x["name"], x.get("why")) for x in plan["unmatched"]]])
+""", export)
+    weeks = [0, 1, 2, 4]
+    same(said, [[f"Week {n}.docx" for n in weeks], [[f"Week {n}", f"Jane Doe: This is Week {n}.\n\nBen Li: Yes.\n"] for n in weeks] + [["Week 5", ""]],
+                [["Week 3.docx", "it cannot be read: Permission denied"], ["notes.txt", None]]], "what was read at once, the lectures, and the rest")
+
+
+@case("imports", "many-to-pair")
+def many_to_pair(box: Box):
+    "The work for each lecture does not grow with their number: twice as many take about twice the work, in the preview and with a full Inbox."
+    box.draft_model = False   # nothing is transcribed here
+    said = box.python("""
+import import_transfer as it
+count = {}
+def counted(name):
+    was = getattr(it, name)
+    def call(*a, **k):
+        count[name] = count.get(name, 0) + 1
+        return was(*a, **k)
+    setattr(it, name, call)
+counted("sort_out"), counted("split_title")
+answer = []
+for many in (30, 60):
+    export, inbox = Path(sys.argv[1]) / f"export {many}", Path(sys.argv[1]) / f"Inbox {many}"
+    export.mkdir(), inbox.mkdir()
+    for n in range(many):   # Teams puts the start into the recording's name alone
+        (export / f"Statics {n}-20260925_141000-Meeting Recording.mp4").write_bytes(b"x")
+        (export / f"Statics {n}.vtt").write_text(f"WEBVTT\\n\\n00:00:01.000 --> 00:00:04.000\\n<v Jane Doe>This is {n}.</v>\\n")
+        (inbox / f"Statics {n}-20260925_141000-Meeting Recording.mp4").write_bytes(b"another")
+    count.clear()
+    report = it.import_to_inbox([export], inbox)
+    pairs = [(Path(x["audio"]).name, Path(x["transcript"]).read_text().split("This is ")[1].split(".")[0]) for x in report["landed"]]
+    answer.append([dict(count), sorted(pairs) == sorted((f"Statics {n}-20260925_141000-Meeting Recording (2).mp4", str(n)) for n in range(many)), len(list(inbox.iterdir()))])
+out(answer)
+""", box.root)
+    same([x[1:] for x in said], [[True, 30 + 3 * 30], [True, 60 + 3 * 60]], "each recording with its transcript under the next number, and the files in the Inbox")
+    for what in ("sort_out", "split_title"):
+        few, many = (x[0][what] for x in said)
+        expect(many < 2.5 * few, f"{what} was called {few} times for 30 lectures and {many} times for 60")

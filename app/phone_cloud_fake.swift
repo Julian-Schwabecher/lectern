@@ -1075,6 +1075,38 @@ private final class PhoneLinkTests: @unchecked Sendable {
         check(!libraryIsReadable(root), "one with a folder that can't be listed can't: its classes would be missed")
         chmod(root.appendingPathComponent("Processed/Calculus").path, 0o755)
         check(!libraryIsReadable(root.appendingPathComponent("nowhere")), "nor one that is gone")
+
+        // What is kept of the library between two looks
+        let library = PhoneLibrary(), calculus = root.appendingPathComponent("Processed/Calculus"), slot = calculus.appendingPathComponent("a.slot.json")
+        var reads = 0, now = Date()
+        func look() -> [String]? {
+            library.recordings(root, now: now, read: { reads += 1; return libraryRecordings(root: $0) })?.map { "\($0.url.lastPathComponent) \($0.sidecar["class"] ?? "")" }.sorted()
+        }
+        same([look(), look()], [["a.m4a "], ["a.m4a "]], "the recordings")
+        same(reads, 1, "are read once while no file changes")
+        put(#"{"class": "One"}"#, slot)
+        same(look(), ["a.m4a One"], "a new side file is seen")
+        var old = stat(); stat(slot.path, &old)
+        put(#"{"class": "Two"}"#, slot)
+        utimes(slot.path, [timeval(tv_sec: old.st_mtimespec.tv_sec, tv_usec: 0), timeval(tv_sec: old.st_mtimespec.tv_sec, tv_usec: 0)])
+        same(look(), ["a.m4a Two"], "and one that changed and is as long and as old as before")
+        put("x", root.appendingPathComponent("Inbox/b.m4a"))
+        same(look(), ["a.m4a Two", "b.m4a "], "a new recording is seen")
+        try? FileManager.default.removeItem(at: root.appendingPathComponent("Inbox/b.m4a"))
+        same(look(), ["a.m4a Two"], "and one that is gone")
+        reads = 0
+        _ = look(); now += PhoneLibrary.longest + 1; _ = look(); _ = look()
+        same(reads, 1, "after an hour they are read again")
+        chmod(calculus.path, 0)
+        same(look(), nil, "a folder that can't be listed says nothing, also when it was read before")
+        chmod(calculus.path, 0o755)
+        let other = folder.appendingPathComponent("elsewhere.json")
+        put(#"{"class": "One"}"#, other)
+        try? FileManager.default.removeItem(at: slot)
+        try? FileManager.default.createSymbolicLink(at: slot, withDestinationURL: other)
+        same(look(), ["a.m4a One"], "a side file behind a link is read")
+        put(#"{"class": "Two"}"#, other)
+        same(look(), ["a.m4a Two"], "and read each time, because what changes there is not seen")
     }
 
     func classTimes() {

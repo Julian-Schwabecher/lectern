@@ -117,7 +117,9 @@ public sealed class Player : IPlayer
             if (!File.Exists(file)) { Fail(mine, Missing); return; }
             var stored = await global::Windows.Storage.StorageFile.GetFileFromPathAsync(Path.GetFullPath(file));
             if (mine != load) return;
-            var player = new Media { AutoPlay = false };
+            // The first one of a day loads much of Windows' media code, and the window would stand still for half a second.
+            var player = await Task.Run(() => new Media { AutoPlay = false });
+            if (mine != load) { player.Dispose(); return; }
             media = player;
             player.CommandManager.IsEnabled = false;   // no system media controls
             // Windows calls these from threads of its own.

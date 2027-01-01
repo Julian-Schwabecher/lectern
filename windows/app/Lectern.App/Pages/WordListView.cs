@@ -17,7 +17,12 @@ public sealed class WordListView : StackPanel
     private readonly TextBlock wrong = Ui.Text("", "Quiet", "SystemFillColorCriticalBrush"), none = Ui.Text("No word matches.", "Quiet");
     private readonly StackPanel find = new() { Margin = new(0, 12, 0, 0) };
     private readonly StackPanel rows = new() { Margin = new(0, 12, 0, 0) };
-    private readonly List<(TextBlock? Head, Border Card, List<(FrameworkElement Row, int At)> Rows)> groups = [];
+    private sealed class Line { public required FrameworkElement Row; public required WordEntry Entry; public int At; public bool Open; }
+    private sealed record Group(TermSource Source, TextBlock? Head, Border Card, List<Line> Lines) { public UIElementCollection Parts => ((StackPanel)Card.Child).Children; }
+    private readonly List<Group> groups = [];
+    /// <summary>So many rows are made already. The first are more than fit below the fields above them. The rest of a long list
+    /// follows a moment later, a few at a time, so that the class is there at once.</summary>
+    private int made = 15;
     private int editing = -1;
     private TextBox? editWord, editHeard;
 
@@ -40,8 +45,28 @@ public sealed class WordListView : StackPanel
             box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Add(); } };
             box.TextChanged += (_, _) => changed();
         }
-        filter.TextChanged += (_, _) => Filter();
-        Fill();
+        filter.TextChanged += (_, _) => { if (filter.Text.Trim() != "") Whole(); Filter(); };
+        Rows();
+        Loaded += (_, _) => More();
+    }
+
+    private void More()
+    {
+        if (made >= list.Words.Count) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (!IsLoaded || made >= list.Words.Count) return;
+            made += 30;
+            Rows();
+            More();
+        }, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private void Whole()
+    {
+        if (made >= list.Words.Count) return;
+        made = int.MaxValue;
+        Rows();
     }
 
     /// <summary>Something is typed that is not on the list yet.</summary>
@@ -130,24 +155,8 @@ public sealed class WordListView : StackPanel
 
     private void Fill(int focus = -1, string button = "")
     {
-        var words = list.Words;
-        find.Visibility = words.Count > Many ? Visibility.Visible : Visibility.Collapsed;
-        rows.Children.Clear();
-        groups.Clear();
-        var sources = words.Select((entry, at) => (Entry: entry, At: at)).GroupBy(w => w.Entry.Source).OrderBy(g => g.Key != TermSource.Hand).ThenBy(g => g.Key).ToList();
-        foreach (var source in sources)
-        {
-            // A list that is all typed by hand needs no heading.
-            var head = sources.Count == 1 && source.Key == TermSource.Hand ? null
-                : Ui.Text(source.Key switch { TermSource.Syllabus => "From the syllabus and course files", TermSource.Canvas => "From Canvas documents", _ => "Typed by hand" }, "Quiet").With(new(0, groups.Count == 0 ? 0 : 16, 0, 6));
-            var made = source.Select(w => (Row: Row(w.Entry, w.At), w.At)).ToList();
-            var card = Ui.Card([.. made.Select(m => m.Row)]);
-            if (head is not null) rows.Children.Add(head);
-            rows.Children.Add(card);
-            groups.Add((head, card, made));
-        }
-        if (groups.Count == 0) rows.Children.Add(Ui.Text("No words yet. Add the names it gets wrong.", "Quiet"));
-        Filter();
+        made = int.MaxValue;
+        Rows();
         if (focus < 0) return;
         Dispatcher.BeginInvoke(() =>
         {
@@ -157,17 +166,75 @@ public sealed class WordListView : StackPanel
         }, System.Windows.Threading.DispatcherPriority.Input);
     }
 
+    /// <summary>Brings the rows in line with the list. Those that say the same stay: a long list takes a while to make.</summary>
+    private void Rows()
+    {
+        var words = list.Words;
+        find.Visibility = words.Count > Many ? Visibility.Visible : Visibility.Collapsed;
+        var sources = words.Select((entry, at) => (Entry: entry, At: at)).GroupBy(w => w.Entry.Source).OrderBy(g => g.Key != TermSource.Hand).ThenBy(g => g.Key).ToList();
+        // A list that is all typed by hand needs no heading.
+        var headed = sources.Count != 1 || sources[0].Key != TermSource.Hand;
+        if (groups.Count == 0 || groups.Count > sources.Count || groups.Where((g, i) => g.Source != sources[i].Key || (g.Head is not null) != headed).Any())
+        {
+            rows.Children.Clear();
+            groups.Clear();
+        }
+        var left = made;
+        for (var i = 0; i < sources.Count && left > 0; i++)
+        {
+            if (i == groups.Count)
+            {
+                var head = !headed ? null
+                    : Ui.Text(sources[i].Key switch { TermSource.Syllabus => "From the syllabus and course files", TermSource.Canvas => "From Canvas documents", _ => "Typed by hand" }, "Quiet").With(new(0, i == 0 ? 0 : 16, 0, 6));
+                groups.Add(new(sources[i].Key, head, Ui.Card(), []));
+                if (head is not null) rows.Children.Add(head);
+            }
+            var these = sources[i].Take(left).ToList();
+            left -= these.Count;
+            Bring(groups[i], these);
+            if (groups[i].Card.Parent is null) rows.Children.Add(groups[i].Card);   // with its rows: one look through the tree, not one for each
+        }
+        if (groups.Count == 0) rows.Children.Add(Ui.Text("No words yet. Add the names it gets wrong.", "Quiet"));
+        Filter();
+    }
+
+    /// <summary>Only what lies between the rows that stay at the top and those at the bottom is made anew.</summary>
+    private void Bring(Group group, List<(WordEntry Entry, int At)> now)
+    {
+        var (lines, parts) = (group.Lines, group.Parts);   // a divider lies between two rows, so the row i is the part 2i
+        bool Same(Line had, (WordEntry Entry, int At) w) => !had.Open && w.At != editing && had.Entry.Word == w.Entry.Word && had.Entry.Heard.SequenceEqual(w.Entry.Heard);
+        int top = 0, end = 0;
+        while (top < lines.Count && top < now.Count && Same(lines[top], now[top])) top++;
+        while (end < lines.Count - top && end < now.Count - top && Same(lines[^(end + 1)], now[^(end + 1)])) end++;
+        for (var i = lines.Count - end - 1; i >= top; i--)
+        {
+            parts.RemoveAt(i * 2);
+            if (parts.Count > 0) parts.RemoveAt(Math.Max(0, i * 2 - 1));
+            lines.RemoveAt(i);
+        }
+        for (var i = top; i < now.Count - end; i++)
+        {
+            var line = Row(now[i].Entry, now[i].At);
+            if (i > 0) parts.Insert(i * 2 - 1, Ui.Line());
+            parts.Insert(i * 2, line.Row);
+            if (i == 0 && parts.Count > 1) parts.Insert(1, Ui.Line());
+            lines.Insert(i, line);
+        }
+        for (var i = 0; i < lines.Count; i++) lines[i].At = now[i].At;
+    }
+
     /// <summary>The buttons below an element, also before it is drawn.</summary>
     internal static IEnumerable<Button> Buttons(DependencyObject top) =>
         LogicalTreeHelper.GetChildren(top).OfType<DependencyObject>().SelectMany(child => child is Button b ? [b] : Buttons(child));
 
-    private FrameworkElement Row(WordEntry entry, int at)
+    private Line Row(WordEntry entry, int at)
     {
-        if (at == editing)
+        var made = new Line { Row = null!, Entry = entry, At = at, Open = at == editing };   // a row above it can go, so it is asked where it is
+        if (made.Open)
         {
             editWord = new TextBox { Text = entry.Word }.Named($"Right word of {entry.Word}");
             editHeard = new TextBox { Text = string.Join(", ", entry.Heard) }.Named($"How {entry.Word} was misheard");
-            var buttons = Ui.Across(8, Ui.Button("Done", () => Done(), "AccentButtonStyle"), Ui.Button("Cancel", () => Close(at)));
+            var buttons = Ui.Across(8, Ui.Button("Done", () => Done(), "AccentButtonStyle"), Ui.Button("Cancel", () => Close(made.At)));
             buttons.HorizontalAlignment = HorizontalAlignment.Right;
             var open = new StackPanel { Margin = new(16, 12, 16, 12), Children = { Fields(Field("Right word", editWord), Field("Misheard as (comma separated)", editHeard), new Border()), buttons.With(new(0, 8, 0, 0)) } };
             foreach (var box in new[] { editWord, editHeard })
@@ -176,22 +243,23 @@ public sealed class WordListView : StackPanel
                 box.KeyDown += (_, e) =>
                 {
                     if (e.Key == Key.Enter) { e.Handled = true; Done(); }
-                    if (e.Key == Key.Escape) { e.Handled = true; Close(at); }
+                    if (e.Key == Key.Escape) { e.Handled = true; Close(made.At); }
                 };
             }
             var first = editWord;
             first.Loaded += (_, _) => { first.Focus(); first.SelectAll(); };
-            open.Tag = entry;
-            return open;
+            made.Row = open;
+            return made;
         }
-        var line = new Grid { ColumnDefinitions = { new(), new() { Width = GridLength.Auto }, new() { Width = GridLength.Auto } }, Margin = new(16, 8, 8, 8), Tag = entry };
+        var line = new Grid { ColumnDefinitions = { new(), new() { Width = GridLength.Auto }, new() { Width = GridLength.Auto } }, Margin = new(16, 8, 8, 8) };
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 12, 0) };
         text.Children.Add(Ui.Text(entry.Word));
         if (entry.Heard.Count > 0) text.Children.Add(Ui.Text("Misheard as " + string.Join(", ", entry.Heard), "Quiet"));
         line.Children.Add(text);
-        line.Children.Add(Ui.IconButton(Icons.Edit, $"Edit {entry.Word}", () => Edit(at)).At(1));
-        line.Children.Add(Ui.IconButton(Icons.Delete, $"Remove {entry.Word}", () => Remove(at)).At(2));
-        return line;
+        line.Children.Add(Ui.IconButton(Icons.Edit, $"Edit {entry.Word}", () => Edit(made.At)).At(1));
+        line.Children.Add(Ui.IconButton(Icons.Delete, $"Remove {entry.Word}", () => Remove(made.At)).At(2));
+        made.Row = line;
+        return made;
     }
 
     /// <summary>Rows are hidden, not made again, so typing stays quick.</summary>
@@ -199,13 +267,14 @@ public sealed class WordListView : StackPanel
     {
         var query = filter.Text.Trim();
         var all = 0;
-        foreach (var (head, card, made) in groups)
+        foreach (var group in groups)
         {
+            var (_, head, card, made) = group;
             var shown = 0;
-            var lines = ((StackPanel)card.Child).Children;   // a line lies between two rows
+            var lines = group.Parts;   // a line lies between two rows
             for (var i = 0; i < made.Count; i++)
             {
-                var entry = (WordEntry)made[i].Row.Tag;
+                var entry = made[i].Entry;
                 var fits = made[i].At == editing || query == "" || find.Visibility != Visibility.Visible
                     || entry.Heard.Append(entry.Word).Any(w => w.Contains(query, StringComparison.CurrentCultureIgnoreCase));
                 made[i].Row.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;

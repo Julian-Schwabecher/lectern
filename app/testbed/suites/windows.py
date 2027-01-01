@@ -13,6 +13,7 @@ import shlex
 import subprocess
 import sys
 import time
+import zipfile
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -495,6 +496,39 @@ def calendar_refused(box: Box):
     same([today[today.index("Schedule") + 1:][:2], schedule[:2]], [closed, closed], "what Today and Schedule say")
 
 
+@case("windows", "schedule-calendar-refused-later")
+def calendar_refused_later(box: Box):
+    "Access to the calendar that is taken away or given in System Settings shows on Today and Schedule. macOS is not asked on the main thread."
+    access = box.write("access", "allowed")
+    again = ["close-main", "open-window", "wait 1500", "page Today"]
+    dumps = drive(box, f"shell rm -r '{box.home}/.config/google-calendar-mcp'", "open-window", "page Today", "wait 1500", "dump today-before",
+                  f"shell echo refused > '{access}'", *again, "dump today-refused", "page Schedule", "dump schedule-refused",
+                  f"shell echo allowed > '{access}'", *again, "dump today-after", "page Schedule", "dump schedule-after",
+                  env={"LECTERN_TEST_CALENDAR_ACCESS": access})
+    says = {name: [line for line in page(dump) if "calendar" in line.lower() and ("macOS" in line or "can't" in line)] for name, dump in dumps.items()}
+    same({name: len(lines) for name, lines in says.items()},
+         {"today-before": 0, "today-refused": 2, "schedule-refused": 2, "today-after": 0, "schedule-after": 0}, "how many lines say that it is refused")
+    same(says["today-refused"], ["Lectern can't read your calendar", "macOS doesn't allow it. Change that in System Settings → Privacy & Security → "
+                                 "Calendars, or add a timetable."], "what Today says")
+    same(set((box.root / "access.asked").read_text().split()), {"behind"}, "where macOS was asked")
+
+
+@case("windows", "schedule-calendar-refused-with-classes")
+def calendar_refused_with_classes(box: Box):
+    "With classes that were read before, Schedule says beside them where they are from, and follows access that is taken away or given."
+    access = box.write("access", "allowed")
+    start = time.time() + 86400 - 978307200
+    box.json("work/classes.json", [{"start": start, "end": start + 3000, "course": "MATH101", "kind": "lecture", "room": "Hall 1", "className": "Calculus"}])
+    again = ["close-main", "open-window", "wait 1500"]
+    dumps = drive(box, f"shell rm -r '{box.home}/.config/google-calendar-mcp'", "timetable", "open-window", "page Schedule", "wait 1500", "dump before",
+                  f"shell echo refused > '{access}'", *again, "dump refused", "page Today", "page Schedule", "dump second-visit",
+                  f"shell echo allowed > '{access}'", *again, "dump after", env={"LECTERN_TEST_CALENDAR_ACCESS": access})
+    closed = "The Calendar app, but macOS doesn't let Lectern read it"
+    same({name: said(dump, "Class times from") for name, dump in dumps.items()},
+         {"before": "Calendar", "refused": closed, "second-visit": closed, "after": "Calendar"}, "where the class times are from")
+    same(set((box.root / "access.asked").read_text().split()), {"behind"}, "where macOS was asked")
+
+
 @case("windows", "schedule-in-a-break")
 def in_a_break(box: Box):
     "With a calendar that has no class in the next two weeks, Today says so. It does not ask for a timetable."
@@ -707,6 +741,16 @@ def dictionary_lists(box: Box):
                  "Hand-edited word list", "derivative: dee ex", "Hessian", "Physics", "No terms yet", *about], "Dictionary")
 
 
+@case("windows", "dictionary-kept-between-refreshes")
+def dictionary_kept(box: Box):
+    "Dictionary is left alone while nothing in it changed, and shows a word list that was edited and a language that was picked."
+    calc = box.write("meetings/Vocab/Calculus.txt", "@match: Calc, MATH101\nJacobian\n")
+    dumps = drive(box, "page Dictionary", "hold-page", "page General", "page Dictionary", "same-page", f"shell echo Hessian >> '{calc}'",
+                  "page General", "page Dictionary", "new-page", "dump edited", "hold-page", "choose Language = French", "new-page", "dump french")
+    expect("Hessian" in page(dumps["edited"]), f"the new word is not there: {page(dumps['edited'])}")
+    expect("French" in page(dumps["french"]), f"the language is not there: {page(dumps['french'])}")
+
+
 @case("windows", "dictionary-empty")
 def dictionary_empty(box: Box):
     "Without a class, Dictionary says how to get one and has no button that would do nothing."
@@ -732,6 +776,33 @@ def dictionary_refresh(box: Box):
     same([page(dumps[text])[-1] for text in says], says, "messages")
     same(words.read_text(), mine + "# from: Canvas documents\nWronskian\n", "the word list")
     same(other.read_text(), "@match: PHYS110\nLaplacian\n", "the other class's list")
+
+
+def deck(path: Path, slides: dict[int, str]) -> Path:
+    """A PowerPoint file with these slides, in this order in the archive."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as z:
+        for n, line in slides.items():
+            z.writestr(f"ppt/slides/slide{n}.xml", f"<p:sld><a:p><a:r><a:t>{line}</a:t></a:r></a:p></p:sld>")
+    return path
+
+
+@case("windows", "dictionary-documents")
+def dictionary_documents(box: Box):
+    "The slides of a PowerPoint file are read in their order up to a gap, a damaged file is passed over, and a document that changed is read again."
+    course = box.meetings / "Canvas/Calculus"
+    deck(course / "deck.pptx", {n: f"{w} theorem" for n, w in zip((10, 2, 1, *range(3, 10), 12), ("Jacobian", "Wronskian", "Hessian", *(f"Filler{n}" for n in range(7)), "Curl"))})
+    (course / "broken.pptx").write_bytes(b"PK no archive")
+    (course / "notes.txt").write_text("Stokes\n")
+    newer = box.write("newer.txt", "Laplacian\n")
+    words = box.write("meetings/Vocab/Calculus.txt", "@match: Calc\nJacobian\nStokes\nLaplacian\nCurl\n")
+    dumps = drive(box, "page Dictionary", "dump before", f"shell cp {newer} '{course}/notes.txt'", "page General", "page Dictionary", "dump after",
+                  "click Refresh from documents", "until 10 Calculus: 10 new words.")
+    listed = lambda d: page(d, "Canvas documents")   # noqa: E731
+    same([listed(dumps[n]) for n in ("before", "after")], [["Jacobian", "Stokes", "Hand-edited word list", "Laplacian", "Curl"],
+                                                          ["Jacobian", "Laplacian", "Hand-edited word list", "Stokes", "Curl"]], "where the words are from")
+    same([line for line in words.read_text().splitlines() if line.endswith("theorem")],
+         ["Hessian theorem", "Wronskian theorem", *(f"Filler{n} theorem" for n in range(7)), "Jacobian theorem"], "the new words, slide by slide")
 
 
 # ---------------------------------------------------------------- Integrations
@@ -2045,6 +2116,27 @@ def search_words(box: Box):
     same(dumps["accent"]["found"], ["B«é»zier’s naïve cafe\u0301 one two three four five six seven eight derivative’s"], "é")
     same(dumps["frac"]["found"], ["…The rate $\\«frac»{d}{dx} x^2$ is a derivative"], "frac")
     same(dumps["none"]["found"], [], "a semicolon")
+
+
+@case("windows", "search-marks-the-page")
+def search_marks(box: Box):
+    "A search marks each match in the open lecture, and the formulas of a turn that says it where the page has maths. The page goes to the first one, near the start, far down or at the end."
+    turns = [{"speaker": "Instructor", "start": n * 10, "end": n * 10 + 9, "text": f"Turn {n} goes on with the same thing."} for n in range(400)]
+    turns[0]["text"] = "Turn 0 has the Serum and the serum."
+    turns[5]["text"] = "Turn 5 says x squared and then plus."
+    turns[6]["text"] = "Turn 6 says squared alone."
+    turns[300]["text"] = "Turn 300 has the theorem."
+    turns[399]["text"] = "Turn 399 has the corollary."
+    box.json(f"{LIMITS}.json", {"engine": "cohere-asr", "duration": 4000, "turns": turns})
+    dumps = drive(box, "page Lectures", "open-lecture 0", "search serum", "dump serum", "search squared", "dump squared", "search x squared", "dump formula",
+                  "search ^2", "dump latex", "search theorem", "dump theorem", "search corollary", "dump corollary", "search nowhere", "dump nowhere")
+    same({n: dumps[n]["marked"] for n in dumps}, {
+        "serum": ["Serum", "serum"], "squared": ["x\u00b2", "squared"], "formula": ["x\u00b2"], "latex": ["x\u00b2"],
+        "theorem": ["theorem"], "corollary": ["corollary"], "nowhere": []}, "what is marked")
+    same(dumps["serum"]["readerTop"], "", "the line at the top for a match near the start")
+    for name, turn in (("theorem", 300), ("corollary", 399)):
+        top = re.search(r"Turn (\d+)", dumps[name]["readerTop"] or "")
+        expect(top and turn - 25 < int(top[1]) < turn, f"the page for {name}, in turn {turn}, starts at {dumps[name]['readerTop']!r}")
 
 
 @case("windows", "search-while-reading")

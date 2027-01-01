@@ -10,20 +10,43 @@ namespace Lectern.App;
 public sealed class AccountLooks(Dispatcher window, WindowState state) : IAccountLooks
 {
     static readonly double[] Speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
+    // While several changes come together: each is saved at once, and the window is drawn again once, after the last.
+    bool together, redraws;
 
     /// <summary>Not for ever: a window that is stuck must not hold up the account, and Lectern may be ending.</summary>
     public T Alone<T>(Func<T> work)
     {
-        if (window.CheckAccess()) return work();
+        if (window.CheckAccess()) return Together(work);
         T made = default!;
         // The first exception is the one that counts, not that of the dispatcher around it.
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? failed = null;
         window.Invoke(() =>
         {
-            try { made = work(); } catch (Exception e) { failed = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e); }
+            try { made = Together(work); } catch (Exception e) { failed = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e); }
         }, DispatcherPriority.Normal, default, TimeSpan.FromSeconds(30));
         failed?.Throw();
         return made;
+    }
+
+    T Together<T>(Func<T> work)
+    {
+        if (together) return work();
+        together = true;
+        try { return work(); }
+        finally
+        {
+            var drawn = redraws;
+            together = redraws = false;
+            if (drawn) ClassColours.Repaint();
+        }
+    }
+
+    /// <summary>A colour or an icon is in `state` now.</summary>
+    bool Marked()
+    {
+        state.Save();
+        if (together) redraws = true; else ClassColours.Repaint();
+        return true;
     }
 
     public Dictionary<string, string> Read()
@@ -45,15 +68,17 @@ public sealed class AccountLooks(Dispatcher window, WindowState state) : IAccoun
         {
             var i = value.ValueKind == JsonValueKind.String ? Array.FindIndex(ClassColours.Palette, p => p.Name == value.GetString()) : -1;
             if (i < 0) return false;
-            ClassColours.Set(name["colour:".Length..], i);
-            return true;
+            var cls = name["colour:".Length..];
+            state.ClassColours[cls] = i;
+            state.AutomaticColours.Remove(cls);
+            return Marked();
         }
         if (name.StartsWith("icon:"))
         {
             var icon = value.ValueKind == JsonValueKind.String ? ClassIcons.Groups.SelectMany(g => g).FirstOrDefault(x => x.Symbol == value.GetString()) : null;
             if (icon is null && value.ValueKind != JsonValueKind.Null) return false;
-            ClassIcons.Set(name["icon:".Length..], icon);
-            return true;
+            state.ClassIcons[name["icon:".Length..]] = icon?.Symbol ?? ClassMarks.NoIcon;
+            return Marked();
         }
         switch (name)
         {

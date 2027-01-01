@@ -31,6 +31,8 @@ struct TranscriptTurn {
     var own: String { label.isEmpty ? speaker : label }
 }
 
+/// When the words of a turn were said: one WordTimes over all of them. With an attribute for each word a long lecture is slow
+/// to open and to copy.
 let transcriptTimeKey = NSAttributedString.Key("lecternTime")
 let transcriptSpeakerKey = NSAttributedString.Key("lecternSpeaker")
 let transcriptTurnKey = NSAttributedString.Key("lecternTurn")
@@ -41,6 +43,40 @@ let transcriptBlockKey = NSAttributedString.Key("lecternBlock")
 let transcriptRawKey = NSAttributedString.Key("lecternRaw")
 /// A line from Lectern to the reader above the transcript. It is not copied.
 let transcriptNoticeKey = NSAttributedString.Key("lecternNotice")
+
+/// The words of a turn in the order they stand on the page, each with its place in the whole text and when it was said.
+final class WordTimes: NSObject {
+    private(set) var words: [(start: Double, range: NSRange)] = []
+
+    /// Two pieces with one time and nothing between them are one: a formula and the comma after it.
+    func add(_ range: NSRange, _ start: Double) {
+        guard range.length > 0 else { return }
+        if let last = words.last, NSMaxRange(last.range) == range.location, last.start == start {
+            words[words.count - 1].range.length += range.length
+        } else { words.append((start, range)) }
+    }
+
+    /// The word at a place. Nil between two words.
+    func index(at place: Int) -> Int? {
+        var lo = 0, hi = words.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if words[mid].range.location <= place { lo = mid + 1 } else { hi = mid }
+        }
+        return lo > 0 && NSLocationInRange(place, words[lo - 1].range) ? lo - 1 : nil
+    }
+
+    func time(at place: Int) -> Double? { index(at: place).map { words[$0].start } }
+
+    /// The word at a place, with those that touch it: some languages have no spaces.
+    func stretch(at place: Int) -> NSRange? {
+        guard let i = index(at: place) else { return nil }
+        var from = i, to = i
+        while from > 0, NSMaxRange(words[from - 1].range) == words[from].range.location { from -= 1 }
+        while to + 1 < words.count, NSMaxRange(words[to].range) == words[to + 1].range.location { to += 1 }
+        return NSUnionRange(words[from].range, words[to].range)
+    }
+}
 
 func jsonSeconds(_ any: Any?) -> Double? {
     if let d = any as? Double { return d }
@@ -867,7 +903,7 @@ private func sentenceAsks(_ sentence: [Substring]) -> Bool {
     if askVerbs.contains(first) { return !(first == "have" && ["a", "an", "the", "fun"].contains(second)) }
     if askNots.contains(first) { return askSubjects.contains(second) }
     let all = words.joined(separator: " ")
-    if askPhrases.contains(where: { all.contains($0) }) { return true }
+    if askPhrases.contains(where: { holds(all, $0) }) { return true }
     return words.count >= 4 && all.hasSuffix(" right") && !["all right", "that's right", "that is right"].contains { all.hasSuffix($0) }
 }
 
@@ -889,81 +925,68 @@ final class TranscriptBlock: NSObject {
     init(_ color: NSColor) { self.color = color }
 }
 
-func turnAttributes(_ turn: TranscriptTurn, kind: String, time: Double? = nil) -> [NSAttributedString.Key: Any] {
-    var attrs: [NSAttributedString.Key: Any] = [
-        transcriptSpeakerKey: turn.speaker,
-        transcriptTurnKey: NSNumber(value: turn.start),
-        transcriptKindKey: kind,
-    ]
-    if let time { attrs[transcriptTimeKey] = NSNumber(value: time) }
-    return attrs
+func turnAttributes(_ turn: TranscriptTurn, kind: String) -> [NSAttributedString.Key: Any] {
+    [transcriptSpeakerKey: turn.speaker, transcriptTurnKey: NSNumber(value: turn.start), transcriptKindKey: kind]
 }
 
 /// Spoken text of a turn: each word carries its start time when the recording can be played.
 /// When the turn has maths, formulas are shown as notation and keep the first spoken word's time.
 func addTurnSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
-                   body: [NSAttributedString.Key: Any], timed: Bool) {
-    let speech = body.merging(turnAttributes(turn, kind: "speech")) { _, new in new }
+                   body: [NSAttributedString.Key: Any], timed: Bool) -> WordTimes {
+    var speech = body.merging(turnAttributes(turn, kind: "speech")) { _, new in new }
+    let said = WordTimes(), from = out.length
+    if timed { speech[transcriptTimeKey] = said }
     if !turn.mathSpans.isEmpty {
         let tokens = turn.text.split(whereSeparator: \.isWhitespace)
         let mathFont = NSFont.systemFont(ofSize: (body[.font] as? NSFont)?.pointSize ?? 14)
         var mathAttrs = speech
         mathAttrs[.font] = NSFontManager.shared.convert(mathFont, toHaveTrait: .italicFontMask)
         addTurnMathSpeech(out, turn, tokens: tokens, times: timed ? wordStarts(turn, count: tokens.count, unclear: tokens.first == "[unclear]") : [],
-                          speech: speech, math: mathAttrs, timed: timed)
-        return
+                          speech: speech, math: mathAttrs, said: timed ? said : nil)
+        return said
     }
-    // Added whole, with the times set on it after: adding every word by itself takes three times as long.
-    let said = NSMutableAttributedString(string: turn.text, attributes: speech)
+    out.append(NSAttributedString(string: turn.text, attributes: speech))
     if timed {
         let words = wordRanges(turn.text, turn.language)
         let unclear = words.first?.length == 9 && turn.text.drop(while: \.isWhitespace).hasPrefix("[unclear]")
         for (word, start) in zip(words, wordStarts(turn, count: words.count, unclear: unclear)) {
-            said.addAttribute(transcriptTimeKey, value: NSNumber(value: start), range: word)
+            said.add(NSRange(location: from + word.location, length: word.length), start)
         }
     }
-    out.append(said)
+    return said
 }
 
 /// Maths turn: spoken words stay the seek targets; each formula is one notation run.
 func addTurnMathSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
                        tokens: [Substring], times: [Double],
                        speech: [NSAttributedString.Key: Any], math: [NSAttributedString.Key: Any],
-                       timed: Bool) {
+                       said: WordTimes?) {
     var i = 0
     var si = 0
     let spans = turn.mathSpans
     // The words between two formulas are added together. Their length is counted along: asking a long text
     // with one accent in it for its length reads it from the start.
-    var said = "", length = 0, starts: [(at: NSRange, time: Double)] = []
+    var words = "", length = out.length
     func addWords() {
-        let words = NSMutableAttributedString(string: said, attributes: speech)
-        for s in starts { words.addAttribute(transcriptTimeKey, value: NSNumber(value: s.time), range: s.at) }
-        out.append(words)
-        said = ""
-        length = 0
-        starts = []
+        out.append(NSAttributedString(string: words, attributes: speech))
+        words = ""
     }
     while i < tokens.count {
-        if i > 0 { said += " "; length += 1 }
+        if i > 0 { words += " "; length += 1 }
         if si < spans.count, spans[si].from == i, spans[si].to <= tokens.count {
             addWords()
             let sp = spans[si]
-            var attrs = math
-            if timed, i < times.count {
-                attrs[transcriptTimeKey] = NSNumber(value: times[i])
-            } else if timed {
-                attrs[transcriptTimeKey] = NSNumber(value: turn.start)
-            }
-            out.append(mathNotation(sp.latex, attrs))
-            if let punct = tokens[sp.to - 1].last, ".,;:!?".contains(punct) { out.append(NSAttributedString(string: String(punct), attributes: attrs)) }
+            out.append(mathNotation(sp.latex, math))
+            if let punct = tokens[sp.to - 1].last, ".,;:!?".contains(punct) { out.append(NSAttributedString(string: String(punct), attributes: math)) }
+            said?.add(NSRange(location: length, length: out.length - length), i < times.count ? times[i] : turn.start)
+            length = out.length
             i = sp.to
             si += 1
             continue
         }
         let token = tokens[i].utf16.count
-        if timed, i < times.count { starts.append((NSRange(location: length, length: token), times[i])) }
-        said += tokens[i]
+        if i < times.count { said?.add(NSRange(location: length, length: token), times[i]) }
+        words += tokens[i]
         length += token
         i += 1
     }
@@ -1002,6 +1025,7 @@ func copiedTranscript(_ attr: NSAttributedString, range: NSRange) -> String? {
             plain += text
             return
         }
+        func time(_ place: Int) -> Double? { (attrs[transcriptTimeKey] as? WordTimes)?.time(at: place) }
         sawTagged = true
         flushPlain()
         let thisKind = attrs[transcriptKindKey] as? String ?? "speech"
@@ -1010,10 +1034,10 @@ func copiedTranscript(_ attr: NSAttributedString, range: NSRange) -> String? {
             speaker = who
             turnStart = start
             kind = thisKind == "header" ? (who == "Mark" ? "mark" : "speech") : thisKind
-            stamp = (attrs[transcriptTimeKey] as? NSNumber)?.doubleValue ?? start
+            stamp = time(sub.location) ?? start
         }
         if thisKind == "header" { return }
-        if speech.isEmpty, let t = (attrs[transcriptTimeKey] as? NSNumber)?.doubleValue { stamp = t }
+        if speech.isEmpty, let t = time(sub.location) { stamp = t }
         if thisKind == "mark" { kind = "mark" }
         speech += attrs[transcriptRawKey] as? String ?? text
     }
@@ -1100,6 +1124,7 @@ func transcriptAttributed(_ doc: TranscriptDoc, showingNotes: Bool) -> NSAttribu
 func renderTranscript(_ doc: TranscriptDoc, showingNotes: Bool, size: CGFloat = 15) -> RenderedTranscript {
     let out = NSMutableAttributedString()
     var anchors: [TranscriptAnchor] = []
+    var timedTurns: [WordTimes] = []
     let bodyFont = NSFont.systemFont(ofSize: size)
     let italic = NSFontManager.shared.convert(bodyFont, toHaveTrait: .italicFontMask)
     let stampFont = NSFont.monospacedDigitSystemFont(ofSize: max(10, size - 4), weight: .regular)
@@ -1125,9 +1150,7 @@ func renderTranscript(_ doc: TranscriptDoc, showingNotes: Bool, size: CGFloat = 
     }
     func done() -> RenderedTranscript {
         var words: [(start: Double, range: NSRange)] = []
-        out.enumerateAttribute(transcriptTimeKey, in: NSRange(location: 0, length: out.length)) { value, range, _ in
-            if let t = (value as? NSNumber)?.doubleValue { words.append((t, range)) }
-        }
+        for turn in timedTurns { words += turn.words }
         return RenderedTranscript(text: out, anchors: anchors, words: words.sorted { $0.start < $1.start })
     }
 
@@ -1235,7 +1258,7 @@ func renderTranscript(_ doc: TranscriptDoc, showingNotes: Bool, size: CGFloat = 
         }
         add(clockStamp(turn.start), stampText(turn.start, spoken).merging(header) { _, new in new })
         add("\t", body.merging(header) { _, new in new })
-        addTurnSpeech(out, turn, body: body, timed: doc.audio != nil)
+        timedTurns.append(addTurnSpeech(out, turn, body: body, timed: doc.audio != nil))
         if isStudent(turn.own) {
             out.addAttribute(transcriptBlockKey, value: TranscriptBlock(studentColor.withAlphaComponent(0.09)),
                              range: NSRange(location: start, length: out.length - start))
@@ -1593,19 +1616,13 @@ final class TranscriptTextView: NSTextView {
 
     private func time(at point: NSPoint) -> Double? {
         guard let range = wordRange(at: point) else { return nil }
-        return (textStorage?.attribute(transcriptTimeKey, at: range.location, effectiveRange: nil) as? NSNumber)?.doubleValue
+        return (textStorage?.attribute(transcriptTimeKey, at: range.location, effectiveRange: nil) as? WordTimes)?.time(at: range.location)
     }
 
     private func wordRange(at point: NSPoint) -> NSRange? {
         guard let index = characterIndex(at: point), let textStorage, index < textStorage.length,
               covered.map({ !NSLocationInRange(index, $0) }) ?? true else { return nil }
-        guard textStorage.attribute(transcriptTimeKey, at: index, effectiveRange: nil) != nil else { return nil }
-        var start = index, end = index
-        while start > 0, textStorage.attribute(transcriptTimeKey, at: start - 1, effectiveRange: nil) != nil { start -= 1 }
-        while end + 1 < textStorage.length, textStorage.attribute(transcriptTimeKey, at: end + 1, effectiveRange: nil) != nil {
-            end += 1
-        }
-        return NSRange(location: start, length: end - start + 1)
+        return (textStorage.attribute(transcriptTimeKey, at: index, effectiveRange: nil) as? WordTimes)?.stretch(at: index)
     }
 
     private func characterIndex(at point: NSPoint) -> Int? {
@@ -1641,9 +1658,10 @@ func selftestTranscript(_ json: URL, _ out: URL) {
     }
     let attr = transcriptAttributed(doc, showingNotes: false)
     var timed: [String] = []
-    attr.enumerateAttribute(transcriptTimeKey, in: NSRange(location: 0, length: attr.length)) { value, range, _ in
-        guard let time = (value as? NSNumber)?.doubleValue else { return }
-        timed.append(String(format: "%.2f ", time) + (attr.string as NSString).substring(with: range))
+    var turns = Set<ObjectIdentifier>()   // one is over several runs when its turn has formulas
+    attr.enumerateAttribute(transcriptTimeKey, in: NSRange(location: 0, length: attr.length)) { value, _, _ in
+        guard let times = value as? WordTimes, turns.insert(ObjectIdentifier(times)).inserted else { return }
+        timed += times.words.map { String(format: "%.2f ", $0.start) + (attr.string as NSString).substring(with: $0.range) }
     }
     lines.append("timed-runs \(timed.count)")
     lines.append("timed\t\(timed.joined(separator: " | "))")

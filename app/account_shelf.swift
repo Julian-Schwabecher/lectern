@@ -49,7 +49,9 @@ final class LecternShelf: AccountShelf, @unchecked Sendable {
     static let settingsSynced = Notification.Name("LecternSettingsSynced")
 
     private let place: ShelfPlace
-    var listLimit: TimeInterval = 900, limit: TimeInterval = 300, restsAfter: TimeInterval = 300   // the self-test shortens them
+    var listLimit: TimeInterval = 900, limit: TimeInterval = 300   // the self-test shortens them
+    /// Well under the time between two looks, so that Python's memory is not held from one to the next.
+    var restsAfter: TimeInterval = 60
     private let helperLock = NSLock()
     private var helper: ShelfHelper?
     private var sent = 0
@@ -178,9 +180,12 @@ final class LecternShelf: AccountShelf, @unchecked Sendable {
         }
         var environment = place.environment()
         environment["MEETINGS_DIR"] = meetings
-        environment["PYTHONDONTWRITEBYTECODE"] = "1"    // nothing may be written into the signed app
+        // It starts at each look when nothing was asked in between. quick_start.py keeps the compiled copies outside the signed app. Without
+        // that file nothing may be written beside the script.
+        let arguments = quickStart(place.script)
+        environment["PYTHONDONTWRITEBYTECODE"] = arguments.count > 1 ? nil : "1"
         do {
-            return try ShelfHelper(python: python, script: place.script, environment: environment, meetings: meetings, log: place.log)
+            return try ShelfHelper(python: python, arguments: arguments, environment: environment, meetings: meetings, log: place.log)
         } catch {
             throw AccountError.other("The part of Lectern that reads your lectures could not be started.")
         }
@@ -433,10 +438,10 @@ private final class ShelfHelper {
 
     var pid: pid_t { process.processIdentifier }
 
-    init(python: String, script: URL, environment: [String: String], meetings: String, log: URL?) throws {
+    init(python: String, arguments: [String], environment: [String: String], meetings: String, log: URL?) throws {
         self.meetings = meetings
         process.executableURL = URL(fileURLWithPath: python)
-        process.arguments = [script.path, "--serve"]
+        process.arguments = arguments + ["--serve"]
         process.environment = environment
         process.standardInput = input
         process.standardOutput = output
@@ -760,6 +765,12 @@ func accountShelfSelftest(_ folder: URL) -> Int32 {
         guard let inA else { return }
         check("it is written into the other folder", try shelfB.write(inA, over: nil))
         check("it reads the same there", try shelfB.read(ref) == inA)
+
+        let compiled = cachesDir.appendingPathComponent("meeting-transcriber-python")
+        check("it starts from a compiled copy in the caches",
+              fm.enumerator(atPath: compiled.path)?.contains { ($0 as? String)?.contains("account_shelf.") == true } == true)
+        check("nothing compiled is beside the script",
+              try fm.contentsOfDirectory(atPath: pipelineDir.path).allSatisfy { $0 != "__pycache__" && !$0.hasSuffix(".pyc") })
 
         let pid = shelfA.helperPID!
         kill(pid, SIGKILL)

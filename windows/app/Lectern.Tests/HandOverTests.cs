@@ -85,6 +85,16 @@ public sealed class HandOverTests : IDisposable
     }
 
     [Fact]
+    public async Task The_list_does_not_read_again_what_the_library_has_read()
+    {
+        var path = Lecture("Calculus/2026-09-08 09.10 Calculus – Limits", ["A limit is a promise."], more: j => j["id"] = "limits");
+        var library = await box.Open();
+        library.Search("promise");   // what is read ahead is read by now
+        using var held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.Equal("limits", HandOver.Rows(library.Lectures, box.Paths, "Calculus").Single().Id);
+    }
+
+    [Fact]
     public async Task Picks_name_what_was_left_out_and_one_file_per_lecture()
     {
         Term();

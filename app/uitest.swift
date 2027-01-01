@@ -390,6 +390,7 @@ extension App {
     private func runUItestSteps(_ steps: [String], window: StatusWindow, out: URL) -> [String: Any] {
         var log: [[String: Any]] = []
         var problems: [String] = []
+        var held: NSView?
         for (i, raw) in steps.enumerated() {
             let started = CFAbsoluteTimeGetCurrent()
             let cpuStarted = clock()
@@ -591,6 +592,15 @@ extension App {
                 window.fillNow(readPipelineStatus())
                 RunLoop.current.run(until: Date().addingTimeInterval(0.06))
                 window.recordings.uitestFinishSearch()
+            case "level-picture":
+                if let wrong = levelPictures() { problems.append(wrong) }
+            case "record-item":
+                note = window.uitestRecordItem()
+            case "hold-page":
+                held = window.uitestPageTop()
+            case "same-page", "new-page":
+                // Whether the page is still the one of `hold-page`, or was built again since.
+                if (held === window.uitestPageTop()) != (cmd == "same-page") { problems.append("the page was \(cmd == "same-page" ? "" : "not ")built again") }
             default:
                 let (said, problem) = filmStep(cmd, arg, status: window, out: out) ?? uitestControl(cmd, arg, window: window.window, out: out)
                 note = said
@@ -798,6 +808,12 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         guard let reader = views.lazy.compactMap({ $0 as? TranscriptTextView }).first, let top = reader.topLine() else { return "" }
         let text = reader.string as NSString
         return text.substring(from: top.at).components(separatedBy: .newlines).first.map { String($0.prefix(60)) } ?? ""
+    }
+
+    /// What the search marked on the page, from the top.
+    func marked() -> [String] {
+        guard let reader = views.lazy.compactMap({ $0 as? TranscriptTextView }).first else { return [] }
+        return reader.foundRanges.map { (reader.string as NSString).substring(with: $0) }
     }
 
     switch cmd {
@@ -1012,7 +1028,7 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         let windows = roots.map { ["title": $0.window?.title ?? "", "text": uitestTexts($0, without: sidebar + [card].compactMap { $0 }).joined(separator: "\n")] }
         writeJSON(["windows": windows, "sidebar": list(status?.uitestSidebar), "card": uitestTexts(card).joined(separator: "\n"),
                    "reader": views.lazy.compactMap { $0 as? NSTextView }.first?.string ?? "", "rows": rows(), "list": list(table), "found": found(),
-                   "readerTop": readerTop(), "playing": status?.uitestPlaying() ?? false, "player": status?.uitestPlayerTime() ?? -1,
+                   "readerTop": readerTop(), "marked": marked(), "playing": status?.uitestPlaying() ?? false, "player": status?.uitestPlayerTime() ?? -1,
                    "dialogs": uitestDialogs, "controls": uitestControls(uitestViews(roots.first))],
                   to: out.appendingPathComponent("\(arg.isEmpty ? "dump" : arg).dump.json"))
         return ("", nil)
@@ -1111,4 +1127,49 @@ private func uitestContrast(_ field: NSTextField) -> Double {
         ratio = (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
     return ratio
+}
+
+/// The sound level keeps its bars and moves them. Here next to each bar drawn on its own, in every look, at two scales and through changes of
+/// the width, as a resize does it: what differs first, or nil.
+private func levelPictures() -> String? {
+    func pixels(_ size: NSSize, _ scale: CGFloat, _ look: NSAppearance.Name, _ drawing: () -> Void) -> [UInt8] {
+        let w = Int((size.width * scale).rounded(.up)), h = Int(size.height * scale)
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let data = c.data else { return [] }
+        c.scaleBy(x: scale, y: scale)
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+        NSAppearance(named: look)?.performAsCurrentDrawingAppearance(drawing)
+        return Array(UnsafeRawBufferPointer(start: data, count: w * h * 4))
+    }
+    let view = LevelView(frame: NSRect(x: 0, y: 0, width: 300, height: 40))
+    for heard in [0, 90, 300, 700] {
+        while view.levels.count < min(heard, 600) { view.add(Float(view.levels.count * 37 % 71) - 66) }
+        if heard > 600 { for k in 0..<100 { view.add(Float(k * 29 % 67) - 63) } }
+        for look in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua] {
+            for width in [3, 404, 611.5, 903.3] as [CGFloat] {
+                if heard == 0 { view.clear() }
+                for scale in [1, 2] as [CGFloat] {
+                    view.frame.size.width = width
+                    let size = view.bounds.size, count = Int(size.width / LevelView.step)
+                    for moved in [false, true] {   // as it is first drawn at this size, and after another bar came
+                        if moved { view.add(-30) }
+                        let plain = pixels(size, scale, look) {
+                            for i in 0..<count {
+                                let level = i < view.levels.count ? view.levels[view.levels.count - 1 - i] : 0
+                                LevelView.shade(i, of: count, heard: i < view.levels.count).setFill()
+                                NSBezierPath(roundedRect: LevelView.place(i, level, in: size), xRadius: LevelView.bar / 2, yRadius: LevelView.bar / 2).fill()
+                            }
+                        }
+                        let kept = pixels(size, scale, look) { view.draw(view.bounds) }
+                        guard kept.count == plain.count, !kept.isEmpty else { return "no picture of the sound level" }
+                        let off = zip(plain, kept).map { abs(Int($0) - Int($1)) }.max() ?? 0
+                        if off > 1 { return "the sound level differs by \(off) of 255 from its bars: \(view.levels.count) bars, \(look.rawValue), \(width) wide, scale \(scale), moved \(moved)" }
+                    }
+                }
+            }
+        }
+    }
+    return nil
 }

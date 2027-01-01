@@ -114,7 +114,11 @@ internal static partial class TimetableText
     }
 
     /// <summary>The first time or time range on the line: "14:00-15:00", "2:00 PM", "9am-11am", "10 AM - 10:50 AM", "2-3pm", "1100-1215".</summary>
-    internal static ClockSpan? ClockSpan(string text)
+    internal static ClockSpan? ClockSpan(string text) => clocks.Has(text, out var found) ? (ClockSpan?)found : (ClockSpan?)clocks.Keep(text, FindClockSpan(text));
+
+    static readonly Answers<object?> clocks = new();
+
+    static ClockSpan? FindClockSpan(string text)
     {
         var line = ColonTimes(text);
         (Span Range, Hm? Start)? plain = null;
@@ -338,6 +342,16 @@ internal static partial class TimetableText
     /// of "MWF 205 SCI" need the `course` of the line, and count when they are not that and the line has no other day. Where days stand `behind` every
     /// time of a list, what follows them is a room.</summary>
     internal static List<(Span Range, List<int> Days)> WeekdaySpans(string line, bool alone = true, bool underDay = false, bool behind = false, string? course = null)
+    {
+        if (course is not null) return FindWeekdaySpans(line, alone, underDay, behind, course);
+        var answers = weekdays[(alone ? 1 : 0) + (underDay ? 2 : 0) + (behind ? 4 : 0)];
+        if (!answers.Has(line, out var found)) found = answers.Keep(line, FindWeekdaySpans(line, alone, underDay, behind, null));
+        return new((List<(Span Range, List<int> Days)>)found!);   // some who ask add to it
+    }
+
+    static readonly Answers<object?>[] weekdays = [new(), new(), new(), new(), new(), new(), new(), new()];
+
+    static List<(Span Range, List<int> Days)> FindWeekdaySpans(string line, bool alone, bool underDay, bool behind, string? course)
     {
         var spans = new List<(Span Range, List<int> Days)>();
         var numbered = new List<(Span Range, List<int> Days)>();

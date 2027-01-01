@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import time
+import unicodedata
 
 from bed import APP, CACHE, PARSER, Box, Known, case, expect, load_json, photo_reader, same
 
@@ -158,6 +159,8 @@ def big_and_odd_files(box: Box):
         # "Total ........ 100 points": a pattern that can take such a line apart in many ways tries them all.
         "lines of dots": "MATH 101 MWF 9:00-9:50\n" + "\n".join(f"{word} {sign * 60} 100 points" for word in ("Total", "Credits: 3", "Fall 2026", "Page")
                                                                  for sign in (".", ". ", "-", "_", "*", "/", ",", "1.", "1 ", "2026-", "2026 ", "Fall ", "a ", "A1 ", "Mon ")),
+        # A web page keeps the blanks of its source before each line. A pattern that can begin at any of them tries the whole line from each.
+        "a page with wide margins": "MATH 101 MWF 9:00-9:50\n" + "\n".join(" " * 3000 + f"Notes for part {i} of the outline, to be read before the lecture" for i in range(150)),
         # Each line that can be a room asks what stands under the lines beside it, and the word lists are asked for every one.
         "a thousand lines like Topic 4": "MATH 101\nMWF 9:00 AM - 9:50 AM\n" + "".join(f"Topic {1 + i % 9}\n" for i in range(1000)) + "TR 11:00 AM - 12:15 PM\n",
         "a thousand codes under a time": "MATH 101\nMWF 9:00 AM - 9:50 AM\n" + "".join(f"KIN {100 + i % 800}\n" for i in range(1000)),
@@ -170,6 +173,16 @@ def big_and_odd_files(box: Box):
         if what == "a thousand empty rows":
             same(len(read.split("\n")), 18, "classes in a week, from a table with a thousand empty rows")
     same({what: seconds for what, seconds in slow.items() if seconds > 15}, {}, "seconds, where it took more than 15")
+
+
+@case("parser", "accents-written-two-ways", timeout=120)
+def accents_written_two_ways(box: Box):
+    "An accent is one character or a letter and a mark. What was read in a line written the one way is not taken for the same line written the other way, where all places are others."
+    text = "MATH 101 Séance élégante é MWF 9:00-9:50"     # the time last, so that a place of the longer line is none of the shorter one
+    both = [unicodedata.normalize(form, text) for form in ("NFD", "NFC")]
+    alone = [readings(box, [one])[0] for one in both]
+    same([len(read.split("\n")) for read in alone], [3, 3], "classes in a week")
+    same(readings(box, both + both[::-1]), alone + alone[::-1], "the same timetables, read after each other")
 
 
 @case("parser", "lists-names", timeout=120)
