@@ -46,7 +46,7 @@ public sealed partial class LecternServices : IDisposable
         Recorder = new Recorder(paths, devices, _window, Encoder(paths), _schedule,
             () => _settings.Current.MicrophoneId, where: () => PathsOf.Resolve(_settings.Current.MeetingsFolder))
         {
-            BitRate = () => SoundQuality.BitRate(_settings.Current.AudioQuality), Keys = Keys, Softened = Softened(paths),
+            BitRate = () => SoundQuality.BitRate(_settings.Current.AudioQuality), Keys = Keys, Softened = Softened(paths), PluggedIn = () => !Watching.OnBattery(),
         };
         _library = new Library(paths, new RecycleBin(), _children);
         _engine = new Engine(paths, _settings, _children, _exe);

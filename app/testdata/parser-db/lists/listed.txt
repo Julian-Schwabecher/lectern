@@ -1649,3 +1649,61 @@ SPANISH 1 SPAN 1411 TR 11:00 AM - 12:15 PM
 -----
 MWF 9:00-9:50 PHYS2425 [Physics] @ ?
 TR 11:00-12:15 SPAN1411 [Spanish] @ ?
+=====
+## A class named C++ has no code, and its name is no pattern
+word lists: C++ = C++
+C++ MWF 9:00-9:50 Hall 1130
+-----
+MWF 9:00-9:50 C++ @ Hall 1130
+=====
+## A class named C++, with its place behind its name
+word lists: C++ = C++
+Mon 10:00-10:50 C++ Hall 1130
+-----
+M 10:00-10:50 C++ @ Hall 1130
+=====
+## A class whose nickname is C#
+word lists: C Sharp = C#
+C# MWF 9:00-9:50 Hall 1130
+-----
+MWF 9:00-9:50 C Sharp @ Hall 1130
+=====
+## A class whose nickname is F*
+word lists: F star = F*
+F* MWF 9:00-9:50 Hall 1130
+-----
+MWF 9:00-9:50 F star @ Hall 1130
+=====
+## A class with a letter in brackets
+word lists: Stats (A) = Stats (A)
+Stats (A) MWF 9:00-9:50 Hall 1130
+-----
+MWF 9:00-9:50 Stats (A) @ Hall 1130
+=====
+## A class whose nickname ends with a backslash
+word lists: Back = C\
+C\ MWF 9:00-9:50 Hall 1130
+-----
+MWF 9:00-9:50 Back @ Hall 1130
+=====
+## Three classes that are no patterns
+word lists: C++ = C++; C Sharp = C#; Stats (A) = Stats (A)
+C++ MWF 9:00-9:50 Hall 1130
+Stats (A) TR 9:00-9:50 Hall 1140
+C# F 11:00-11:50 Hall 1150
+-----
+MWF 9:00-9:50 C++ @ Hall 1130
+TR 9:00-9:50 Stats (A) @ Hall 1140
+F 11:00-11:50 C Sharp @ Hall 1150
+=====
+## A name in square brackets is not read as a class
+word lists: [Lab] = [Lab]
+[Lab] MWF 9:00-9:50 Hall 1130
+-----
+-
+=====
+## A backslash alone is not read as a class
+word lists: Lone = \
+\ MWF 9:00-9:50 Hall 1130
+-----
+-

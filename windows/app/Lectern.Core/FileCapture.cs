@@ -74,19 +74,15 @@ public sealed class FileDevices(string file) : ISoundDevices
 }
 
 /// <summary>ffmpeg makes the m4a, as on the Mac: AAC, one channel, in the quality of Settings.</summary>
-public sealed class FfmpegEncoder(Func<string> ffmpeg, IChildProcesses? children = null, Func<int>? bitRate = null) : ISoundEncoder
+public sealed partial class FfmpegEncoder(Func<string> ffmpeg, IChildProcesses? children = null, Func<int>? bitRate = null) : ISoundEncoder
 {
     public bool ToM4a(string wav, string m4a, CancellationToken stop)
     {
         var tool = ffmpeg();
         if (Path.IsPathRooted(tool) && !File.Exists(tool)) return false;
-        var info = new ProcessStartInfo(tool) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardInput = true };
-        // ignore_length: the header of a recording that was cut off can be behind what is in the file.
-        foreach (var a in new[] { "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-ignore_length", "1", "-f", "wav", "-i", wav,
-            "-map", "0:a:0", "-c:a", "aac", "-b:a", $"{(bitRate?.Invoke() ?? 96_000) / 1000}k", "-ac", "1", "-movflags", "+faststart", "-f", "mp4", m4a }) info.ArgumentList.Add(a);
         try
         {
-            using var p = Process.Start(info)!;
+            using var p = Process.Start(Start(tool, wav, m4a, Rate))!;
             children?.Adopt(p);
             var said = p.StandardError.ReadToEndAsync(CancellationToken.None);
             using (stop.Register(() => { try { p.Kill(); } catch (InvalidOperationException) { } })) p.WaitForExit();

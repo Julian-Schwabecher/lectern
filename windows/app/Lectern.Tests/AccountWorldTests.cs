@@ -107,7 +107,7 @@ sealed class WorldPc : IDisposable
         Account = new(new(Paths, new AccountSecretFiles(Paths.Support, new Backwards()), (looks, file) => Shelf = NewShelf(looks, file))
         {
             Busy = () => Records, Times = new(3600, 3600, 0.1),
-            Server = (config, secrets) => new AccountClient(config, secrets, patience: 5),
+            Server = (config, secrets) => new AccountClient(config, secrets),   // as long as the app waits: with 5 s a busy test machine looked like no server
         });
         Account.Begin(Window);
     }
