@@ -24,6 +24,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -33,6 +34,33 @@ NO_ANSWER, DISK_FULL, NO_CARD = 75, 28, 4
 # 2.1 GB as a download and 3.5 GB unpacked (December 2026), and both are there for a moment.
 NEEDED = 6_500_000_000
 QUIET = {"creationflags": 0x08000000} if WINDOWS else {}  # no console window
+
+
+# What pip would install, chosen by pip itself but not downloaded: its own --dry-run fetches every package whole. Runs in the
+# new venv, so its pip is the one that our Python brings along.
+WHICH = """
+import json, sys
+from concurrent.futures import ThreadPoolExecutor
+from pip._internal.commands.install import InstallCommand
+
+class Which(InstallCommand):
+    def run(self, options, args):
+        session = self.get_default_session(options)
+        finder = self._build_package_finder(options, session)
+        needs = [n for n in self.get_requirements(args, options, finder, session) if n.match_markers()]
+        with ThreadPoolExecutor(8) as pool:  # the finder keeps the answers
+            list(pool.map(finder.find_all_candidates, [n.name for n in needs]))
+        files = []
+        for need in needs:
+            link = finder.find_requirement(need, upgrade=False).link
+            files.append({"name": link.filename, "url": link.url_without_fragment, "listed": need.hash_options.get("sha256", []),
+                          "sha256": link.hash if link.hash_name == "sha256" else None})
+        with open(options.json_report_file, "w", encoding="utf-8") as out:
+            json.dump(files, out)
+        return 0
+
+sys.exit(Which("install", "").main(sys.argv[1:]))
+"""
 
 
 class Problem(Exception):
@@ -72,8 +100,8 @@ def run(*command: object, **more) -> subprocess.CompletedProcess:
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **QUIET, **more)
 
 
-def pip(venv: Path, *args: object, step: str) -> None:
-    done = run(python_of(venv), "-X", "utf8", "-m", "pip", "--disable-pip-version-check", "--no-input", *args)
+def pip(venv: Path, *args: object, step: str, code: tuple[str, ...] = ("-m", "pip")) -> None:
+    done = run(python_of(venv), "-X", "utf8", *code, *args, "--disable-pip-version-check", "--no-input")
     if done.returncode == 0:
         return
     print(done.stdout[-4000:], flush=True)
@@ -152,20 +180,22 @@ def install(base: Path) -> None:
         print(made.stdout[-4000:], flush=True)
         raise Problem("could not make a venv")
 
-    # pip works out the list and names every file with its SHA-256; the files themselves are downloaded here, because
-    # pip starts a file of 2 GB over when it was stopped.
+    # pip says which file of every package fits; the files themselves are downloaded here, because pip starts a file of
+    # 2 GB over when it was stopped.
     report = wheels / "report.json"
-    pip(new, "install", "--dry-run", "--ignore-installed", "--only-binary", ":all:", "--quiet", "--report", report,
-        "-r", PACKAGES, step="work out the packages")
+    pip(new, "--only-binary", ":all:", "--quiet", "--report", report, "-r", PACKAGES, step="work out the packages",
+        code=("-c", WHICH))
     files = []
-    for item in json.loads(report.read_text("utf-8"))["install"]:
-        url = item["download_info"]["url"]
-        sha = item["download_info"].get("archive_info", {}).get("hashes", {}).get("sha256")
-        name = urllib.parse.unquote(Path(urllib.parse.urlparse(url).path).name)
+    for item in json.loads(report.read_text("utf-8")):
+        name, url, sha = item["name"], item["url"], item["sha256"]
         if not sha:
             raise Problem(f"the server names no SHA-256 for {name}")
+        if item["listed"] and sha not in item["listed"]:
+            raise Problem(f"the server has another {name} than the one in the list")
         files.append((name, url, sha))
-    sizes = {name: (wheels / name).stat().st_size if (wheels / name).exists() else size_of(url) for name, url, _ in files}
+    with ThreadPoolExecutor(8) as pool:
+        sizes = dict(pool.map(lambda file: (file[0], (wheels / file[0]).stat().st_size if (wheels / file[0]).exists()
+                                            else size_of(file[1])), files))
     total, before, told = sum(sizes.values()), 0, 0.0
     for name, url, sha in sorted(files):
         def tell(have: int) -> None:
