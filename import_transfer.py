@@ -1149,6 +1149,18 @@ def _read_words(path: Path) -> Words:
     return Words(raw, said, kind, clock or None)
 
 
+def _read_ahead(paths: list[Path]) -> None:
+    """Reads the Word files among these, several at once: almost all of the time is spent waiting for textutil, which is
+    started for each. What goes wrong is left for whoever reads that file next. Windows starts nothing for them."""
+    documents = [p for p in paths if p.suffix.lower() in (".docx", ".doc", ".rtf") and is_companion(p)]
+    if osdep.WINDOWS or len(documents) < 2:
+        return
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(min(8, os.cpu_count() or 4)) as pool:
+        for reading in [pool.submit(read_words, p) for p in documents]:
+            reading.exception()
+
+
 def doc_text(path: Path) -> str:
     """Plain text of a transcript sidecar."""
     return read_words(path).text
@@ -1647,6 +1659,7 @@ def _lecture(g: _Group, source: str) -> LectureDraft:
 def make_plan(export: Export, source: str = "auto") -> dict:
     """The lectures in an export, and what fits nowhere."""
     forced = source if source in SOURCES else "auto"
+    _read_ahead(export.files)
     detected = detect_source(export.files, forced)
     folders: dict[Path, list[Path]] = {}
     for p in export.files:
