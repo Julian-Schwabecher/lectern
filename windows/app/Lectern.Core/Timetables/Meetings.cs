@@ -125,7 +125,8 @@ internal static partial class TimetableText
         var digits = course[letters.Length..].TrimStart(' ');
         if (letters.Length > 0 && digits.Length > 0)
         {
-            var written = $@"\b{letters}(?:&|_[A-Z])?[ \t*-]?{digits}";
+            // A class without a code goes by its name here, such as "C++" or "Stats (A)".
+            var written = $@"\b{letters}(?:&|_[A-Z])?[ \t*-]?{Regex.Escape(digits)}";
             // "Math 101" can be the course, when it is nowhere in capitals.
             var places = Re(written).Matches(s).Select(m => new Span(m.Index, m.Length)).ToList();
             if (places.Count > 0) { s = Blanked(s, places); from = places[0].At; }

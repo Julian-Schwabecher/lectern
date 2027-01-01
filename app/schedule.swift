@@ -1080,7 +1080,8 @@ private func room(in line: String, course: String) -> String {
     var s = scrub(line), from = 0
     let letters = course.prefix { $0.isLetter }, digits = course.drop { $0.isLetter }.drop { $0 == " " }
     if !letters.isEmpty && !digits.isEmpty {
-        let written = "\\b\(letters)(?:&|_[A-Z])?[ \\t*-]?\(digits)"
+        // A class without a code goes by its name here, such as "C++" or "Stats (A)".
+        let written = "\\b\(letters)(?:&|_[A-Z])?[ \\t*-]?" + NSRegularExpression.escapedPattern(for: String(digits))
         // "Math 101" can be the course, when it is nowhere in capitals.
         let places = regex(written)?.matches(in: s, range: NSRange(location: 0, length: (s as NSString).length)).map(\.range) ?? []
         if let first = places.first { s = blanked(s, places); from = first.location }
@@ -5250,7 +5251,7 @@ private func isDigitClass(_ code: String) -> Bool { has(code, #"^[A-Z]+\d[A-Z]"#
 /// The places of a code in a text, "DH 2210" for DH2210.
 private func places(of code: String, in line: String) -> [NSRange] {
     let letters = subject(of: code), number = code.dropFirst(letters.count)
-    guard line.contains(number), let re = regex("(?<!\\w)\(letters)[ -]?\(number)(?!\\w)") else { return [] }
+    guard line.contains(number), let re = regex("(?<!\\w)\(letters)[ -]?\(NSRegularExpression.escapedPattern(for: String(number)))(?!\\w)") else { return [] }
     return re.matches(in: line, range: NSRange(location: 0, length: (line as NSString).length)).map(\.range)
 }
 
@@ -5601,7 +5602,7 @@ private func corrected(_ lectures: [ClassSlot], of text: String, by corrections:
     /// The timetable has this code itself, and not only a word list: "MATH 101", "math-101".
     func isWritten(_ code: String) -> Bool {
         let letters = code.prefix { $0.isLetter }
-        return has(whole, "(?i)(?<![A-Za-z])\(letters)[^A-Za-z0-9\\n]{0,4}\(code.dropFirst(letters.count))(?![0-9])")
+        return has(whole, "(?i)(?<![A-Za-z])\(letters)[^A-Za-z0-9\\n]{0,4}\(NSRegularExpression.escapedPattern(for: String(code.dropFirst(letters.count))))(?![0-9])")
     }
     for change in corrections {
         // On a journey the lectures of a calendar are at other hours, and those of a line at the same ones.
