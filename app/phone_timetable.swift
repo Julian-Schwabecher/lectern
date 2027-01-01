@@ -3,6 +3,7 @@
 //
 // Reading a calendar can take a minute and can fail, so no pass of the link waits for it: PhoneTimetableDesk reads, and a pass sends what is
 // known by then. As long as nothing is known, nothing is sent, and iCloud keeps what it has. "No classes" is only ever said when that is so.
+import CryptoKit
 import EventKit
 import Foundation
 
@@ -164,18 +165,57 @@ func phoneClassLists(root: URL = meetingsDir, vocab: URL = vocabDir) throws -> [
 // MARK: what this Mac has a recording of
 
 /// Whether every folder with recordings can be listed. A folder that can't would make each class in it a missed one.
-func libraryIsReadable(_ root: URL = meetingsDir) -> Bool {
-    let fm = FileManager.default
-    guard diskIsConnected(root), (try? fm.contentsOfDirectory(atPath: root.path)) != nil else { return false }
-    for name in ["Inbox", "Processed", "Failed", "Transcripts"] {
-        let folder = root.appendingPathComponent(name)
-        guard fm.fileExists(atPath: folder.path) else { continue }
-        var whole = true
-        guard let all = fm.enumerator(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles], errorHandler: { _, _ in whole = false; return false }) else { return false }
-        while all.nextObject() != nil {}
-        if !whole { return false }
+func libraryIsReadable(_ root: URL = meetingsDir) -> Bool { PhoneLibrary.look(root) != nil }
+
+/// The recordings of the folder, for the timetable. Reading all their names and side files is most of what a look of the link costs, and
+/// hardly ever has one changed since the last look.
+final class PhoneLibrary: @unchecked Sendable {
+    /// What `stat` says of every file there. `whole` is false where that does not say all: a link leads to files that are not looked at.
+    struct Look: Equatable { var digest = Data(), whole = true }
+
+    /// Also without a change they are read again after this long: a transcript can name a recording outside the folder.
+    static let longest: TimeInterval = 3600
+    private let lock = NSLock()
+    private var kept: (root: URL, zone: TimeZone, look: Look, read: Date, recordings: [LibraryRecording])?
+
+    /// nil: a folder can't be listed. Not for the main thread.
+    func recordings(_ root: URL, now: Date = Date(), read: (URL) -> [LibraryRecording] = { libraryRecordings(root: $0) }) -> [LibraryRecording]? {
+        lock.lock(); defer { lock.unlock() }
+        // Looked at before it is read: what changes meanwhile is another look the next time.
+        guard let look = Self.look(root) else { kept = nil; return nil }
+        // The time in a name is one in the time zone of this Mac.
+        if let kept, look.whole, kept.root == root, kept.zone == .current, kept.look == look, abs(now.timeIntervalSince(kept.read)) < Self.longest { return kept.recordings }
+        let found = read(root)
+        kept = (root, .current, look, now, found)
+        return found
     }
-    return true
+
+    /// nil: a folder can't be listed.
+    static func look(_ root: URL) -> Look? {
+        let fm = FileManager.default
+        guard diskIsConnected(root), (try? fm.contentsOfDirectory(atPath: root.path)) != nil else { return nil }
+        var hash = SHA256(), out = Look()
+        func add(_ path: String) {
+            var s = stat()
+            guard lstat(path, &s) == 0 else { out.whole = false; return }
+            if s.st_mode & S_IFMT == S_IFLNK { out.whole = false }
+            hash.update(data: Data(path.utf8))
+            // The flags say whether iCloud has taken the contents away.
+            for n in [Int64(s.st_ino), Int64(s.st_size), Int64(s.st_mtimespec.tv_sec), Int64(s.st_mtimespec.tv_nsec), Int64(s.st_ctimespec.tv_sec),
+                      Int64(s.st_ctimespec.tv_nsec), Int64(s.st_flags)] { withUnsafeBytes(of: n) { hash.update(bufferPointer: $0) } }
+        }
+        for name in ["Inbox", "Processed", "Failed", "Transcripts"] {
+            let folder = root.appendingPathComponent(name)
+            guard fm.fileExists(atPath: folder.path) else { continue }
+            add(folder.path)
+            var readable = true
+            guard let all = fm.enumerator(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles], errorHandler: { _, _ in readable = false; return false }) else { return nil }
+            while let file = all.nextObject() as? URL { add(file.path) }
+            if !readable { return nil }
+        }
+        out.digest = Data(hash.finalize())
+        return out
+    }
 }
 
 /// true: there is a recording. false: Missed lists it. Not in here: the class isn't over, or it was before Lectern or this folder was in use, or

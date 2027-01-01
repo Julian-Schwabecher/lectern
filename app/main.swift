@@ -3001,6 +3001,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return { try await readPhoneClassTimes(source, root: root, vocab: vocab, workDir: workDir) }
     }, failed: { appendLog("phone-link: keeping the timetable that was sent last (\($0.localizedDescription))") })
 
+    private let phoneLibrary = PhoneLibrary()
+
     /// nil on a Mac that never had class times. That is no empty timetable: nobody cleared one.
     private func phoneClassSource() -> PhoneClassSource? {
         if let up = loadUpload() { return .upload(up) }
@@ -3016,10 +3018,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let root = meetingsDir, vocab = vocabDir
         // One made just before a class can be of that one, and not of the class before it.
         let begun = times.slots.filter { $0.start < Date().addingTimeInterval(86_400) }
-        let scan = classScan(of: begun)
+        let scan = classScan(in: begun, now: Date()), library = phoneLibrary
         return {
             guard let lists = try? phoneClassLists(root: root, vocab: vocab) else { return nil }
-            let now = Date(), found = libraryIsReadable(root) ? scan() : ClassScan()
+            let now = Date(), found = library.recordings(root).map(scan) ?? ClassScan()
             return PhoneTimetableDraft(made: now, times: times, recorded: phoneRecorded(begun, found, now: now), classes: lists)
         }
     }
@@ -3638,14 +3640,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// What the week, Today and Missed need, taken now on the main thread. The closure reads the library and can run anywhere.
     private func classScan(of slots: [ClassSlot]? = nil, now: Date = Date()) -> () -> ClassScan {
-        let timetable = slots ?? timetableSlots()
-        if timetable.isEmpty { return { ClassScan() } }
+        let scan = classScan(in: slots ?? timetableSlots(), now: now)
+        return { scan(nil) }
+    }
+
+    /// With nil it reads the recordings itself.
+    private func classScan(in timetable: [ClassSlot], now: Date) -> ([LibraryRecording]?) -> ClassScan {
+        if timetable.isEmpty { return { _ in ClassScan() } }
         let first = UserDefaults.standard.object(forKey: "missedSince") == nil ? now
             : Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "missedSince"))
         let folder = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "folderSince"))   // long ago where it never changed
         let active: ActiveLecture? = isRecording && !notThisClass   // "New recording" made during a class is not a recording of it
             ? ActiveLecture(slot: recordingSlot, name: name, startedAt: startedAt ?? now) : nil
-        return { scanClasses(timetable: timetable, recordings: libraryRecordings(), now: now, since: first, folderSince: folder, active: active) }
+        return { scanClasses(timetable: timetable, recordings: $0 ?? libraryRecordings(), now: now, since: first, folderSince: folder, active: active) }
     }
 
     /// One name per class on the schedule, the name a recording is filed under.
