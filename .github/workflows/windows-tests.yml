@@ -196,6 +196,11 @@ jobs:
           key: setup-${{ hashFiles('windows/setup/build.py') }}
       - name: The installer's Python and ffmpeg
         run: python windows/setup/build.py --runtime-only
+      # The m4a made while it records, with the ffmpeg that people get.
+      - name: Recording with Lectern's ffmpeg
+        env:
+          LECTERN_TEST_FFMPEG: ${{ github.workspace }}\windows\setup\out\payload\runtime\bin\ffmpeg.exe
+        run: dotnet test windows/app/Lectern.Tests -c Release --filter "FullyQualifiedName~EarlyM4aFfmpegTests"
       - name: The accurate pass's tools, with small packages
         run: python windows/setup/test_accurate.py
       - name: Engine tests

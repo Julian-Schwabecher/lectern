@@ -77,7 +77,8 @@ sealed class Watching : IDisposable
     struct PowerStatus { public byte Line, Flag, Percent, Saver; public int Life, FullLife; }
     [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out PowerStatus status);
 
-    static bool OnBattery() => GetSystemPowerStatus(out var status) && status.Line == 0;
+    /// <summary>A PC without a battery never is.</summary>
+    internal static bool OnBattery() => GetSystemPowerStatus(out var status) && status.Line == 0;
 
     public void Dispose()
     {
