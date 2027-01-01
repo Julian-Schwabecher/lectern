@@ -516,7 +516,9 @@ extension App {
                 if note != arg { problems.append("the link was asked: \(note)") }
             case "phone-link-started":
                 // A launch for a test does not start the link. `phone-link-started now` does what any other launch does, with the real one.
+                // `phone-link-started look` is Check now for that one, because the button asks the stand-in.
                 if arg == "now" { startPhoneLink(); RunLoop.current.run(until: Date().addingTimeInterval(1)) }
+                else if arg == "look" { phoneLink?.check(); RunLoop.current.run(until: Date().addingTimeInterval(1)) }
                 else if phoneLink != nil { problems.append("a test run started the link") }
             case "quit-soon":
                 // Quits after so many ms, whatever Lectern is waiting for by then: `quit-soon 500`, then `stop`.

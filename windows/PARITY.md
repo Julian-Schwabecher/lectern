@@ -79,7 +79,7 @@ The features a user would name, in both apps, as the code on `main` has them. Ch
 | Lectern account, synced and encrypted | partly | partly † | Both hide it until there is an `account-server.json`, and no build brings one |
 | **Install and updates** | | | |
 | Opens without a warning from the system | yes | no | The Mac app is notarized. [Signing](README.md#signing) has the choices for Windows |
-| Updates itself | yes | partly † | Written, but off: `PublicKeys` in `UpdateFeed.cs` is empty |
+| Updates itself | yes | yes † | 0.1.0 doesn't look for updates, so the next version has to be installed by hand |
 | Uninstaller | no | yes | The guide has commands for the Mac |
 | Older or other processors | yes | no | Intel Macs have a version of their own. There is no build for Windows on ARM |
 | **First start and help** | | | |
@@ -93,17 +93,16 @@ The features a user would name, in both apps, as the code on `main` has them. Ch
 
 ## The gaps, in the order to close them
 
-1. **Updates on Windows.** Until a version holds the key, each new one has to be downloaded by hand. So make the key before the next release, as [RELEASING.md](RELEASING.md) says.
-2. **Changing the recordings folder on Windows.** A recording that still waits in the old folder is no longer transcribed. Settings says only that what is there stays.
-3. **Another microphone on the Mac.** When one is unplugged, the rest of the lecture is only recorded if somebody answers the question.
-4. **Signing on Windows.** The warning is the first thing a new user sees, and Smart App Control allows no exception. It costs money or an application, so it takes time.
-5. **A guide for Windows.** Much of the Mac's fits, but its menus and folders are others. It goes online with the release it describes.
-6. **Rename, move and delete on the Mac.** In Finder a lecture is several files, and it is easy to miss one.
-7. **Class times without a Google client on Windows.** To make one is too much for most students. A timetable works meanwhile.
-8. **Word lists in the Mac app.** A text file works, but its rules have to be known.
-9. **Sorting by meaning on Windows.** It only decides when timetable and word list don't, and then the lecture stays unsorted.
-10. **The accurate pass in other languages on Windows.** The draft stands there until then. Few lectures need it, and the download is large.
-11. **The small ones on the Mac:** night hours, class times by hand, `record-meeting` in the app, an uninstaller.
-12. **The small ones on Windows:** hints for Parakeet, which is not the default, and the choice for speaker labels.
+1. **Changing the recordings folder on Windows.** A recording that still waits in the old folder is no longer transcribed. Settings says only that what is there stays.
+2. **Another microphone on the Mac.** When one is unplugged, the rest of the lecture is only recorded if somebody answers the question.
+3. **Signing on Windows.** The warning is the first thing a new user sees, and Smart App Control allows no exception. It costs money or an application, so it takes time.
+4. **A guide for Windows.** Much of the Mac's fits, but its menus and folders are others. It goes online with the release it describes.
+5. **Rename, move and delete on the Mac.** In Finder a lecture is several files, and it is easy to miss one.
+6. **Class times without a Google client on Windows.** To make one is too much for most students. A timetable works meanwhile.
+7. **Word lists in the Mac app.** A text file works, but its rules have to be known.
+8. **Sorting by meaning on Windows.** It only decides when timetable and word list don't, and then the lecture stays unsorted.
+9. **The accurate pass in other languages on Windows.** The draft stands there until then. Few lectures need it, and the download is large.
+10. **The small ones on the Mac:** night hours, class times by hand, `record-meeting` in the app, an uninstaller.
+11. **The small ones on Windows:** hints for Parakeet, which is not the default, and the choice for speaker labels.
 
 The account and the link to the iPhone and iPad are not in this order: they wait for a server and for an app. Nobody has decided about Windows on ARM and about the link on Windows.

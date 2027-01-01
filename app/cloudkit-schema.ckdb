@@ -38,3 +38,9 @@ DEFINE SCHEMA
         name        ENCRYPTED STRING,
         seenAt      TIMESTAMP
     );
+
+    // Written by each Mac that has the link on: the classes on its timetable, as JSON (app/phone_timetable.swift).
+    RECORD TYPE Timetable (
+        schema      INT64,
+        timetable   ENCRYPTED STRING
+    );

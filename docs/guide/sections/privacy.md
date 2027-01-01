@@ -21,7 +21,7 @@ With the defaults, every step from the microphone to the transcript runs on this
 
 Lectern downloads the programs it works with, and the models the current choice needs: Python from GitHub, ffmpeg from `ffmpeg.martin-riedl.de`, other tools from PyPI, and the models from Hugging Face. That needs no Hugging Face token, and none of your recordings or text is sent. A released Lectern also checks `https://julian-schwabecher.github.io/lectern/appcast.xml` (on an Intel Mac `appcast-intel.xml`) about once an hour for a newer GitHub release. Those checks fetch an update feed, and a newer version is downloaded from GitHub by itself. They do not send recordings.
 
-A new Lectern doesn't look at your calendar. When you choose **Use calendar**, it reads the calendars in the macOS Calendar app, and macOS asks you first. On a Mac with a Google Calendar MCP sign-in in `~/.config/google-calendar-mcp/`, **Use calendar** reads that Google account through Google's API instead. Up to version 0.0.21, Lectern read it from the first launch on. A Mac where it already does keeps doing so, until you choose **Clear schedule** on **Schedule**. The calendar is used for names and reminders.
+A new Lectern doesn't look at your calendar. When you choose **Use calendar**, it reads the calendars in the macOS Calendar app, and macOS asks you first. On a Mac with a Google Calendar MCP sign-in in `~/.config/google-calendar-mcp/`, **Use calendar** reads that Google account through Google's API instead. Up to version 0.0.21, Lectern read it from the first launch on. A Mac where it already does keeps doing so, until you choose **Clear schedule** on **Schedule**. The calendar is used for names and reminders. Its classes leave this Mac only if you turn on the [link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad).
 
 ## Optional features that send data
 
@@ -33,7 +33,7 @@ Each of these is off until you turn it on.
 | Settings → Models → Cloud clients | Audio for the assigned pass goes to that transcription API, with the class's language and up to 40 terms: the class's word list first and then, for the accurate pass, words from an attached deck. Speaker labels still run on this Mac |
 | Settings → General → Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class. With them go the recording's title, start time and length, which classes met in that weekly slot before, and each class's name, `@about:` line and first 25 terms |
 | Settings → General → Claude → Write study notes | The whole transcript goes to Claude to write study notes, with its speakers' names and times, the slide markers, the class's name, the name of the folder its course folder is in, and the lecture's date and time (or its name, without a date). The audio stays here |
-| Settings → Integrations → iPhone and iPad (not in 0.0.22 yet) | The transcript and state of each recording from your iPhone or iPad, and this Mac's name, go to your private iCloud database. [What is stored](#the-link-to-your-iphone-and-ipad) |
+| Settings → Integrations → iPhone and iPad (not in 0.0.22 yet) | The transcript and state of each recording from your iPhone or iPad, this Mac's name, and the names, times and rooms of your classes and one-off events, also those from Google Calendar, go to your private iCloud database. [What is stored](#the-link-to-your-iphone-and-ipad) |
 | Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists beside your recordings |
 | Schedule → Timetable → Google Calendar…, with a Google client of your own | A sign-in to Google, then read-only requests for the account's calendars and their events. Calendars in the macOS Calendar app need no such sign-in |
 
@@ -55,17 +55,18 @@ Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-t
 
 > **Not in Lectern 0.0.22 yet.** The switch for this is there but can't be turned on, and the iPhone and iPad app isn't out. It is planned for a later update.
 
-**Settings → Integrations → iPhone and iPad → Recordings from your iPhone or iPad** is off until you turn it on. While it is off, Lectern makes no call to iCloud for it at all. While it is on, this is stored in your private iCloud database:
+**Settings → Integrations → iPhone and iPad → Recordings and class times** is off until you turn it on. While it is off, Lectern makes no call to iCloud for it at all. While it is on, this is stored in your private iCloud database:
 
 | What is stored | When it is removed |
 |---|---|
 | A recording that waits for this Mac: the audio with its file name, start time and time zone, length, class slot in the timetable, and marks | This Mac deletes it once it has the recording |
 | Then the state of the recording and its transcript (JSON), written by this Mac, with a number that stands for this Mac | When you delete the lecture on your iPhone or iPad |
 | This Mac's name and when it was last seen, written at most once a day | This Mac deletes them when you turn the link off |
+| The classes on your timetable, from the first day of last month to 8 weeks ahead: names, course codes, times and rooms, also those from Google Calendar and the other calendars Lectern reads, and whether this Mac has a recording of each. An event that is not a class is sent the same way once it has a word list of its own, with `@noclass`. With them, the names of your word lists and the names on their `@match:` lines, but not the words in them. Written when it changes, and otherwise once a day | This Mac deletes it when you turn the link off. **Clear schedule** empties the list of classes |
 
-The link does not use iCloud Drive. The transcripts go back through iCloud even if your recordings folder is **This Mac only**.
+The link does not use iCloud Drive. The transcripts go back through iCloud even if your recordings folder is **This Mac only**. The timetable's own text or file is not sent.
 
-It is your own private database. It takes up your iCloud space, and Lectern's makers can't read it. Apple holds it as it holds your other iCloud data: encrypted in transit and on Apple's servers, with Apple holding the keys. If you use [Advanced Data Protection](https://support.apple.com/guide/security/sec973254c5f/web), all that says something about you or your classes is end-to-end encrypted, and Apple can't read it: the audio, the transcripts, file names, start times, lengths, the class, marks, and this Mac's name. What stays readable is how big a recording is, how far it is, when that changed or a Mac was last seen, and the numbers that stand for recordings and Macs.
+It is your own private database. It takes up your iCloud space, and Lectern's makers can't read it. Apple holds it as it holds your other iCloud data: encrypted in transit and on Apple's servers, with Apple holding the keys. If you use [Advanced Data Protection](https://support.apple.com/guide/security/sec973254c5f/web), all that says something about you or your classes is end-to-end encrypted, and Apple can't read it: the audio, the transcripts, file names, start times, lengths, the class, marks, this Mac's name, and your classes and one-off events with their times and rooms. What stays readable is how big a recording is, how far it is, when that changed or a Mac was last seen, and the numbers that stand for recordings and Macs.
 
 To delete all of it:
 

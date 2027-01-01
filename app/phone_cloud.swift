@@ -11,8 +11,9 @@ import Security
 /// it is in the schema.
 enum PhoneRecords {
     static let zone = CKRecordZone.ID(zoneName: PhoneLinkNames.zone, ownerName: CKCurrentUserDefaultName)
-    static let recording = "Recording", result = "Result", mac = "Mac"
-    /// Every field but the audio and the transcripts, which can be a hundred megabytes each time someone asks what is there.
+    static let recording = "Recording", result = "Result", mac = "Mac", timetable = "Timetable"
+    /// Every field but the audio and the transcripts, which can be a hundred megabytes each time someone asks what is there, and the timetables,
+    /// which no Mac reads.
     static let light = ["schema", "attempt", "size", "fileName", "inboxFolder", "slot", "marks", "startedAt", "timeZone", "duration",
                         "state", "path", "message", "updatedAt", "mac", "name", "seenAt"]
 
@@ -75,6 +76,15 @@ enum PhoneRecords {
         let r = CKRecord(recordType: self.mac, recordID: macID(mac.id))
         r.encryptedValues["name"] = mac.name
         r["seenAt"] = mac.seenAt
+        return r
+    }
+
+    static func timetableID(_ mac: String) -> CKRecord.ID { CKRecord.ID(recordName: "timetable-" + mac, zoneID: zone) }
+
+    static func record(_ timetable: PhoneTimetableRecord) -> CKRecord {
+        let r = CKRecord(recordType: self.timetable, recordID: timetableID(timetable.mac))
+        r["schema"] = PhoneTimetableRecord.schema
+        r.encryptedValues["timetable"] = timetable.json
         return r
     }
 
@@ -297,10 +307,16 @@ actor PhoneCloudKit: PhoneCloud {
         guard try await change(saving: PhoneRecords.record(mac), .allKeys) != nil else { throw PhoneCloudError.offline }
     }
 
+    /// With less patience than the rest: a recording may be waiting for the next pass.
+    func save(_ timetable: PhoneTimetableRecord) async throws {
+        guard try await change(saving: PhoneRecords.record(timetable), .allKeys, within: 30) != nil else { throw PhoneCloudError.offline }
+    }
+
     private func delete(_ id: CKRecord.ID) async throws {
         do { _ = try await change(deleting: id) } catch PhoneCloudError.missing {}
     }
     func deleteRecording(_ id: String) async throws { try await delete(PhoneRecords.recordingID(id)) }
     func deleteResult(_ recording: String) async throws { try await delete(PhoneRecords.resultID(recording)) }
     func deleteMac(_ id: String) async throws { try await delete(PhoneRecords.macID(id)) }
+    func deleteTimetable(_ mac: String) async throws { try await delete(PhoneRecords.timetableID(mac)) }
 }

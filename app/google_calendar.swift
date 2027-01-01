@@ -255,6 +255,33 @@ func assignedLectureSlots(_ items: [[String: Any]], picks: [LecturePick], classe
     return out
 }
 
+/// The classes in a calendar, from `lookbackDays` before `today` to `days` after it. For the reminder, and for the timetable of the iPhone and iPad.
+func calendarClasses(google: Bool, from today: Date, days: Int, lookbackDays: Int, workDir: URL) async throws -> [ClassSlot] {
+    let test = env["LECTERN_TEST_CALENDAR"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
+    let events: [[String: Any]], named: [[String: Any]]
+    if let test {
+        events = try testCalendarEvents(test, from: today, days: days, lookbackDays: lookbackDays)
+        named = events
+    } else if google {
+        events = try await googleCalendarOccurrences(from: today, days: days, workDir: workDir, lookbackDays: lookbackDays)
+        // Nickname matching stays on the primary Google calendar, as before. A chosen repeating
+        // event can live on any calendar.
+        named = try await googleCalendarEvents(from: today, days: days, workDir: workDir, lookbackDays: lookbackDays)
+    } else {
+        events = try await eventKitEvents(from: today, days: days, lookbackDays: lookbackDays)
+        named = events
+    }
+    return mergeSchedule(calendarSlots(named, nicknames: vocabNicknames()),
+                         extra: assignedLectureSlots(events, picks: loadLecturePicks(workDir), classes: vocabClasses(), source: google ? "google" : "calendar"))
+}
+
+/// LECTERN_TEST_CALENDAR=<file>: a calendar for the tests, in the shape of Google's API. One that is not there can't be read.
+private func testCalendarEvents(_ file: URL, from start: Date, days: Int, lookbackDays: Int) throws -> [[String: Any]] {
+    guard let all = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]] else { throw CocoaError(.fileReadCorruptFile) }
+    let iso = ISO8601DateFormatter(), first = start.addingTimeInterval(-reminderUntil - Double(lookbackDays) * 86_400), last = start.addingTimeInterval(Double(days) * 86_400)
+    return all.filter { (($0["start"] as? [String: Any])?["dateTime"] as? String).flatMap { iso.date(from: $0) }.map { $0 >= first && $0 < last } == true }
+}
+
 func mergeSchedule(_ base: [ClassSlot], extra: [ClassSlot]) -> [ClassSlot] {
     var out = base
     for slot in extra where !out.contains(where: { $0.start == slot.start && $0.className == slot.className && $0.kind == slot.kind }) {

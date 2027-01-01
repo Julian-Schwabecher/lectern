@@ -20,6 +20,7 @@ public static partial class UpdateFeed
     /// Each key is one unbroken string on a line of its own: the release script looks for it here.</summary>
     public static readonly string[] PublicKeys =
     [
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhyEBb9uIwOT8l68GAm05xKC31bGUQS/xGIwDJ0oVZhxPrODSS+bUhPFX4/pHzulKU8JzLBlL6sVLN6uHJt+vCQ==",
     ];
 
     /// <summary>More than a feed or an installer can have, so that a wrong answer does not fill the memory or the disk.</summary>

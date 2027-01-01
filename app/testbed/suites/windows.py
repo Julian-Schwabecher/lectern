@@ -1251,7 +1251,7 @@ def tour_after_not_now(box: Box):
 
 # ---------------------------------------------------------------- the link to the iPhone and iPad
 
-PHONE_SWITCH = "Recordings from your iPhone or iPad"
+PHONE_SWITCH = "Recordings and class times"
 
 
 def phone(dump: dict) -> list[str]:
@@ -1265,13 +1265,14 @@ def phone_link_card(box: Box):
                   f"switch {PHONE_SWITCH} = on", "sees iCloud has not answered yet", "disabled Check now",
                   "phone-link working | checked=0 | arriving=2026-11-04 14.10 Calculus.m4a | waiting=2", "dump on", "click Check now",
                   "phone-link trouble | says=This Mac is offline.", f"switched {PHONE_SWITCH} = on", "sees The link does not work now", "click Check now",
-                  f"switch {PHONE_SWITCH} = off", "sees Turning off", "refute Check now", "until 5 The link is off, and this Mac is no longer in your iCloud",
+                  f"switch {PHONE_SWITCH} = off", "sees Turning off", "refute Check now", "until 5 The link is off, and this Mac and its class times are no longer in your iCloud",
                   f"switched {PHONE_SWITCH} = off", "phone-link-asked on, check, check, off without its key",
                   f"switch {PHONE_SWITCH} = on", "refute no longer in your iCloud",
                   "phone-link-answers This Mac could not be removed from your iCloud.", f"switch {PHONE_SWITCH} = off",
                   "until 5 This Mac could not be removed from your iCloud.", "refute no longer in your iCloud", f"switched {PHONE_SWITCH} = off",
                   "phone-link off | note=Another Apple Account is signed in, so the link was turned off.", "sees Another Apple Account is signed in")
-    same(phone(dumps["on"])[:-1], [PHONE_SWITCH, "They arrive in the Inbox while Lectern is open. Their transcripts go back.",
+    same(phone(dumps["on"])[:-1], [PHONE_SWITCH, "Recordings from your iPhone or iPad arrive in the Inbox while Lectern is open. Their transcripts go back. "
+                                   "The names, times and rooms of your classes and one-off events are sent through iCloud too, including those from Google Calendar.",
                                    "iCloud", "iCloud last answered just now.", "Check now", "On its way to this Mac",
                                    "2026-11-04 14.10 Calculus.m4a", "Waiting in iCloud", "2 recordings"], "the card while it works")
 
