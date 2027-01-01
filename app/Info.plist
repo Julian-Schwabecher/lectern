@@ -27,9 +27,9 @@
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Lectern records the audio playing on this Mac — a class, a lecture video, or a call on headphones — into the Inbox for transcription on this Mac.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Lectern reads your class times from your calendar to remind you to record a lecture. Nothing is changed or sent anywhere.</string>
+	<string>Lectern reads your class times from your calendar to remind you to record a lecture, and sends them to your iPhone and iPad if you turn on that link. Your calendar is not changed.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Lectern reads your class times from your calendar to remind you to record a lecture. Nothing is changed or sent anywhere.</string>
+	<string>Lectern reads your class times from your calendar to remind you to record a lecture, and sends them to your iPhone and iPad if you turn on that link. Your calendar is not changed.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>

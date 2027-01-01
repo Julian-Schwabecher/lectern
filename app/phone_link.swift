@@ -9,6 +9,16 @@ import CryptoKit
 import IOKit
 import SystemConfiguration
 
+/// Of each part with its length, so that two that are cut differently are not the same.
+func phoneDigest(_ parts: [Data]) -> String {
+    var h = SHA256()
+    for part in parts {
+        h.update(data: Data("\(part.count):".utf8))
+        h.update(data: part)
+    }
+    return h.finalize().map { String(format: "%02x", $0) }.joined()
+}
+
 /// What the link remembers between two passes, in one small file.
 struct PhoneLinkMemory: Codable, Equatable {
     struct Entry: Codable, Equatable {
@@ -36,6 +46,9 @@ struct PhoneLinkMemory: Codable, Equatable {
     var macSeen: Date?              // when the Mac record was written last. nil: it is not there
     var entries: [String: Entry] = [:]   // by the id of the recording, each with its newest attempt
     var note = ""                   // for Settings while the link is off
+    // Optional, because the file of an earlier version doesn't have them
+    var timetable: String?          // the digest of the Timetable that was written last. nil: it is not there
+    var timetableSent: Date?
 }
 
 final class PhoneLinkEngine: @unchecked Sendable {
@@ -49,10 +62,13 @@ final class PhoneLinkEngine: @unchecked Sendable {
 
     /// The places where a pass can be cut off, for the tests. `step` is called with each name right before what it is about.
     static let steps = ["account", "contents", "makeZone", "mac", "macSaved", "intend", "claim", "claimed", "download", "downloaded", "put", "arrived",
-                        "check", "ask", "delete", "deleted", "takeBack", "send", "sent", "tidy"]
+                        "check", "ask", "delete", "deleted", "takeBack", "send", "sent", "tidy",
+                        "timetable", "timetableSaved"]
 
     private let cloud: PhoneCloud
     var shelf: PhoneShelf           // changed only between two passes
+    /// Makes the timetable, off the main thread. nil, or an answer of nil: nothing is known of it now, and what iCloud has stays. As `shelf`.
+    var timetable: (() -> PhoneTimetableDraft?)?
     private let folder: URL, mac: String, name: String
     private let clock: () -> Date, step: (String) throws -> Void
     private let flushes: Bool
@@ -63,6 +79,8 @@ final class PhoneLinkEngine: @unchecked Sendable {
     private var there = PhoneCloudContents()
     private var status = PhoneLinkStatus(phase: .starting)
     private var trouble: String?, soon = false
+    // The timetable has troubles of its own. They are no trouble of the link, and nothing else waits for them.
+    private var timetableTrouble: String?, timetableTries = 0, timetableAfter: Date?, timetableMustWait = false
     private var lock: Int32 = -1
 
     init(cloud: PhoneCloud, shelf: PhoneShelf, folder: URL, mac: String, name: String, flushes: Bool = true,
@@ -110,6 +128,7 @@ final class PhoneLinkEngine: @unchecked Sendable {
         if out.wait == nil, soon { out.wait = 15 }
         status.arriving = nil
         status.phase = trouble.map { .trouble($0) } ?? .working
+        status.note = [status.note, timetableTrouble ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
         out.status = status
         return out
     }
@@ -143,7 +162,10 @@ final class PhoneLinkEngine: @unchecked Sendable {
         }
         status.checked = clock()
         // Nobody else deletes this Mac's record. When it is gone, the zone was deleted, and another device was faster to make a new one.
-        if memory.macSeen != nil, there.macs[mac] == nil { zoneIsGone() }
+        if memory.macSeen != nil, there.macs[mac] == nil {
+            zoneIsGone()
+            try remember()   // before this Mac is there again, which would hide it
+        }
         memory.note = ""
         if (memory.macSeen.map { abs(clock().timeIntervalSince($0)) } ?? .infinity) >= 24 * 3600 {
             try at("mac")
@@ -177,6 +199,7 @@ final class PhoneLinkEngine: @unchecked Sendable {
         try at("tidy")
         shelf.tidy(keeping: memory.entries.values.filter { $0.step == .claiming }.map(\.ticket))
         try remember()
+        try await sendTimetable(now: now)
         return true
     }
 
@@ -184,6 +207,7 @@ final class PhoneLinkEngine: @unchecked Sendable {
     /// with it: only its device still has it.
     private func zoneIsGone() {
         memory.macSeen = nil
+        (memory.timetable, memory.timetableSent) = (nil, nil)
         for (id, e) in memory.entries {
             if e.step == .claiming || e.state == .final || e.state == .failed { memory.entries[id] = nil } else { memory.entries[id]?.again = true }
         }
@@ -455,12 +479,39 @@ final class PhoneLinkEngine: @unchecked Sendable {
     private func later(than before: Date?) -> Date { max(clock(), before.map { $0.addingTimeInterval(1) } ?? .distantPast) }
 
     private static func digest(_ state: PhoneResult.State, _ path: String? = nil, _ message: String? = nil, _ transcript: Data? = nil) -> String {
-        var h = SHA256()
-        for part in [Data(state.rawValue.utf8), Data((path ?? "").utf8), Data((message ?? "").utf8), transcript ?? Data()] {
-            h.update(data: Data("\(part.count):".utf8))
-            h.update(data: part)
+        phoneDigest([Data(state.rawValue.utf8), Data((path ?? "").utf8), Data((message ?? "").utf8), transcript ?? Data()])
+    }
+
+    // MARK: the timetable
+
+    /// The last thing of a pass, when every recording has had its turn. Only a zone that is gone and being cut off end the pass here: whatever
+    /// else goes wrong is tried again later, less and less often, and the next pass comes as soon as it would have without it.
+    private func sendTimetable(now: Bool) async throws {
+        guard memory.macSeen != nil, let make = timetable else { return }
+        if let after = timetableAfter, after > clock(), after.timeIntervalSince(clock()) <= Self.longest, timetableMustWait || !now { return }
+        try Task.checkCancellation()
+        guard let draft = make() else { return }
+        guard let (json, digest) = draft.fitting() else { timetableTrouble = Self.timetableTooLarge; return }
+        if memory.timetable == digest, let sent = memory.timetableSent, abs(clock().timeIntervalSince(sent)) < 24 * 3600 {
+            (timetableTrouble, timetableTries, timetableAfter) = (nil, 0, nil)
+            return
         }
-        return h.finalize().map { String(format: "%02x", $0) }.joined()
+        try at("timetable")
+        do {
+            try await cloud.save(PhoneTimetableRecord(mac: mac, json: json))
+            try at("timetableSaved")
+            (memory.timetable, memory.timetableSent) = (digest, clock())
+            try remember()
+            (timetableTrouble, timetableTries, timetableAfter, timetableMustWait) = (nil, 0, nil, false)
+        } catch let e as PhoneCloudError where e != .zoneMissing {
+            try Task.checkCancellation()
+            timetableTries = min(timetableTries + 1, 20)
+            var wait = min(120 * pow(2, Double(timetableTries - 1)), Self.longest)
+            timetableMustWait = false
+            if case .busy(let s) = e { wait = min(max(wait, s), Self.longest); timetableMustWait = true }
+            timetableAfter = clock().addingTimeInterval(wait)
+            timetableTrouble = Self.timetableSentence(e)
+        }
     }
 
     // MARK: turning it off
@@ -492,6 +543,10 @@ final class PhoneLinkEngine: @unchecked Sendable {
                         if (try? shelf.has(ticket)) == true { _ = try await finish(ticket) } else { _ = try await giveBack(ticket, recordingIsGone: false) }
                     } catch let e as PhoneCloudError where Self.isAboutOne(e) { kept = true }
                 }
+                // First, so that a Mac that is no longer listed has left no classes behind.
+                try at("timetable")
+                try await cloud.deleteTimetable(mac)
+                try at("timetableSaved")
                 try at("mac")
                 try await cloud.deleteMac(mac)
                 try at("macSaved")
@@ -601,13 +656,22 @@ final class PhoneLinkEngine: @unchecked Sendable {
         case .other(let why): return why.hasSuffix(".") ? why : why + "."
         }
     }
+    /// What Settings adds. nil for what passes by itself, and what the link says anyway.
+    private static func timetableSentence(_ e: PhoneCloudError) -> String? {
+        switch e {
+        case .offline, .busy, .accountChanged, .changed, .missing: return nil
+        case .cloudFull: return "Your class times could not be sent, because your iCloud storage is full."
+        default: return "Your class times could not be sent to your iPhone or iPad. " + sentence(e)
+        }
+    }
+    static let timetableTooLarge = "Your timetable is too large to send to your iPhone or iPad, even with only the next two weeks. Recordings and transcripts are not affected."
     private static func notTaken(_ error: Error) -> String {
         let why = (error as? LocalizedError)?.errorDescription ?? (phoneCloudError(error) == .diskFull ? sentence(.diskFull) : nil)
         return why ?? "A recording from your iPhone or iPad could not be put into the Inbox. It is still in iCloud, and Lectern tries again by itself."
     }
     static let otherCopy = "Another copy of Lectern is running and looks after the link. Quit one of them."
     static let folderAway = "The folder with your recordings can't be read, so your recordings stay in iCloud until it can."
-    static let stillListed = "iCloud could not be reached, so this Mac is still listed there, and your iPhone or iPad may go on sending recordings to it. "
+    static let stillListed = "iCloud could not be reached, so this Mac is still listed there with its class times, and your iPhone or iPad may go on sending recordings to it. "
         + "Turn the link on and off again when you are online to remove it."
 }
 
@@ -655,6 +719,8 @@ final class PhoneLinkController {
     var onChange: () -> Void = {}
     /// The recordings folder. The app says so, because only it knows when the folder may be looked at.
     var shelf: () -> PhoneShelf? = { nil }
+    /// How to make the timetable, asked for before each pass. nil while nothing is known of it.
+    var timetable: () -> (() -> PhoneTimetableDraft?)? = { nil }
     var isOn: Bool { defaults.bool(forKey: PhoneLinkNames.onKey) }
 
     private let defaults: UserDefaults, folder: URL, mac: String, unavailable: () -> String?, cloud: () -> PhoneCloud
@@ -745,6 +811,7 @@ final class PhoneLinkController {
         timer?.invalidate()
         let e = makeEngine()
         e.shelf = shelf() ?? PhoneShelfAway()
+        e.timetable = timetable()
         e.onStatus = { [weak self, weak e] s in
             DispatchQueue.main.async {
                 guard let self, let e, self.engine === e, self.work != nil else { return }

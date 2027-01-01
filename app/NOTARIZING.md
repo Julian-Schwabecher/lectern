@@ -254,7 +254,7 @@ xcrun cktool save-token --type management      # opens the CloudKit Console, whe
 xcrun cktool import-schema --validate --team-id "<your Team ID>" --container-id "$CONTAINER" --environment development --file app/cloudkit-schema.ckdb
 ```
 
-Or make the three types by hand in the [CloudKit Console](https://icloud.developer.apple.com), with
+Or make the four types by hand in the [CloudKit Console](https://icloud.developer.apple.com), with
 [exactly these names and types](https://developer.apple.com/documentation/cloudkit/inspecting-and-editing-an-icloud-container-s-schema).
 Those that say `ENCRYPTED` have to be the encrypted types, like **Encrypted String**: Apple
 [can't convert a field](https://developer.apple.com/documentation/cloudkit/encrypting-user-data) later, and the app that sends the recordings has to
@@ -293,6 +293,10 @@ In the [CloudKit Console](https://icloud.developer.apple.com), choose the contai
 [**Deploy Schema Changes**](https://developer.apple.com/documentation/cloudkit/deploying-an-icloud-container-s-schema). It copies the types, not
 the records. **After this, no type or field can be removed, renamed or given another type.** New ones can be added, in Development first, and have
 to be deployed before a release that uses them.
+
+`Timetable` came later than the other three. If they are in Production already, import the schema into Development again and deploy it before
+a release that sends class times. Without it, saving a timetable fails there. Recordings still work, and Settings says that the class times could
+not be sent.
 
 ### F. Make the Developer ID profile
 

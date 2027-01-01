@@ -161,6 +161,8 @@ When the link is on and can't work, its card in **Settings → Integrations → 
 
 Other things to check:
 
+- **Class times could not be sent**, or **the timetable is too large.** The card says so below the switch. Recordings and transcripts go on. For a timetable that is too large, Lectern first sends fewer weeks, and at least the next 2.
+- **Classes are old or missing on your iPhone or iPad.** Lectern sends them only while it is open. If it can't read your calendar or word lists, the classes sent last stay. **Schedule** on this Mac shows which classes it knows.
 - **The switch is grey.** A copy you build yourself can't have the link. See [iPhone and iPad](settings.html#iphone-and-ipad).
 - **The link turned itself off.** Another Apple Account is signed in on this Mac, and the card says so. Turn it on again to use that account's iCloud.
 - **A recording doesn't arrive.** Is Lectern open, and the switch on? Does the card say that a recording waits? Click **Check now**. Is the same Apple Account signed in on your iPhone or iPad and on this Mac? With two Macs that have the link on, the other one may have taken it.

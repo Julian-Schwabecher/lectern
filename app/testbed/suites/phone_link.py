@@ -1,4 +1,5 @@
 """The link to the iPhone and iPad: what the engine decides, against an iCloud in a folder. Nothing here can reach the real one."""
+import datetime as dt
 import json
 import os
 import re
@@ -8,7 +9,7 @@ from bed import Box, case, expect, same
 
 ONE = "0B8E1F7A-3C55-4B0E-9C1D-111111111111"
 AUDIO = bytes(n % 251 for n in range(40_000))
-PARTS = ("arrives", "crashes", "crashes-damaged", "crashes-twice", "network", "results", "accounts", "records", "controller")
+PARTS = ("arrives", "crashes", "crashes-damaged", "crashes-twice", "network", "results", "timetable", "timetable-reads", "accounts", "records", "controller")
 # Where a pass that brings one recording can be cut off, in this order.
 STEPS = ("account", "contents", "mac", "macSaved", "intend", "claim", "claimed", "download", "downloaded", "put", "arrived", "check", "ask", "delete",
          "deleted", "tidy")
@@ -118,3 +119,79 @@ def off_is_off(box: Box):
     box.app("--uitest-ui", box.out, "--script", box.write("steps.txt", "page Integrations\npage Today\n"), env=cloud.env())
     same(cloud.calls(), [], "calls of iCloud")
     same(cloud.recordings(), [f"{ONE}.audio", f"{ONE}.json"], "what waits in iCloud")
+
+
+@case("phone_link", "timetable-in-the-app", timeout=120)
+def timetable_in_the_app(box: Box):
+    """The app itself: a calendar is read and sent with what was recorded. A new start and a calendar that can't be read leave that alone,
+    and Clear schedule empties it."""
+    from suites.windows import drive, preset
+    cloud, calendar = Cloud(box), box.root / "calendar.json"
+    box.write("meetings/Vocab/Calculus.txt", "@match: Calc, MATH101\nToulmin: Toolman\n")
+    noon = dt.datetime.now().astimezone().replace(hour=12, minute=0, second=0, microsecond=0)
+    days = {name: noon + dt.timedelta(days=n) for name, n in {"had": -3, "missed": -2, "soon": 2, "far": 40, "beyond": 70}.items()}
+    events = json.dumps([{"summary": "Calc" if name != "soon" else "Dentist", "location": name, "start": {"dateTime": day.isoformat()},
+                                     "end": {"dateTime": (day + dt.timedelta(hours=1)).isoformat()}} for name, day in days.items()])
+    calendar.write_text(events)
+    box.write(f"meetings/Processed/Calculus/{days['had']:%Y-%m-%d %H.%M} Calculus.m4a", "x")
+    preset(box, "phoneLinkOn", "-bool", "YES")
+    preset(box, "missedSince", "-float", "1")
+    env = cloud.env(LECTERN_TEST_CALENDAR=calendar)
+    # The page offers Clear schedule when it has classes, and a test copy shows those that were kept.
+    kept = [{"start": noon.timestamp() - 978_307_200 + 86_400, "course": "MATH101", "kind": "lecture", "room": "", "className": "Calculus"}]
+    clear = ["timetable", "answer Clear", "page Schedule", "click Clear schedule"]
+    start = ["phone-link-started now", "wait 1000", "phone-link-started look", "wait 1000"]
+
+    def sent() -> tuple[str, dict]:
+        [file] = (cloud.zone / "Timetable").glob("*.json")
+        same([p.name for p in (cloud.zone / "Mac").glob("*.json")], [file.name], "it is under the id of this Mac")
+        text = json.loads(file.read_text())["timetable"]
+        return text, json.loads(text)
+
+    drive(box, *start, env=env)
+    first, t = sent()
+    same([(s["room"], s["class"], s.get("recorded")) for s in t["slots"]],
+         [("had", "Calculus", True), ("missed", "Calculus", False), ("far", "Calculus", None)], "the classes")
+    same((t["source"], t["classes"]), ("Google Calendar", [{"name": "Calculus", "match": ["Calc", "MATH101"], "tutorials": False, "one_off": False}]), "where from, and the lists")
+    expect("Dentist" not in first and "Toulmin" not in first and str(box.root) not in first, f"more than the classes was sent: {first}")
+    same([dt.datetime.fromisoformat(t[k]).strftime("%d %H:%M") for k in ("from",)], ["01 00:00"], "the first day")
+
+    calendar.unlink()
+    drive(box, *start, env=env)
+    same(sent()[0], first, "after a start with a calendar that can't be read")
+    drive(box, *start, env=cloud.env())
+    same(sent()[0], first, "and with a Google Calendar that does not answer")
+    box.vocab.chmod(0)
+    calendar.write_text("[]")
+    try:
+        drive(box, *start, env=env)
+        same(sent()[0], first, "and with word lists that can't be read")
+    finally:
+        box.vocab.chmod(0o755)
+    calendar.write_text(events)
+
+    box.json("work/classes.json", kept)
+    drive(box, *start, *clear, "wait 500", "phone-link-started look", "wait 1000", "phone-link-started look", env=env)
+    same((sent()[1]["slots"], len(sent()[1]["classes"])), ([], 1), "after Clear schedule")
+    same(len([c for c in cloud.calls() if c.startswith("saveTimetable")]), 2, "how often it was sent")
+
+    calendar.write_text(events)
+    back = ["wait 1500", "phone-link-started look", "wait 1000", "phone-link-started look"]
+    drive(box, *start, "page Schedule", "click Use calendar", *back, env=env)
+    same(len(sent()[1]["slots"]), 3, "after Use calendar")
+    box.json("work/classes.json", kept)
+    drive(box, "phone-link-started now", *clear, "wait 300", env=env)
+    calendar.unlink()
+    drive(box, *start, "page Schedule", "click Use calendar", *back, env=env)
+    same(sent()[1]["slots"], [], "a calendar that was chosen and can't be read is not sent as anything new")
+
+
+@case("phone_link", "timetable-never-had", timeout=60)
+def timetable_never_had(box: Box):
+    "A Mac on which nobody has said where class times come from sends no timetable: it has none to be empty."
+    from suites.windows import drive, preset
+    cloud = Cloud(box)
+    for key in ("phoneLinkOn", "scheduleCleared", "scheduleIsNew"):
+        preset(box, key, "-bool", "YES")
+    drive(box, "phone-link-started now", "wait 1000", "phone-link-started look", "wait 500", env=cloud.env())
+    same(((cloud.zone / "Timetable").exists(), len(list((cloud.zone / "Mac").glob("*.json")))), (False, 1), "a timetable, and this Mac")

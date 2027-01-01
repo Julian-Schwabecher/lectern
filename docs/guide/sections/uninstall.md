@@ -6,7 +6,7 @@ Quit Lectern, unload the launchd agents, and delete the apps. Recordings, transc
 
 If this Mac wakes at 1:30 for Lectern, turn that switch off in **Set up…** first. Without Lectern, open Terminal and run `sudo pmset repeat cancel`. It asks for your login password and removes every repeating wake.
 
-If the [link to your iPhone and iPad](settings.html#iphone-and-ipad) is on, turn it off first, in **Settings → Integrations**. That removes this Mac from iCloud. Otherwise this Mac's name stays there.
+If the [link to your iPhone and iPad](settings.html#iphone-and-ipad) is on, turn it off first, in **Settings → Integrations**. That removes this Mac and its class times from iCloud. Otherwise they stay there.
 
 ## Stop and remove the app
 

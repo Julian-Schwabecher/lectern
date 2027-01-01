@@ -216,9 +216,10 @@ func vocabNicknames(_ dir: URL = vocabDir) -> [(word: String, className: String,
     }
     vocabNickCacheLock.unlock()
     var out: [(word: String, className: String, code: String, tutorials: Bool)] = []
+    var whole = true   // a list that iCloud could not bring has the same date when it can, so what is without it is not kept
     for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") && !f.hasPrefix("_") {
-        guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8),
-              !vocabIsNoClass(text),
+        guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8) else { whole = false; continue }
+        guard !vocabIsNoClass(text),
               let line = listLines(text).first(where: { $0.hasPrefix("@match:") }) else { continue }
         let words = line.dropFirst(7).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let code = words.first { isCourseCode($0) } ?? ""
@@ -226,6 +227,7 @@ func vocabNicknames(_ dir: URL = vocabDir) -> [(word: String, className: String,
         for w in words { out.append((w, String(f.dropLast(4)), code, tut)) }
     }
     let value = out.sorted { $0.word.count > $1.word.count }
+    guard whole else { return value }
     vocabNickCacheLock.lock()
     vocabNickCache[dir.path] = (stamp, value)
     vocabNickCacheLock.unlock()
@@ -2977,6 +2979,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let link = PhoneLinkController.shared
         phoneLink = link
         link.shelf = { [unowned self] in self.phoneShelf() }
+        link.timetable = { [unowned self] in self.phoneTimetable() }
+        phoneTimes.onRead = { [unowned self] in self.phoneLink?.folderChanged() }
         link.onChange = { [unowned self] in self.phoneLinkChanged() }
         phoneArrived = { [unowned self] name, folder in self.arrivedFromPhone(name, in: folder) }
         link.start()
@@ -2988,6 +2992,36 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func phoneShelf() -> PhoneShelf? {
         guard mayLook, !folderPending, movesLeft == 0 else { return nil }
         return makePhoneShelf(root: meetingsDir)
+    }
+
+    /// The classes for the iPhone and iPad. Read apart from the reminder's list, which goes only two weeks ahead.
+    private lazy var phoneTimes = PhoneTimetableDesk(read: { [unowned self] in
+        guard let source = self.phoneClassSource() else { return nil }
+        let workDir = self.workDir, root = meetingsDir, vocab = vocabDir
+        return { try await readPhoneClassTimes(source, root: root, vocab: vocab, workDir: workDir) }
+    }, failed: { appendLog("phone-link: keeping the timetable that was sent last (\($0.localizedDescription))") })
+
+    /// nil on a Mac that never had class times. That is no empty timetable: nobody cleared one.
+    private func phoneClassSource() -> PhoneClassSource? {
+        if let up = loadUpload() { return .upload(up) }
+        // One that is there and can't be read is not a calendar.
+        if FileManager.default.fileExists(atPath: uploadFile.path) { return nil }
+        if scheduleCleared { return UserDefaults.standard.bool(forKey: "scheduleIsNew") ? nil : .cleared }
+        return .calendar(google: googleCalendarConnected(workDir: workDir))
+    }
+
+    /// Taken now, on the main thread. What it answers with reads the word lists and the library, after the recordings of that pass.
+    private func phoneTimetable() -> (() -> PhoneTimetableDraft?)? {
+        guard phoneShelf() != nil, let times = phoneTimes.current(lists: vocabDirStamp(vocabDir)) else { return nil }
+        let root = meetingsDir, vocab = vocabDir
+        // One made just before a class can be of that one, and not of the class before it.
+        let begun = times.slots.filter { $0.start < Date().addingTimeInterval(86_400) }
+        let scan = classScan(of: begun)
+        return {
+            guard let lists = try? phoneClassLists(root: root, vocab: vocab) else { return nil }
+            let now = Date(), found = libraryIsReadable(root) ? scan() : ClassScan()
+            return PhoneTimetableDraft(made: now, times: times, recorded: phoneRecorded(begun, found, now: now), classes: lists)
+        }
     }
 
     /// A recording from the iPhone or iPad is in the Inbox of `folder`, under this name. It is this Mac's, like one made here, and
@@ -3556,10 +3590,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let data = try? JSONEncoder().encode(s) { try? data.write(to: slotsFile, options: .atomic) }
         writeClassList(s)
         rememberPastSlots(extra: past, replace: past != nil)
+        phoneTimesChanged()
         let soon = s.filter { $0.start < inTwoWeeks() }, events = soon.filter(\.isEvent).count
         appendLog("record-reminder: \(soon.count - events) classes\(events == 0 ? "" : ", \(events) events") in the next 14 days, from \(source)"
             + (soon.isEmpty ? s.first.map { ". The first is on \(stamp($0.start, "MMM d"))" } ?? "" : ""))
         statusWindowCache?.noteChange()
+    }
+
+    /// The class times were read again, or could not be. The link reads its own the next time it looks.
+    private func phoneTimesChanged() {
+        phoneTimes.waits = false
+        phoneTimes.outdated()
+        phoneLink?.folderChanged()
     }
 
     /// Keep ended slots from this calendar month and the previous one. A successful lookback replaces the cache; otherwise ended slots roll off the forward list into it.
@@ -3595,8 +3637,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// What the week, Today and Missed need, taken now on the main thread. The closure reads the library and can run anywhere.
-    private func classScan(now: Date = Date()) -> () -> ClassScan {
-        let timetable = timetableSlots()
+    private func classScan(of slots: [ClassSlot]? = nil, now: Date = Date()) -> () -> ClassScan {
+        let timetable = slots ?? timetableSlots()
         if timetable.isEmpty { return { ClassScan() } }
         let first = UserDefaults.standard.object(forKey: "missedSince") == nil ? now
             : Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "missedSince"))
@@ -3667,9 +3709,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         uploadedName = nil
         uploadedStart = nil
         uploadedEnd = nil
-        if scheduleCleared { return }
+        if scheduleCleared { phoneTimes.outdated(); return }   // its days have moved on
         let today = Date()
         let haveSchedule = !slots.isEmpty
+        phoneTimes.waits = true
         Task {
             var s: [ClassSlot]?
             var past: [ClassSlot]?
@@ -3678,15 +3721,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             do {
                 // The same calendar read as the forward cache, widened to this month and the previous one.
                 let lookback = missedLookbackDayCount(today)
-                let events = google ? try await googleCalendarOccurrences(from: today, days: 14, workDir: self.workDir, lookbackDays: lookback)
-                                    : try await eventKitEvents(from: today, days: 14, lookbackDays: lookback)
-                // Nickname matching stays on the primary Google calendar, as before. A chosen repeating
-                // event can live on any calendar.
-                let named = google ? try await googleCalendarEvents(from: today, days: 14, workDir: self.workDir, lookbackDays: lookback) : events
-                let matched = calendarSlots(named, nicknames: vocabNicknames())
-                let chosen = assignedLectureSlots(events, picks: loadLecturePicks(self.workDir),
-                                                  classes: vocabClasses(), source: google ? "google" : "calendar")
-                let merged = mergeSchedule(matched, extra: chosen)
+                let merged = try await calendarClasses(google: google, from: today, days: 14, lookbackDays: lookback, workDir: self.workDir)
                 s = forwardSlots(from: merged, now: today)
                 past = endedLookbackSlots(from: merged, now: today)
             } catch {
@@ -3705,11 +3740,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             guard let s else {
                 appendLog("record-reminder: keeping the last schedule (\(haveSchedule ? "cached" : "none yet"))")
+                DispatchQueue.main.async { self.phoneTimesChanged() }
                 return
             }
             DispatchQueue.main.async {
                 // A timetable was added in the meantime, or the class times were cleared.
-                guard self.uploadedName == nil, !self.scheduleCleared else { return }
+                guard self.uploadedName == nil, !self.scheduleCleared else { self.phoneTimes.waits = false; return }
                 self.applySchedule(s, source: source, past: past)
             }
         }
