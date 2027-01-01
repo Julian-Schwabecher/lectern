@@ -663,6 +663,11 @@ def needs_the_room(box: Box):
     same(work_left(box), [], "what is left in the work folder")
 
 
+def attach(image, at, fs: str = "HFS+"):
+    """exFAT knows no owners. Told to go by them, GitHub's macOS 26 refused a folder on such a disk. One that a user connects is mounted without."""
+    subprocess.run(["/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-owners", "off" if fs == "ExFAT" else "on", "-mountpoint", str(at), str(image)], check=True)
+
+
 @contextlib.contextmanager
 def small_disk(box: Box, name: str, mb: int = 12, fs: str = "HFS+"):
     """A disk of its own, so that it can be filled."""
@@ -670,7 +675,7 @@ def small_disk(box: Box, name: str, mb: int = 12, fs: str = "HFS+"):
     at.mkdir(exist_ok=True)
     made = subprocess.run(["/usr/bin/hdiutil", "create", "-quiet", "-size", f"{mb}m", "-fs", fs, "-layout", "NONE", "-volname", f"bed-{name}", str(image)], capture_output=True, text=True)
     expect(made.returncode == 0, f"no disk image: {made.stderr}")
-    subprocess.run(["/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-owners", "on", "-mountpoint", str(at), str(image)], check=True)
+    attach(image, at, fs)
     try:
         yield at
     finally:
@@ -720,7 +725,7 @@ def full_other_disk(box: Box):
 
 
 @contextlib.contextmanager
-def pulled_out(box: Box, name: str = "disk"):
+def pulled_out(box: Box, fs: str, name: str = "disk"):
     """Takes what is on the image of a disk at the moment a recording is gone from the work folder, as if it was pulled out then.
     Gives the folder in which that can be looked at afterwards."""
     image, copy, at, over = box.root / f"{name}.dmg", box.root / "pulled.dmg", box.root / "pulled", threading.Event()
@@ -743,7 +748,7 @@ def pulled_out(box: Box, name: str = "disk"):
         watcher.join()
         expect(copy.exists(), "no recording was taken away")
         at.mkdir()
-        subprocess.run(["/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-owners", "on", "-mountpoint", str(at), str(copy)], check=True)
+        attach(copy, at, fs)
         return at
 
     try:
@@ -761,7 +766,7 @@ def other_disk_pulled_out(box: Box, fs: str, end: str):
     "With the recordings folder on another disk, a recording goes only when its file is on that disk: one pulled out at that moment holds all of it, with its marks."
     if end == ".caf":
         box.write("work/runtime/bin/ffmpeg", "#!/bin/sh\nexit 1\n").chmod(0o755)
-    with pulled_out(box) as look, small_disk(box, "disk", 24, fs) as disk:
+    with pulled_out(box, fs) as look, small_disk(box, "disk", 24, fs) as disk:
         (disk / "meetings/Inbox").mkdir(parents=True)
         box.inbox = disk / "meetings/Inbox"
         subprocess.run(["/bin/sync"])
