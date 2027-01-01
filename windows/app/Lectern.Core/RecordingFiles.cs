@@ -111,8 +111,9 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
     /// <summary>
     /// Puts a recording into the Inbox: the sound, then what belongs to it, then the sign that all of it is there. When
     /// this throws, the recording is where it was and can be tried again. `take` may have the raw sound once all else is saved.
+    /// `early`: the m4a that was made while it recorded.
     /// </summary>
-    public string Save(string wav, RecordingTicket ticket, bool convert, CancellationToken stop = default, Action<string>? take = null)
+    public string Save(string wav, RecordingTicket ticket, bool convert, CancellationToken stop = default, Action<string>? take = null, EarlyM4a? early = null)
     {
         if (AlreadySaved(wav, ticket) is { } there) return Finish(wav, there);
         Wav.Repair(wav);
@@ -121,8 +122,10 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
 
         var sound = wav;
         var m4a = Beside(wav, ".saving.m4a");
+        if (early is null) TryDelete(EarlyM4a.FileOf(wav));   // from before a crash: nobody knows how much is in it
         // An m4a when one can be made, else the sound as it was recorded: the engine reads both.
-        if (convert && encoder.ToM4a(wav, m4a, stop) && Mp4Seconds(m4a) > Wav.Seconds(wav) - 2 && IsOnDisk(m4a)) sound = m4a;
+        if (convert && early?.Finish(stop) == true && IsOnDisk(EarlyM4a.FileOf(wav))) sound = EarlyM4a.FileOf(wav);
+        else if (convert && encoder.ToM4a(wav, m4a, stop) && Mp4Seconds(m4a) > Wav.Seconds(wav) - 2 && IsOnDisk(m4a)) sound = m4a;
         else TryDelete(m4a);
         try
         {
@@ -171,7 +174,7 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
         // draft or a virus scanner holds it, the ticket stays too, and it is thrown away later.
         try { if (File.Exists(wav)) { take?.Invoke(wav); Files.Retry(() => File.Delete(wav)); } }
         catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: {Path.GetFileName(wav)} is saved and goes later: {e.Message}"); return dest; }
-        foreach (var end in RecorderFiles.Endings.Append(".saving.m4a").Append(".ticket.json")) TryDelete(Beside(wav, end));
+        foreach (var end in RecorderFiles.Endings.Append(".saving.m4a").Append(EarlyM4a.Ending).Append(".ticket.json")) TryDelete(Beside(wav, end));
         return dest;
     }
 
@@ -235,7 +238,7 @@ public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encod
             {
                 TryDelete(wav);
                 SlideDecks.Discard(wav);
-                foreach (var end in RecorderFiles.Endings.Append(".ticket.json")) TryDelete(Beside(wav, end));
+                foreach (var end in RecorderFiles.Endings.Append(EarlyM4a.Ending).Append(".ticket.json")) TryDelete(Beside(wav, end));
                 continue;
             }
             found.Add((wav, ticket, seconds));

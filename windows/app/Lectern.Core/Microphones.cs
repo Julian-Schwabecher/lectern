@@ -70,4 +70,6 @@ public interface ISoundEncoder
 {
     /// <summary>False when it could not be made. What is at `m4a` is then of no use.</summary>
     bool ToM4a(string wav, string m4a, CancellationToken stop);
+    /// <summary>The same m4a from sound that is still being recorded. Null: this one cannot.</summary>
+    IEarlyEncoding? Begin(string m4a) => null;
 }
