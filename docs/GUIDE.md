@@ -310,8 +310,8 @@ Schedule, settings, folders, the log and running the accurate pass by hand are i
 the lectures: **All Lectures**, one row per class with its colour and how many there are, and
 **Unsorted**. Right-click a class to change its **Colour**, or to give it an **Icon** in place of the dot. Search is in the toolbar, and so is the red **Record** on every page but **Today**,
 which has its own. In the toolbar, Record's arrow lists the classes, and it turns into **Stop**
-while recording. Everything you set once is in **Lectern → Settings…**
-(⌘,), a window with six panes: **General**, **Recording**, **Menu bar**, **Models**, **Dictionary** and
+while recording. Everything you set once is in **Settings**, at the bottom left of the window
+or under **Lectern → Settings…** (⌘,): a window with six panes: **General**, **Recording**, **Menu bar**, **Models**, **Dictionary** and
 **Integrations**. On macOS 26 and later the sidebar, toolbar and buttons are Liquid
 Glass; older macOS gets the same layout in the previous look. **File → Record**
 is ⌘R, and only works while Lectern is the front app. **Settings → Recording → Hotkeys** can set a

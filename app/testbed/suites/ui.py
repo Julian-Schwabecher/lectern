@@ -159,6 +159,9 @@ ui("lecture-divider", ["page Lectures", "sweep-list"],
    "At every width of the list each row is as tall as its text, and the list keeps the width it was dragged to.")
 ui("search-from-today", ["page Today", "find derivative", f"rows {len(SAY)}", "find ", f"rows {len(LECTURES)}", "page Today", "sees Latest lectures"],
    "The search field in the toolbar works from any page and ends up on Lectures.")
+ui("sidebar-settings", ["page General", "page Today", "click Settings", "sees Factory reset…", "page Models", "page Today", "click Settings",
+                        "sees Recommended for this Mac", "page General", "close", "sees Latest lectures"],
+   "Settings at the foot of the sidebar opens the Settings window, on the pane it was closed on.")
 ui("lecture-open", ["page Lectures", "search physics-units", "open-lecture 0", "sees Today we continue with", "sees Physics",
                     "enabled Copy transcript", "enabled Show file", "search "],
    "Opening a lecture shows its words and its actions.")

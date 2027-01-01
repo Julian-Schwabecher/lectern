@@ -770,7 +770,7 @@ private func uitestSettings(_ main: NSWindow) -> NSWindow? { (main.delegate as? 
 private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: URL) -> (String, String?) {
     let views = uitestRoots(window).flatMap { uitestViews($0) }
     let status = window.delegate as? StatusWindow
-    let sidebar = status.map { [$0.uitestSidebar as NSView] } ?? []
+    let sidebar = status?.uitestSidebarViews ?? []
     let table = views.compactMap { $0 as? NSTableView }.first { !sidebar.contains($0) }
     func settle() {
         RunLoop.current.run(until: Date().addingTimeInterval(0.06))
