@@ -3605,7 +3605,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.checkReminder()
             },
         ]
-        reminderTimers.forEach { $0.tolerance = 3 }
     }
 
     private func loadUpload() -> StoredUpload? {
@@ -4245,7 +4244,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         draftWatch = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             self?.checkDraftJob()
         }
-        draftWatch?.tolerance = 0.3   // together with other timers, where there are some: each look wakes the Mac
     }
 
     private static let draftIsReady = intelMac ? "Transcript ready" : "Draft transcript ready"

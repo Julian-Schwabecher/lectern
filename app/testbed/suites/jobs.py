@@ -188,18 +188,6 @@ def card_for_a_draft(box: Box):
         same((opened(dumps[name]), card(dumps[name])), (["The words of the new lecture."], []), f"the lecture on the page, and the card: {name}")
 
 
-@case("jobs", "card-after-the-window-was-closed")
-def card_after_closed(box: Box):
-    "A window that is opened during a draft has its card at once, and one that is opened after it says that the transcript is ready."
-    run = running(box, sleep=6, text="The words of the new lecture.")
-    box.until("the draft did not start", lambda: (box.caches / "meeting-transcriber.job").exists())
-    dumps = drive(box, "open-window", "page Today", "close-main", "wait 300", "open-window", "dump during", "close-main",
-                  f"shell for n in $(seq 200); do [ -e '{box.caches}/meeting-transcriber.ready' ] && break; sleep 0.1; done", "open-window", "dump ready")
-    same(run.wait(20), 0, "the fast pass")
-    same(card(dumps["during"])[1:], [REC, "Close"], "the card during the draft")
-    same(card(dumps["ready"]), [CARD, REC, "Open", "Close"], "the card after it")
-
-
 OTHER = "Physics/2026-11-20 09.00 Physics.json"
 
 

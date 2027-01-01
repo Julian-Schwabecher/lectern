@@ -3439,7 +3439,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             self?.refreshOwed = true
             self?.catchUp()
         }
-        timer?.tolerance = 1.5
     }
     /// Not behind another window, not in the Dock, not on another desktop: this window or Settings. As on Today, a test's
     /// window only has to be open. LECTERN_TEST_COVERED=1, or a file that says covered, hides both in the test bed.
