@@ -375,8 +375,16 @@ internal static partial class TimetableText
             var at = text.IndexOf(spaced, StringComparison.Ordinal);
             var joined = f[1] + f[2];
             var at2 = text.IndexOf(joined, StringComparison.Ordinal);
-            return new CourseCode(f[1].ToUpperInvariant() + f[2], true, Has(f[3], SectionAfter) || (Subjects.Contains(f[1].ToUpperInvariant()) && !Has(f[3], """\w""")),
-                at >= 0 ? new Span(at, spaced.Length) : new Span(at2, at2 < 0 ? 0 : joined.Length));
+            var place = at >= 0 ? new Span(at, spaced.Length) : new Span(at2, joined.Length);
+            if (place.At < 0)
+            {
+                // In "Calc9:75 1204" something stood between the two that Scrub() took away.
+                var word = text.IndexOf(f[1], StringComparison.Ordinal);
+                var number = word < 0 ? -1 : text.IndexOf(f[2], word + f[1].Length, StringComparison.Ordinal);
+                if (number < 0) return @long;
+                place = new Span(word, number + f[2].Length - word);
+            }
+            return new CourseCode(f[1].ToUpperInvariant() + f[2], true, Has(f[3], SectionAfter) || (Subjects.Contains(f[1].ToUpperInvariant()) && !Has(f[3], """\w""")), place);
         }
         return found ?? @long;
     }

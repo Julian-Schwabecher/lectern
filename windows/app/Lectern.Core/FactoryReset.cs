@@ -25,6 +25,12 @@ public static class FactoryReset
         Path.Combine("agents", "meeting-transcriber.watchdog.json"), Path.Combine("agents", "tasks.json"),
     ];
 
+    /// <summary>Who spoke when in each draft's sound, which the engine keeps for the accurate pass (SPEAKERS_KEPT in transcribe_meetings.py).</summary>
+    static readonly string Speakers = Path.Combine("Caches", "meeting-transcriber-speakers");
+
+    static IEnumerable<string> SpeakersIn(string support) =>
+        Directory.Exists(Path.Combine(support, Speakers)) ? Directory.EnumerateFiles(Path.Combine(support, Speakers)).Select(f => Path.Combine(Speakers, Path.GetFileName(f))) : [];
+
     sealed record Work(Settings? After, string? Was = null, Dictionary<string, string>? Left = null);
 
     static string Ticket(string support) => Path.Combine(support, "factory-reset.json");
@@ -66,7 +72,7 @@ public static class FactoryReset
                 work = work with
                 {
                     Was = Print(At("settings.json")),
-                    Left = Goes.Select(name => (name, print: Print(At(name)))).Where(f => f.print != "").ToDictionary(f => f.name, f => f.print),
+                    Left = Goes.Concat(SpeakersIn(support)).Select(name => (name, print: Print(At(name)))).Where(f => f.print != "").ToDictionary(f => f.name, f => f.print),
                 };
                 Files.WriteJson(ticket, work);
             }
