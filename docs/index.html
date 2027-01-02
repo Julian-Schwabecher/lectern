@@ -996,7 +996,7 @@
           </li>
           <li>
             <div><span class="tm">Found it</span><h3>Click the word. Hear it again.</h3><p>The recording plays from that word, and your mark is right below it.</p><button class="btn" id="story-sound" type="button" hidden><svg aria-hidden="true" class="i"><use href="#i-speaker"/></svg><span>Play it with sound</span></button></div>
-            <video controls muted playsinline preload="none" width="2560" height="1606" src="images/story-hear-wide.mp4" poster="images/story-hear.jpg" aria-label="Playing the lecture from the word that is clicked"></video>
+            <video controls muted playsinline preload="none" width="2560" height="1606" src="images/story-hear-wide.mp4" poster="images/story-hear.jpg" aria-label="Playing the lecture from the word that is clicked"><track kind="captions" srclang="en" label="English" src="images/story-hear.vtt"></video>
           </li>
         </ol>
         <div class="scr"><div class="cam"></div><button type="button" aria-label="Pause"><svg aria-hidden="true" class="i f"><use href="#i-pause"/></svg></button></div>
@@ -1174,7 +1174,7 @@ civility</pre></div>
   <div class="wrap split">
     <div>
       <h2 id="privacy-h">Nothing goes to an AI service unless you turn it on</h2>
-      <p class="sub">By default, recording, both passes, speaker labels and sorting all run on your Mac. Lectern has no server and no accounts.</p>
+      <p class="sub">By default, recording, both passes, speaker labels and sorting all run on your Mac. You need no account, and none of it goes to a server of Lectern's. A few people are testing <a href="guide/privacy.html#lectern-cloud">Lectern Cloud</a>, which makes drafts on a rented graphics card. It gets nothing unless you connect it.</p>
       <p class="sub">The first time you open Lectern, it asks where your lectures go. If you leave it at iCloud Drive, Apple syncs them to your own account. To keep them off iCloud, choose This Mac only. They then go in Documents, so check that iCloud isn't syncing Documents too. If you change this later, the lectures you have stay where they are, and Lectern shows only what is in the new folder. To see the old ones in Lectern again, <a href="guide/privacy.html#default-everything-runs-on-this-mac">move their files over</a>. A link to your iPhone and iPad is planned. It can't be turned on in 0.0.22, and it will use your private iCloud whichever folder you choose.</p>
       <p class="rules"><b>Ask before you record.</b> Many schools require the instructor's permission to record a class, and some courses forbid giving course material to AI services. Check the rules first, and check again before you turn on Claude or an online transcription service.</p>
     </div>
@@ -1394,12 +1394,13 @@ cd lectern
           <li><a href="https://github.com/Julian-Schwabecher/lectern/issues/new?template=idea.yml">Suggest something</a></li>
           <li><a href="https://github.com/Julian-Schwabecher/lectern/blob/main/CONTRIBUTING.md">Help out</a></li>
           <li><a href="https://github.com/Julian-Schwabecher/lectern/blob/main/LICENSE">MIT licence</a></li>
+          <li><a href="guide/privacy.html#this-website">Privacy notice</a></li>
         </ul>
       </div>
     </div>
     <div class="legal">
       <span>© 2026 Julian Schwabecher</span>
-      <span>Built on <a href="https://github.com/FluidInference/FluidAudio">FluidAudio</a>, <a href="https://github.com/Neywa-Labs/mlx-audio">mlx-audio</a>, <a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0">Cohere Transcribe 2.0</a>, <a href="https://huggingface.co/Qwen/Qwen3-ASR-1.7B">Qwen3-ASR</a>, pyannote and <a href="https://sparkle-project.org">Sparkle</a></span>
+      <span>Built on <a href="https://github.com/FluidInference/FluidAudio">FluidAudio</a>, <a href="https://github.com/Neywa-Labs/mlx-audio">mlx-audio</a>, <a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0">Cohere Transcribe 2.0</a>, <a href="https://huggingface.co/Qwen/Qwen3-ASR-1.7B">Qwen3-ASR</a>, <a href="https://huggingface.co/pyannote/speaker-diarization-community-1">pyannote community-1</a> and <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3">NVIDIA Parakeet</a> (both <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), and <a href="https://sparkle-project.org">Sparkle</a>. <a href="https://github.com/Julian-Schwabecher/lectern#credits">All credits and licences</a></span>
     </div>
   </div>
 </footer>
@@ -1707,6 +1708,8 @@ cd lectern
       b.querySelector('use').setAttribute('href', on ? '#i-pause' : v && v.ended ? '#i-again' : '#i-play');
       b.querySelector('.i').classList.toggle('f', !(v && v.ended));
       b.setAttribute('aria-label', on ? 'Pause' : v && v.ended ? 'Play again' : 'Play');
+      var cc = films[N - 1].textTracks[0];   // the captions come with the sound: the films have no controls here to turn them on
+      if (cc) cc.mode = films[N - 1].muted ? 'hidden' : 'showing';
       sound.querySelector('span').textContent = on && now === N - 1 && !v.muted ? 'Turn sound off' : 'Play it with sound';
     };
     var play = function () { var q = films[now].play(); if (q && q.catch) q.catch(face); };
