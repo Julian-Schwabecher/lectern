@@ -11,6 +11,7 @@ sealed class EarlyEncoder : ISoundEncoder
     public int AtStop, Quality = 96;
     public bool EndsBadly;
     public double Cut;
+    public ThreadPriority Priority;
     /// <summary>After this many bytes it is as if ffmpeg had died, or takes nothing any more.</summary>
     public long DiesAt = long.MaxValue, HangsAt = long.MaxValue;
 
@@ -27,6 +28,7 @@ sealed class EarlyEncoder : ISoundEncoder
     public IEarlyEncoding? Begin(string m4a)
     {
         File.WriteAllText(m4a, "half");
+        Priority = Thread.CurrentThread.Priority;
         var made = new Made(this, m4a, Quality);
         lock (Early) Early.Add(made);
         return made;
@@ -116,6 +118,17 @@ public class EarlyM4aTests : RecorderTestBase
         Assert.Equal(0, _ffmpeg.AtStop);
         Assert.True(Early.Hurried && Early.Disposed);
         Assert.Empty(_place.Work);
+    }
+
+    /// <summary>On a busy PC a thread below normal gets no time for seconds, and the sound thread waited for it: 1.2 s of a lecture were lost.</summary>
+    [Fact]
+    public async Task TheSoundNeverWaitsForAThreadThatGetsNoTime()
+    {
+        var r = Plugged();
+        await r.StartAsync(new("Physics", null));
+        Say(3);
+        await Reads(3);
+        Assert.True(_ffmpeg.Priority >= ThreadPriority.Normal, $"it runs at {_ffmpeg.Priority}");
     }
 
     [Fact]
