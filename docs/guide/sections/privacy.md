@@ -111,3 +111,15 @@ Nothing about your lectures, classes or files is in the link, nor your name, the
 Lectern never starts a recording on its own. The record reminder is a quiet banner that asks; **Record** starts only if you choose it. The first microphone recording asks for microphone permission. **Record system audio** asks for Screen & System Audio Recording. Lectern saves only that app's audio.
 
 Check the same rules before you drop a lecture into a cloud client, or before you turn on Haiku sorting or study notes. Those extras send class audio or class text off the Mac.
+
+## This website
+
+This part is about lecternrecord.app, not the app. Julian Schwabecher, who makes Lectern, is responsible for the site.
+
+- **No tracking.** The site sets no cookies, stores nothing in your browser, and has no analytics, ads, forms or embeds from other companies.
+- **GitHub hosts it.** When you open a page, GitHub gets your IP address and what a browser normally sends, such as its name and version. It needs the address to send you the page, and it [logs and stores it for security](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection), whether or not you have a GitHub account. Lectern's maintainer can't see those logs. GitHub is a company in the United States, and its [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) says how long it keeps data and where.
+- **Downloads and reports** are on GitHub too, and the same statement covers them. What you write in a problem report or a suggestion is public.
+
+Where the GDPR applies, the reason for this is a legitimate interest: showing the site and keeping it safe.
+
+**Your rights.** Depending on where you live, you can ask what is stored about you, have it corrected or deleted, or object to its use. You can also complain to your data protection authority. For GitHub's logs, ask GitHub. For anything else, write to the maintainer through the [private form on GitHub](https://github.com/Julian-Schwabecher/lectern/security/advisories/new), which needs a free account. Only you and the maintainer can read it. Don't put personal data in a public issue.
