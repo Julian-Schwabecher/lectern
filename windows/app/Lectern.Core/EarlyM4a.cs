@@ -48,7 +48,9 @@ public sealed class EarlyM4a : IDisposable
     public EarlyM4a(string wav, Func<long> written, ISoundEncoder encoder, Func<bool> pluggedIn, Func<double> room, TimeSpan every, double from)
     {
         (_wav, _file, _written, _encoder, _pluggedIn, _room, _every, _from) = (wav, FileOf(wav), written, encoder, pluggedIn, room, every, from);
-        _thread = new Thread(Run) { IsBackground = true, Name = "Lectern early m4a", Priority = ThreadPriority.BelowNormal };
+        // Not below normal. On a PC whose cores are all busy, Windows gives such a thread no time for seconds on end, and then the
+        // sound thread waits for it: for a lock that both take, or for a garbage collection. ffmpeg does the work, and is idle.
+        _thread = new Thread(Run) { IsBackground = true, Name = "Lectern early m4a" };
         _thread.Start();
     }
 
@@ -120,7 +122,6 @@ public sealed class EarlyM4a : IDisposable
     /// <summary>The recording is closed. Waits for the rest. True: the m4a is at FileOf, and the caller's. Else make one.</summary>
     public bool Finish(CancellationToken stop)
     {
-        try { _thread.Priority = ThreadPriority.Normal; } catch (ThreadStateException) { }   // it has ended
         lock (_gate) { _finish = true; _encoding?.Hurry(); }
         _wake.Set();
         using (stop.Register(Drop)) _thread.Join();

@@ -517,6 +517,6 @@ public sealed class SoftenedCopies(Func<LecternPaths> where, ISoundEncoder encod
                 next();
             }
         })
-        { IsBackground = true, Name = "Lectern click softener", Priority = ThreadPriority.BelowNormal }.Start();
+        { IsBackground = true, Name = "Lectern click softener" }.Start();   // not below normal: see EarlyM4a
     }
 }
